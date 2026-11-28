@@ -6,17 +6,16 @@ import android.provider.Telephony
 import androidx.annotation.VisibleForTesting
 import androidx.work.Data
 import androidx.work.OneTimeWorkRequest
-import androidx.work.OutOfQuotaPolicy
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
 import app.aaps.core.interfaces.receivers.Intents
-import app.aaps.core.interfaces.utils.FabricPrivacy
-import app.aaps.core.utils.BundleLogger
+import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.utils.extensions.copyDouble
 import app.aaps.core.utils.extensions.copyLong
 import app.aaps.core.utils.extensions.copyString
+import app.aaps.core.utils.receivers.BundleLogger
 import app.aaps.core.utils.receivers.DataWorkerStorage
-import app.aaps.plugins.smsCommunicator.SmsCommunicatorPlugin
+import app.aaps.plugins.main.general.smsCommunicator.SmsCommunicatorPlugin
 import app.aaps.plugins.source.DexcomPlugin
 import app.aaps.plugins.source.GlimpPlugin
 import app.aaps.plugins.source.MM640gPlugin
@@ -26,7 +25,6 @@ import app.aaps.plugins.source.PoctechPlugin
 import app.aaps.plugins.source.SyaiPlugin
 import app.aaps.plugins.source.TomatoPlugin
 import app.aaps.plugins.source.XdripSourcePlugin
-import app.aaps.services.KeepAliveWorker
 import dagger.android.DaggerBroadcastReceiver
 import javax.inject.Inject
 
@@ -53,12 +51,9 @@ open class DataReceiver : DaggerBroadcastReceiver() {
             "com.eveningoutpost.dexdrip.Model.GlucoseUpdate",
             "com.eveningoutpost.dexdrip.action.NEW_BG_ESTIMATE" ->
                 OneTimeWorkRequest.Builder(XdripSourcePlugin.XdripSourceWorker::class.java)
-                    .setInputData(dataWorkerStorage.storeInputData(bundle, intent.action))
-                    .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                    .build()
+                    .setInputData(dataWorkerStorage.storeInputData(bundle, intent.action)).build()
 
             Intents.POCTECH_BG                        ->
-                       ->
                 OneTimeWorkRequest.Builder(PoctechPlugin.PoctechWorker::class.java)
                     .setInputData(Data.Builder().also {
                         it.copyString("data", bundle)
