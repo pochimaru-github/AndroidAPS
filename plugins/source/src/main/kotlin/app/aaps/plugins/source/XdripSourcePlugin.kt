@@ -97,21 +97,25 @@ class XdripSourcePlugin @Inject constructor(
 
         private fun resolveTrendArrow(bundle: Bundle): TrendArrow {
             val rawSlope = bundle.getString(Intents.EXTRA_BG_SLOPE_NAME)
+                ?: bundle.getString("com.eveningoutpost.dexdrip.Extras.BgSlopeName")
+                ?: bundle.getString("com.eveningoutpost.dexdrip.Extras.Direction")
                 ?: bundle.getString("slopeName")
                 ?: bundle.getString("direction")
+                ?: bundle.getString("trend")
                 ?: bundle.get(Intents.EXTRA_BG_SLOPE_NAME)?.toString()
+                ?: bundle.get("com.eveningoutpost.dexdrip.Extras.BgSlopeName")?.toString()
                 ?: ""
 
             val cleaned = rawSlope.lowercase().trim()
             if (cleaned.isNotEmpty() && cleaned != "none" && cleaned != "not computable") {
                 val fromName = when (cleaned) {
-                    "flat", "rightarrow", "→", "stable" -> TrendArrow.FLAT
-                    "singleup", "uparrow", "↑", "rising" -> TrendArrow.SINGLE_UP
-                    "doubleup", "uparrowuparrow", "↑↑", "fastrising" -> TrendArrow.DOUBLE_UP
-                    "fortyfiveup", "sentryup", "↗", "slightrise" -> TrendArrow.FORTY_FIVE_UP
-                    "singledown", "downarrow", "↓", "falling" -> TrendArrow.SINGLE_DOWN
-                    "doubledown", "downarrowdownarrow", "↓↓", "fastfalling" -> TrendArrow.DOUBLE_DOWN
-                    "fortyfivedown", "sentrydown", "↘", "slightfall" -> TrendArrow.FORTY_FIVE_DOWN
+                    "flat", "rightarrow", "→", "stable", "4" -> TrendArrow.FLAT
+                    "singleup", "uparrow", "↑", "rising", "2" -> TrendArrow.SINGLE_UP
+                    "doubleup", "uparrowuparrow", "↑↑", "fastrising", "1" -> TrendArrow.DOUBLE_UP
+                    "fortyfiveup", "sentryup", "↗", "slightrise", "3" -> TrendArrow.FORTY_FIVE_UP
+                    "singledown", "downarrow", "↓", "falling", "6" -> TrendArrow.SINGLE_DOWN
+                    "doubledown", "downarrowdownarrow", "↓↓", "fastfalling", "7" -> TrendArrow.DOUBLE_DOWN
+                    "fortyfivedown", "sentrydown", "↘", "slightfall", "5" -> TrendArrow.FORTY_FIVE_DOWN
                     else -> TrendArrow.fromString(rawSlope)
                 }
                 if (fromName != TrendArrow.NONE) {
@@ -119,14 +123,16 @@ class XdripSourcePlugin @Inject constructor(
                 }
             }
 
-            // 文字列で判定できない場合は、1分あたりの変化量(slope: mg/dL/min)から矢印を算出する
-            val slopeByMinute = when {
-                bundle.containsKey(Intents.EXTRA_BG_SLOPE) -> bundle.getDouble(Intents.EXTRA_BG_SLOPE, Double.NaN)
-                bundle.containsKey("slope") -> bundle.getDouble("slope", Double.NaN)
+            // 数値スロープの取得（xDrip+標準のBgSlopeは mg/dL/ms 単位のため、微小値の場合は60000倍して mg/dL/min に換算）
+            val rawSlopeNum = when {
+                bundle.containsKey(Intents.EXTRA_BG_SLOPE) -> bundle.get(Intents.EXTRA_BG_SLOPE)?.toString()?.toDoubleOrNull() ?: Double.NaN
+                bundle.containsKey("com.eveningoutpost.dexdrip.Extras.BgSlope") -> bundle.get("com.eveningoutpost.dexdrip.Extras.BgSlope")?.toString()?.toDoubleOrNull() ?: Double.NaN
+                bundle.containsKey("slope") -> bundle.get("slope")?.toString()?.toDoubleOrNull() ?: Double.NaN
                 else -> Double.NaN
             }
 
-            if (!slopeByMinute.isNaN()) {
+            if (!rawSlopeNum.isNaN() && rawSlopeNum != 0.0) {
+                val slopeByMinute = if (abs(rawSlopeNum) < 0.05) rawSlopeNum * 60000.0 else rawSlopeNum
                 return when {
                     slopeByMinute <= -3.0 -> TrendArrow.DOUBLE_DOWN
                     slopeByMinute <= -2.0 -> TrendArrow.SINGLE_DOWN
@@ -140,6 +146,7 @@ class XdripSourcePlugin @Inject constructor(
 
             return TrendArrow.FLAT
         }
+
 
         @SuppressLint("CheckResult")
         override suspend fun doWorkAndLog(): Result {
