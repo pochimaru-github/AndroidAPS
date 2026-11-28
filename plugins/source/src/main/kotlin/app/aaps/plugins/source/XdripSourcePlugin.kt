@@ -2,7 +2,6 @@ package app.aaps.plugins.source
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import androidx.annotation.VisibleForTesting
 import androidx.work.WorkerParameters
@@ -96,6 +95,52 @@ class XdripSourcePlugin @Inject constructor(
             return sensorStartTime
         }
 
+        private fun resolveTrendArrow(bundle: Bundle): TrendArrow {
+            val rawSlope = bundle.getString(Intents.EXTRA_BG_SLOPE_NAME)
+                ?: bundle.getString("slopeName")
+                ?: bundle.getString("direction")
+                ?: bundle.get(Intents.EXTRA_BG_SLOPE_NAME)?.toString()
+                ?: ""
+
+            val cleaned = rawSlope.lowercase().trim()
+            if (cleaned.isNotEmpty() && cleaned != "none" && cleaned != "not computable") {
+                val fromName = when (cleaned) {
+                    "flat", "rightarrow", "→", "stable" -> TrendArrow.FLAT
+                    "singleup", "uparrow", "↑", "rising" -> TrendArrow.SINGLE_UP
+                    "doubleup", "uparrowuparrow", "↑↑", "fastrising" -> TrendArrow.DOUBLE_UP
+                    "fortyfiveup", "sentryup", "↗", "slightrise" -> TrendArrow.FORTY_FIVE_UP
+                    "singledown", "downarrow", "↓", "falling" -> TrendArrow.SINGLE_DOWN
+                    "doubledown", "downarrowdownarrow", "↓↓", "fastfalling" -> TrendArrow.DOUBLE_DOWN
+                    "fortyfivedown", "sentrydown", "↘", "slightfall" -> TrendArrow.FORTY_FIVE_DOWN
+                    else -> TrendArrow.fromString(rawSlope)
+                }
+                if (fromName != TrendArrow.NONE) {
+                    return fromName
+                }
+            }
+
+            // 文字列で判定できない場合は、1分あたりの変化量(slope: mg/dL/min)から矢印を算出する
+            val slopeByMinute = when {
+                bundle.containsKey(Intents.EXTRA_BG_SLOPE) -> bundle.getDouble(Intents.EXTRA_BG_SLOPE, Double.NaN)
+                bundle.containsKey("slope") -> bundle.getDouble("slope", Double.NaN)
+                else -> Double.NaN
+            }
+
+            if (!slopeByMinute.isNaN()) {
+                return when {
+                    slopeByMinute <= -3.0 -> TrendArrow.DOUBLE_DOWN
+                    slopeByMinute <= -2.0 -> TrendArrow.SINGLE_DOWN
+                    slopeByMinute <= -1.0 -> TrendArrow.FORTY_FIVE_DOWN
+                    slopeByMinute >= 3.0 -> TrendArrow.DOUBLE_UP
+                    slopeByMinute >= 2.0 -> TrendArrow.SINGLE_UP
+                    slopeByMinute >= 1.0 -> TrendArrow.FORTY_FIVE_UP
+                    else -> TrendArrow.FLAT
+                }
+            }
+
+            return TrendArrow.FLAT
+        }
+
         @SuppressLint("CheckResult")
         override suspend fun doWorkAndLog(): Result {
             var ret = Result.success()
@@ -105,25 +150,10 @@ class XdripSourcePlugin @Inject constructor(
                 return Result.failure(workDataOf("Error" to "missing input data"))
             }
 
-            val rawSlope = bundle.getString(Intents.EXTRA_BG_SLOPE_NAME)
-                ?: bundle.getString("slopeName")
-                ?: bundle.getString("direction")
-                ?: bundle.getString("slope")
-                ?: bundle.get(Intents.EXTRA_BG_SLOPE_NAME)?.toString()
-                ?: ""
+            val trendArrow = resolveTrendArrow(bundle)
 
-            val trendArrow = when (rawSlope.lowercase().trim()) {
-                "flat", "rightarrow", "→", "stable" -> TrendArrow.FLAT
-                "singleup", "uparrow", "↑", "rising" -> TrendArrow.SINGLE_UP
-                "doubleup", "uparrowuparrow", "↑↑", "fastrising" -> TrendArrow.DOUBLE_UP
-                "fortyfiveup", "sentryup", "↗", "slightrise" -> TrendArrow.FORTY_FIVE_UP
-                "singledown", "downarrow", "↓", "falling" -> TrendArrow.SINGLE_DOWN
-                "doubledown", "downarrowdownarrow", "↓↓", "fastfalling" -> TrendArrow.DOUBLE_DOWN
-                "fortyfivedown", "sentrydown", "↘", "slightfall" -> TrendArrow.FORTY_FIVE_DOWN
-                else -> TrendArrow.fromString(rawSlope)
-            }
-
-            val correctedTimestamp = dateUtil.now()
+            val rawTimestamp = bundle.getLong(Intents.EXTRA_TIMESTAMP, 0L)
+            val validTimestamp = if (rawTimestamp > 0L) rawTimestamp else dateUtil.now()
 
             val bgEstimate = bundle.getDouble(Intents.EXTRA_BG_ESTIMATE, 0.0)
                 .takeIf { it > 0.0 } ?: bundle.getDouble("glucose", 0.0)
@@ -146,7 +176,7 @@ class XdripSourcePlugin @Inject constructor(
             val glucoseValues = mutableListOf<GV>()
             if (bgEstimate > 0.0) {
                 glucoseValues += GV(
-                    timestamp = correctedTimestamp,
+                    timestamp = validTimestamp,
                     value = round(bgEstimate),
                     raw = round(rawValue),
                     noise = null,
@@ -175,17 +205,6 @@ class XdripSourcePlugin @Inject constructor(
                             xdripSourcePlugin.detectSource(it) 
                         }
                     }
-
-                try {
-                    val updateIntent = Intent(Intents.ACTION_NEW_BG_ESTIMATE).apply {
-                        putExtras(bundle)
-                        setPackage(applicationContext.packageName)
-                    }
-                    applicationContext.sendBroadcast(updateIntent)
-                } catch (e: Exception) {
-                    // ignore
-                }
-
             } else {
                 return Result.failure(workDataOf("Error" to "missing glucoseValue"))
             }
