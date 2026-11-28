@@ -56,7 +56,6 @@ open class DataReceiver : DaggerBroadcastReceiver() {
     @Inject lateinit var persistenceLayer: PersistenceLayer
     @Inject lateinit var preferences: Preferences
     @Inject lateinit var dateUtil: DateUtil
-    @Inject lateinit var xdripSourcePlugin: XdripSourcePlugin
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
@@ -168,14 +167,9 @@ open class DataReceiver : DaggerBroadcastReceiver() {
         persistenceLayer.insertCgmSourceData(Sources.Xdrip, glucoseValues, emptyList(), finalSensorStartTime)
             .doOnError { aapsLogger.error(LTag.BGSOURCE, "DataReceiver: error inserting xDrip data: $it") }
             .blockingGet()
-            .also { savedValues ->
-                savedValues.all().forEach {
-                    xdripSourcePlugin.detectSource(it)
-                }
-            }
 
-        xdripSourcePlugin.sensorBatteryLevel = bundle.getInt(Intents.EXTRA_SENSOR_BATTERY, -1)
         aapsLogger.debug(LTag.BGSOURCE, "DataReceiver: directly inserted xDrip BG=${round(bgEstimate)} at $validTimestamp")
+
     }
 
     override fun onReceive(context: Context, intent: Intent) {
