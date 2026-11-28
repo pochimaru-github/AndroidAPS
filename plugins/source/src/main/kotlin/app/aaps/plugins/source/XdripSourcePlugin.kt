@@ -220,7 +220,7 @@ class XdripSourcePlugin @Inject constructor(
                         note = "xDrip: $dump",
                         glucoseUnit = app.aaps.core.data.model.GlucoseUnit.MGDL
                     )
-                )
+                ).blockingGet()
                 
             } else {
                 return Result.failure(workDataOf("Error" to "missing glucoseValue"))
