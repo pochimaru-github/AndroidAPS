@@ -153,7 +153,7 @@ class XdripSourcePlugin @Inject constructor(
             val trendArrow = resolveTrendArrow(bundle)
 
             val rawTimestamp = bundle.getLong(Intents.EXTRA_TIMESTAMP, 0L)
-            val validTimestamp = dateUtil.now()
+            val validTimestamp = if (rawTimestamp > 0L) rawTimestamp else dateUtil.now()
 
             val bgEstimate = bundle.getDouble(Intents.EXTRA_BG_ESTIMATE, 0.0)
                 .takeIf { it > 0.0 } ?: bundle.getDouble("glucose", 0.0)
