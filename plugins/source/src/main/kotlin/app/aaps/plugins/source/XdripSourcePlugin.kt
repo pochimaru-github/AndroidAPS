@@ -213,9 +213,13 @@ class XdripSourcePlugin @Inject constructor(
                         }
                     }
                 val dump = bundle.keySet().joinToString(", ") { k -> "$k=${bundle.get(k)}" }
-                persistenceLayer.insertOrUpdateTherapyEvent(
-                    TE(timestamp = validTimestamp, type = TE.Type.NOTE, note = "xDrip: $dump")
+                val unit = app.aaps.core.data.ue.GlucoseUnit.fromConstant(
+                    preferences.get(app.aaps.core.keys.StringKey.GeneralUnits)
                 )
+                persistenceLayer.insertOrUpdateTherapyEvent(
+                    TE(timestamp = validTimestamp, type = TE.Type.NOTE, note = "xDrip: $dump", glucoseUnit = unit)
+                )
+
             } else {
                 return Result.failure(workDataOf("Error" to "missing glucoseValue"))
             }
