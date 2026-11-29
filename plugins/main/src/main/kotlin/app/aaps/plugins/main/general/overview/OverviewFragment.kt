@@ -611,7 +611,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val cls = bgObj.javaClass
             var directionStr = ""
             var directionInt: Int? = null
-            for (fieldName in arrayOf("direction", "trend", "slope", "arrow", "rawTrend")) {
+            for (fieldName in arrayOf("trendArrow", "direction", "trend", "slope", "arrow", "rawTrend")) {
                 try {
                     val field = cls.getDeclaredField(fieldName)
                     field.isAccessible = true
@@ -627,12 +627,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 } catch (_: Exception) {}
             }
             if (directionStr.isEmpty() && directionInt == null) {
-                try {
-                    val method = cls.getMethod("getDirection")
-                    val res = method.invoke(bgObj)
-                    if (res is Number) directionInt = res.toInt()
-                    else if (res != null) directionStr = res.toString()
-                } catch (_: Exception) {}
+                for (methodName in arrayOf("getTrendArrow", "getDirection")) {
+                    try {
+                        val method = cls.getMethod(methodName)
+                        val res = method.invoke(bgObj)
+                        if (res is Number) directionInt = res.toInt()
+                        else if (res != null) directionStr = res.toString()
+                        if (directionStr.isNotEmpty() || directionInt != null) break
+                    } catch (_: Exception) {}
+                }
             }
 
             if (directionInt != null) {
@@ -648,7 +651,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
             }
 
-            when (directionStr.uppercase()) {
+            val normalized = directionStr.uppercase().replace("_", "")
+            when (normalized) {
                 "TRIPLEUP", "⇈", "1" -> "⇈"
                 "DOUBLEUP", "UPUP", "2" -> "⇈"
                 "SINGLEUP", "UP", "3" -> "↑"
@@ -660,11 +664,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 "TRIPLEDOWN" -> "⇊"
                 else -> {
                     when {
-                        directionStr.contains("UPUP") || directionStr.contains("⇈") -> "⇈"
-                        directionStr.contains("UP") || directionStr.contains("↑") -> "↑"
-                        directionStr.contains("45UP") || directionStr.contains("↗") -> "↗"
-                        directionStr.contains("45DOWN") || directionStr.contains("↘") -> "↘"
-                        directionStr.contains("DOWN") || directionStr.contains("↓") -> "↓"
+                        normalized.contains("DOUBLEUP") || normalized.contains("UPUP") || normalized.contains("⇈") -> "⇈"
+                        normalized.contains("45UP") || normalized.contains("FORTYFIVEUP") || normalized.contains("↗") -> "↗"
+                        normalized.contains("UP") || normalized.contains("↑") -> "↑"
+                        normalized.contains("45DOWN") || normalized.contains("FORTYFIVEDOWN") || normalized.contains("↘") -> "↘"
+                        normalized.contains("DOUBLEDOWN") || normalized.contains("DOWNDOWN") || normalized.contains("⇊") -> "⇊"
+                        normalized.contains("DOWN") || normalized.contains("↓") -> "↓"
                         else -> "→"
                     }
                 }
@@ -674,3 +679,4 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
     }
 }
+
