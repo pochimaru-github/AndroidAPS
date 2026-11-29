@@ -616,7 +616,7 @@ class WizardDialog : DaggerDialogFragment() {
                 carbsAfterConstraint.toDouble(),
                 bg,
                 wizard.trend,
-                wizard.iobTotal.iob
+                iobTotal.iob
             )
         }
     }
