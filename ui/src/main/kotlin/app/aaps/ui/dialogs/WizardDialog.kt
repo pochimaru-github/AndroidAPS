@@ -95,8 +95,12 @@ class WizardDialog : DaggerDialogFragment() {
     private var okClicked: Boolean = false
     private var disposable: CompositeDisposable = CompositeDisposable()
     private var bolusStep = 0.0
-    private var selectedMealType = 1 // 0: 早い糖質, 1: 普通食, 2: 丼・カレー, 3: 脂/胃重め
+    private var selectedMealType = 1 // 0: 早い糖質, 1: 普通食, 2: 丼・カレー, 3: 脂/胃重め, 4: カスタム
     private var manualMealTypeSelected = false
+    private var customUltraPercent = 50
+    private var customDelayMinutes = 60
+    private var currentSplitDelayMinutes = 0
+    private var currentRapidUnits = 0.0
     private var _binding: DialogWizardBinding? = null
 
     private val binding get() = _binding!!
@@ -307,6 +311,30 @@ class WizardDialog : DaggerDialogFragment() {
             selectedMealType = 3
             manualMealTypeSelected = true
             calculateInsulin()
+        }
+        binding.mealTypeCustom.setOnClickListener {
+            selectedMealType = 4
+            manualMealTypeSelected = true
+            calculateInsulin()
+        }
+        binding.btnRatioMinus.setOnClickListener {
+            customUltraPercent = (customUltraPercent - 10).coerceIn(0, 100)
+            calculateInsulin()
+        }
+        binding.btnRatioPlus.setOnClickListener {
+            customUltraPercent = (customUltraPercent + 10).coerceIn(0, 100)
+            calculateInsulin()
+        }
+        binding.btnDelayMinus.setOnClickListener {
+            customDelayMinutes = (customDelayMinutes - 30).coerceIn(0, 240)
+            calculateInsulin()
+        }
+        binding.btnDelayPlus.setOnClickListener {
+            customDelayMinutes = (customDelayMinutes + 30).coerceIn(0, 240)
+            calculateInsulin()
+        }
+        binding.btnSetSplitAlarm.setOnClickListener {
+            setSplitBolusAlarm(currentSplitDelayMinutes, currentRapidUnits)
         }
 
         binding.profileList.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ -> calculateInsulin() }
@@ -570,10 +598,6 @@ class WizardDialog : DaggerDialogFragment() {
 
     @SuppressLint("SetTextI18n")
     private fun updateMdiHybridRecommendation(totalInsulin: Double, carbs: Double, currentBg: Double, trend5m: Double) {
-        if (totalInsulin <= 0.0) {
-            binding.mdiHybridPanel.visibility = View.GONE
-            return
-        }
         binding.mdiHybridPanel.visibility = View.VISIBLE
 
         // 手動選択されていない場合、カーボ70g以上なら自動的に「脂/胃重め(分割)」を提案
@@ -586,51 +610,104 @@ class WizardDialog : DaggerDialogFragment() {
         binding.mealTypeNormal.alpha = if (selectedMealType == 1) 1.0f else 0.45f
         binding.mealTypeDonburi.alpha = if (selectedMealType == 2) 1.0f else 0.45f
         binding.mealTypeHeavy.alpha = if (selectedMealType == 3) 1.0f else 0.45f
+        binding.mealTypeCustom.alpha = if (selectedMealType == 4) 1.0f else 0.45f
 
-        // 食事タイプ別の基本「超々速効」割合
-        var ultraRatio = when (selectedMealType) {
-            0 -> 0.70 // 早い糖質：超々速効70%
-            1 -> 0.50 // 普通食：超々速効50%
-            2 -> 0.55 // 丼・カレー：初期スパイク対策で超々速効55%＋後半持続対策で分割
-            else -> 0.30 // 脂/胃重め：初期低血糖防止のため超々速効30%＋遅延上昇対策で分割
+        // カスタム調整バーの表示制御
+        binding.mdiCustomControls.visibility = if (selectedMealType == 4) View.VISIBLE else View.GONE
+
+        // おすすめ基本比率の算出
+        var recommendedRatio = when (selectedMealType) {
+            0 -> 0.70 // 早い糖質
+            1 -> 0.50 // 普通食
+            2 -> 0.55 // 丼・カレー
+            3 -> 0.30 // 脂/胃重め
+            else -> customUltraPercent / 100.0
         }
 
-        // 現在時刻（朝・昼・晩）による自動補正
+        // 現在時刻（朝・昼・晩）による自動補正（カスタム以外で適用）
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val timeTag = when (hour) {
             in 5..10 -> {
-                ultraRatio += 0.10
+                if (selectedMealType != 4) recommendedRatio += 0.10
                 "朝+10%"
             }
-            in 11..16 -> {
-                "昼"
-            }
+            in 11..16 -> "昼"
             else -> {
-                ultraRatio -= 0.05
+                if (selectedMealType != 4) recommendedRatio -= 0.05
                 "夜-5%"
             }
         }
 
-        // 現在血糖値・トレンドによる微調整（mg/dL換算）
-        val bgMgdl = profileUtil.convertToMgdl(currentBg, profileFunction.getUnits())
-        if (bgMgdl >= 180.0 || trend5m >= 5.0) {
-            ultraRatio += 0.10
-        } else if (bgMgdl in 1.0..100.0 || trend5m <= -5.0) {
-            ultraRatio -= 0.15
+        // 現在血糖値・トレンドによる微調整（カスタム以外で適用）
+        if (selectedMealType != 4) {
+            val bgMgdl = profileUtil.convertToMgdl(currentBg, profileFunction.getUnits())
+            if (bgMgdl >= 180.0 || trend5m >= 5.0) {
+                recommendedRatio += 0.10
+            } else if (bgMgdl in 1.0..100.0 || trend5m <= -5.0) {
+                recommendedRatio -= 0.15
+            }
+            recommendedRatio = recommendedRatio.coerceIn(0.0, 1.0)
+            // カスタム用のデフォルト値としても最新のおすすめ比率を同期しておく
+            customUltraPercent = ((recommendedRatio * 10).toInt() * 10).coerceIn(0, 100)
         }
-        ultraRatio = ultraRatio.coerceIn(0.0, 1.0)
+
+        val delayMins = when (selectedMealType) {
+            2 -> 60
+            3 -> 90
+            4 -> customDelayMinutes
+            else -> 0
+        }
+        currentSplitDelayMinutes = delayMins
+
+        if (totalInsulin <= 0.0) {
+            val defaultPct = (recommendedRatio * 100).toInt()
+            val delayHint = if (delayMins > 0) " / ${delayMins}分後分割" else ""
+            binding.mdiRecommendationText.text = "おすすめ基準：超々速効 ${defaultPct}% ＋ 超速効 ${100 - defaultPct}%${delayHint} [$timeTag]"
+            binding.btnSetSplitAlarm.visibility = View.GONE
+            return
+        }
 
         val step = if (bolusStep > 0.0) bolusStep else 0.5
-        val ultraUnits = Round.roundTo(totalInsulin * ultraRatio, step).coerceIn(0.0, totalInsulin)
+        val ultraUnits = Round.roundTo(totalInsulin * recommendedRatio, step).coerceIn(0.0, totalInsulin)
         val rapidUnits = Round.roundTo(totalInsulin - ultraUnits, step).coerceAtLeast(0.0)
+        currentRapidUnits = rapidUnits
 
         val ultraPct = ((ultraUnits / totalInsulin) * 100).toInt()
         val rapidPct = 100 - ultraPct
 
-        binding.mdiRecommendationText.text = when (selectedMealType) {
-            2 -> "今すぐ超々速効 ${decimalFormatter.to1Decimal(ultraUnits)}U (${ultraPct}%) ＋ 60〜90分後に超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U (${rapidPct}%) [$timeTag]"
-            3 -> "今すぐ超々速効 ${decimalFormatter.to1Decimal(ultraUnits)}U (${ultraPct}%) ＋ 90〜120分後に超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U (${rapidPct}%) [$timeTag]"
-            else -> "今すぐ超々速効 ${decimalFormatter.to1Decimal(ultraUnits)}U (${ultraPct}%) ＋ 超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U (${rapidPct}%) [$timeTag]"
+        binding.mdiRecommendationText.text = if (delayMins > 0) {
+            "今すぐ超々速効 ${decimalFormatter.to1Decimal(ultraUnits)}U (${ultraPct}%) ＋ ${delayMins}分後に超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U (${rapidPct}%) [$timeTag]"
+        } else {
+            "今すぐ超々速効 ${decimalFormatter.to1Decimal(ultraUnits)}U (${ultraPct}%) ＋ 超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U (${rapidPct}%) [$timeTag]"
+        }
+
+        if (delayMins > 0 && rapidUnits > 0.0) {
+            binding.btnSetSplitAlarm.visibility = View.VISIBLE
+            binding.btnSetSplitAlarm.text = "⏰ ${delayMins}分後に分割打ちアラーム（超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U）をセット"
+        } else {
+            binding.btnSetSplitAlarm.visibility = View.GONE
+        }
+    }
+
+    private fun setSplitBolusAlarm(delayMinutes: Int, units: Double) {
+        if (delayMinutes <= 0) return
+        try {
+            val cal = java.util.Calendar.getInstance()
+            cal.add(java.util.Calendar.MINUTE, delayMinutes)
+            val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+            val minute = cal.get(java.util.Calendar.MINUTE)
+            val label = "分割インスリン：超速効 ${decimalFormatter.to1Decimal(units)}U"
+
+            val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
+                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+            }
+            startActivity(intent)
+            ToastUtils.okToast(ctx, "${String.format("%02d:%02d", hour, minute)} に分割アラームをセットしました")
+        } catch (e: Exception) {
+            ToastUtils.errorToast(ctx, "アラーム設定に失敗しました: ${e.message}")
         }
     }
 
