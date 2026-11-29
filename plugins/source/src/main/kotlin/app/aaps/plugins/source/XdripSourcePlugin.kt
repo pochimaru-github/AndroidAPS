@@ -212,16 +212,6 @@ class XdripSourcePlugin @Inject constructor(
                             xdripSourcePlugin.detectSource(it) 
                         }
                     }
-                val dump = bundle.keySet().joinToString(", ") { k -> "$k=${bundle.get(k)}" }
-                persistenceLayer.insertOrUpdateTherapyEvent(
-                    TE(
-                        timestamp = validTimestamp,
-                        type = TE.Type.NOTE,
-                        note = "xDrip: $dump",
-                        glucoseUnit = app.aaps.core.data.model.GlucoseUnit.MGDL
-                    )
-                ).blockingGet()
-                
             } else {
                 return Result.failure(workDataOf("Error" to "missing glucoseValue"))
             }
