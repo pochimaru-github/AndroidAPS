@@ -76,11 +76,92 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/mdi_hybrid_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="8dp"
+            android:background="?attr/dialogTitleBackground"
+            android:orientation="vertical"
+            android:padding="6dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/meal_type_fast"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="早い糖質"
+                    android:textSize="11sp"
+                    tools:ignore="HardcodedText" />
+
+                <Button
+                    android:id="@+id/meal_type_normal"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="普通食"
+                    android:textSize="11sp"
+                    tools:ignore="HardcodedText" />
+
+                <Button
+                    android:id="@+id/meal_type_donburi"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="丼・カレー"
+                    android:textSize="11sp"
+                    tools:ignore="HardcodedText" />
+
+                <Button
+                    android:id="@+id/meal_type_heavy"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="脂/胃重め"
+                    android:textSize="11sp"
+                    tools:ignore="HardcodedText" />
+
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/mdi_recommendation_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:textAppearance="?android:attr/textAppearanceSmall"
+                android:textStyle="bold"
+                tools:ignore="HardcodedText" />
+
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/spacer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:padding="5dp" />
+
 
         <TableLayout
             android:layout_width="match_parent"
