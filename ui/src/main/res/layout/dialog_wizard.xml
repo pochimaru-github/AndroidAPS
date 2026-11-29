@@ -85,7 +85,7 @@
             android:background="?attr/dialogTitleBackground"
             android:orientation="vertical"
             android:padding="6dp"
-            android:visibility="gone">
+            android:visibility="visible">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -102,7 +102,7 @@
                     android:minHeight="0dp"
                     android:padding="1dp"
                     android:text="早い糖質"
-                    android:textSize="11sp"
+                    android:textSize="10sp"
                     tools:ignore="HardcodedText" />
 
                 <Button
@@ -114,7 +114,7 @@
                     android:minHeight="0dp"
                     android:padding="1dp"
                     android:text="普通食"
-                    android:textSize="11sp"
+                    android:textSize="10sp"
                     tools:ignore="HardcodedText" />
 
                 <Button
@@ -126,7 +126,7 @@
                     android:minHeight="0dp"
                     android:padding="1dp"
                     android:text="丼・カレー"
-                    android:textSize="11sp"
+                    android:textSize="10sp"
                     tools:ignore="HardcodedText" />
 
                 <Button
@@ -138,7 +138,78 @@
                     android:minHeight="0dp"
                     android:padding="1dp"
                     android:text="脂/胃重め"
-                    android:textSize="11sp"
+                    android:textSize="10sp"
+                    tools:ignore="HardcodedText" />
+
+                <Button
+                    android:id="@+id/meal_type_custom"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="カスタム"
+                    android:textSize="10sp"
+                    tools:ignore="HardcodedText" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/mdi_custom_controls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/btn_ratio_minus"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="超々-10%"
+                    android:textSize="10sp"
+                    tools:ignore="HardcodedText" />
+
+                <Button
+                    android:id="@+id/btn_ratio_plus"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="超々+10%"
+                    android:textSize="10sp"
+                    tools:ignore="HardcodedText" />
+
+                <Button
+                    android:id="@+id/btn_delay_minus"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="-30分"
+                    android:textSize="10sp"
+                    tools:ignore="HardcodedText" />
+
+                <Button
+                    android:id="@+id/btn_delay_plus"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_weight="1"
+                    android:minHeight="0dp"
+                    android:padding="1dp"
+                    android:text="+30分"
+                    android:textSize="10sp"
                     tools:ignore="HardcodedText" />
 
             </LinearLayout>
@@ -149,11 +220,26 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:gravity="center"
+                android:text="カーボまたは補正を入力してください"
                 android:textAppearance="?android:attr/textAppearanceSmall"
                 android:textStyle="bold"
                 tools:ignore="HardcodedText" />
 
+            <Button
+                android:id="@+id/btn_set_split_alarm"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:layout_marginTop="2dp"
+                android:minHeight="0dp"
+                android:padding="2dp"
+                android:text="⏰ 分割打ちアラームをセット"
+                android:textSize="11sp"
+                android:visibility="gone"
+                tools:ignore="HardcodedText" />
+
         </LinearLayout>
+
 
         <LinearLayout
             android:id="@+id/spacer"
