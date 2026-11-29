@@ -95,6 +95,8 @@ class WizardDialog : DaggerDialogFragment() {
     private var okClicked: Boolean = false
     private var disposable: CompositeDisposable = CompositeDisposable()
     private var bolusStep = 0.0
+    private var selectedMealType = 1 // 0: 早い糖質, 1: 普通食, 2: 丼・カレー, 3: 脂/胃重め
+    private var manualMealTypeSelected = false
     private var _binding: DialogWizardBinding? = null
 
     private val binding get() = _binding!!
@@ -284,6 +286,27 @@ class WizardDialog : DaggerDialogFragment() {
                 binding.correctionInput.updateA11yDescription()
                 binding.correctionInput.value = if (usePercentage) calculatedPercentage.toDouble() else Round.roundTo(calculatedCorrection, bolusStep)
             }
+        }
+
+        binding.mealTypeFast.setOnClickListener {
+            selectedMealType = 0
+            manualMealTypeSelected = true
+            calculateInsulin()
+        }
+        binding.mealTypeNormal.setOnClickListener {
+            selectedMealType = 1
+            manualMealTypeSelected = true
+            calculateInsulin()
+        }
+        binding.mealTypeDonburi.setOnClickListener {
+            selectedMealType = 2
+            manualMealTypeSelected = true
+            calculateInsulin()
+        }
+        binding.mealTypeHeavy.setOnClickListener {
+            selectedMealType = 3
+            manualMealTypeSelected = true
+            calculateInsulin()
         }
 
         binding.profileList.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ -> calculateInsulin() }
@@ -540,6 +563,74 @@ class WizardDialog : DaggerDialogFragment() {
             binding.percentUsed.text = rh.gs(app.aaps.core.ui.R.string.format_percent, wizard.percentageCorrection)
             calculatedPercentage = wizard.calculatedPercentage
             calculatedCorrection = wizard.calculatedCorrection
+
+            updateMdiHybridRecommendation(wizard.calculatedTotalInsulin, carbsAfterConstraint.toDouble(), bg, wizard.trend)
+        }
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun updateMdiHybridRecommendation(totalInsulin: Double, carbs: Double, currentBg: Double, trend5m: Double) {
+        if (totalInsulin <= 0.0) {
+            binding.mdiHybridPanel.visibility = View.GONE
+            return
+        }
+        binding.mdiHybridPanel.visibility = View.VISIBLE
+
+        // 手動選択されていない場合、カーボ70g以上なら自動的に「脂/胃重め(分割)」を提案
+        if (!manualMealTypeSelected) {
+            selectedMealType = if (carbs >= 70.0) 3 else 1
+        }
+
+        // 選択中ボタンの強調表示
+        binding.mealTypeFast.alpha = if (selectedMealType == 0) 1.0f else 0.45f
+        binding.mealTypeNormal.alpha = if (selectedMealType == 1) 1.0f else 0.45f
+        binding.mealTypeDonburi.alpha = if (selectedMealType == 2) 1.0f else 0.45f
+        binding.mealTypeHeavy.alpha = if (selectedMealType == 3) 1.0f else 0.45f
+
+        // 食事タイプ別の基本「超々速効」割合
+        var ultraRatio = when (selectedMealType) {
+            0 -> 0.70 // 早い糖質：超々速効70%
+            1 -> 0.50 // 普通食：超々速効50%
+            2 -> 0.55 // 丼・カレー：初期スパイク対策で超々速効55%＋後半持続対策で分割
+            else -> 0.30 // 脂/胃重め：初期低血糖防止のため超々速効30%＋遅延上昇対策で分割
+        }
+
+        // 現在時刻（朝・昼・晩）による自動補正
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val timeTag = when (hour) {
+            in 5..10 -> {
+                ultraRatio += 0.10
+                "朝+10%"
+            }
+            in 11..16 -> {
+                "昼"
+            }
+            else -> {
+                ultraRatio -= 0.05
+                "夜-5%"
+            }
+        }
+
+        // 現在血糖値・トレンドによる微調整（mg/dL換算）
+        val bgMgdl = profileUtil.convertToMgdl(currentBg, profileFunction.getUnits())
+        if (bgMgdl >= 180.0 || trend5m >= 5.0) {
+            ultraRatio += 0.10
+        } else if (bgMgdl in 1.0..100.0 || trend5m <= -5.0) {
+            ultraRatio -= 0.15
+        }
+        ultraRatio = ultraRatio.coerceIn(0.0, 1.0)
+
+        val step = if (bolusStep > 0.0) bolusStep else 0.5
+        val ultraUnits = Round.roundTo(totalInsulin * ultraRatio, step).coerceIn(0.0, totalInsulin)
+        val rapidUnits = Round.roundTo(totalInsulin - ultraUnits, step).coerceAtLeast(0.0)
+
+        val ultraPct = ((ultraUnits / totalInsulin) * 100).toInt()
+        val rapidPct = 100 - ultraPct
+
+        binding.mdiRecommendationText.text = when (selectedMealType) {
+            2 -> "今すぐ超々速効 ${decimalFormatter.to1Decimal(ultraUnits)}U (${ultraPct}%) ＋ 60〜90分後に超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U (${rapidPct}%) [$timeTag]"
+            3 -> "今すぐ超々速効 ${decimalFormatter.to1Decimal(ultraUnits)}U (${ultraPct}%) ＋ 90〜120分後に超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U (${rapidPct}%) [$timeTag]"
+            else -> "今すぐ超々速効 ${decimalFormatter.to1Decimal(ultraUnits)}U (${ultraPct}%) ＋ 超速効 ${decimalFormatter.to1Decimal(rapidUnits)}U (${rapidPct}%) [$timeTag]"
         }
     }
 
