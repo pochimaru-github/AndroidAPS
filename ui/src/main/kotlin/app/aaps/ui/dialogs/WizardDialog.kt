@@ -611,12 +611,13 @@ class WizardDialog : DaggerDialogFragment() {
             calculatedPercentage = wizard.calculatedPercentage
             calculatedCorrection = wizard.calculatedCorrection
 
+            val activeIob = (-wizard.insulinFromBolusIOB - wizard.insulinFromBasalIOB).coerceAtLeast(0.0)
             updateMdiHybridRecommendation(
                 wizard.calculatedTotalInsulin,
                 carbsAfterConstraint.toDouble(),
                 bg,
                 wizard.trend,
-                wizard.iob
+                activeIob
             )
         }
     }
