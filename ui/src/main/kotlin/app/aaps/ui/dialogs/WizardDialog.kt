@@ -771,16 +771,6 @@ class WizardDialog : DaggerDialogFragment() {
         }
     }
 
-        totalInsulin: Double,
-        carbs: Double,
-        currentBg: Double,
-        trend5m: Double,
-        currentIob: Double
-    ) {        } catch (e: Exception) {
-            ToastUtils.errorToast(ctx, "アラーム設定に失敗しました: ${e.message}")
-        }
-    }
-
     override fun show(manager: FragmentManager, tag: String?) {
         try {
             manager.beginTransaction().let {
