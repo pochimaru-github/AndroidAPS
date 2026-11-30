@@ -75,6 +75,78 @@
 
         </LinearLayout>
 
+                        <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btn_t2_minus"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="28dp"
+                        android:layout_weight="1"
+                        android:minHeight="0dp"
+                        android:padding="1dp"
+                        android:text="2回目-30m"
+                        android:textSize="9sp"
+                        tools:ignore="HardcodedText" />
+
+                    <Button
+                        android:id="@+id/btn_t2_plus"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="28dp"
+                        android:layout_weight="1"
+                        android:minHeight="0dp"
+                        android:padding="1dp"
+                        android:text="2回目+30m"
+                        android:textSize="9sp"
+                        tools:ignore="HardcodedText" />
+
+                    <Button
+                        android:id="@+id/btn_t3_minus"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="28dp"
+                        android:layout_weight="1"
+                        android:minHeight="0dp"
+                        android:padding="1dp"
+                        android:text="3回目-30m"
+                        android:textSize="9sp"
+                        tools:ignore="HardcodedText" />
+
+                    <Button
+                        android:id="@+id/btn_t3_plus"
+                        style="?android:attr/buttonBarButtonStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="28dp"
+                        android:layout_weight="1"
+                        android:minHeight="0dp"
+                        android:padding="1dp"
+                        android:text="3回目+30m"
+                        android:textSize="9sp"
+                        tools:ignore="HardcodedText" />
+
+                </LinearLayout>
+
+                <CheckBox
+                    android:id="@+id/cb_register_split_alarm"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:checked="true"
+                    android:minHeight="32dp"
+                    android:text="確定(OK)時に分割打ちアラームを自動登録する"
+                    android:textSize="11sp"
+                    tools:ignore="HardcodedText" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/mdi_hybrid_panel"
             android:layout_width="match_parent"
