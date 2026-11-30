@@ -5,13 +5,4 @@
     <dimen name="compact_height">42dp</dimen>
     <dimen name="fab_margin">16dp</dimen>
     <dimen name="appbar_padding_top">8dp</dimen>
-
-    <!-- MDI Hybrid Panel (追加機能用サイズ一括管理) -->
-    <dimen name="mdi_text_large">15sp</dimen>
-    <dimen name="mdi_text_medium">14sp</dimen>
-    <dimen name="mdi_text_small">13sp</dimen>
-    <dimen name="mdi_text_xs">12sp</dimen>
-    <dimen name="mdi_btn_height_large">40dp</dimen>
-    <dimen name="mdi_btn_height_medium">36dp</dimen>
-    <dimen name="mdi_cell_height">34dp</dimen>
 </resources>
