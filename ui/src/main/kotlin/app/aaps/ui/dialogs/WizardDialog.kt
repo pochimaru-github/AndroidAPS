@@ -240,12 +240,22 @@ class WizardDialog : DaggerDialogFragment() {
             } else {
                 okClicked = true
                 calculateInsulin()
-                if (isSplitMode) {
-                    wizard?.calculatedTotalInsulin = splitUnits1
-                }
+                val targetSplitUnits1 = splitUnits1
                 val hasAlarms = isSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
                 if (hasAlarms) {
                     setSplitBolusAlarms(scheduledSplitSteps)
+                }
+                if (isSplitMode) {
+                    val currentWizard = wizard
+                    if (currentWizard != null) {
+                        val diff = targetSplitUnits1 - currentWizard.calculatedTotalInsulin
+                        if (abs(diff) >= 0.01) {
+                            binding.correctionPercent.isChecked = false
+                            val currentCorr = SafeParse.stringToDouble(binding.correctionInput.text)
+                            binding.correctionInput.value = Round.roundTo(currentCorr + diff, bolusStep)
+                            calculateInsulin()
+                        }
+                    }
                 }
                 val finishOk = {
                     context?.let { context ->
