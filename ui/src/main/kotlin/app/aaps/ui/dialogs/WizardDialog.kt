@@ -563,91 +563,114 @@ class WizardDialog : DaggerDialogFragment() {
     }
 
     @SuppressLint("SetTextI18n")
-    private fun calculateInsulin() {        val selectedProfileName = binding.profileList.text.toString()
-        val profile =
-            if (selectedProfileName == rh.gs(app.aaps.core.ui.R.string.active)) profileFunction.getProfile()
-            else activePlugin.activeProfileSource.profile?.getSpecificProfile(selectedProfileName)?.let { ProfileSealed.PS(it, activePlugin) }
-        if (profile == null) {
-            ToastUtils.errorToast(ctx, app.aaps.core.ui.R.string.noprofile)
+    private fun calculateInsulin() {
+        val profileStore = activePlugin.activeProfileSource.profile ?: return
+        var profileName = binding.profileList.text.toString()
+        val specificProfile: Profile?
+        if (profileName == rh.gs(app.aaps.core.ui.R.string.active)) {
+            specificProfile = profileFunction.getProfile()
+            profileName = profileFunction.getProfileName()
+        } else
+            specificProfile = profileStore.getSpecificProfile(profileName)?.let { ProfileSealed.Pure(it, activePlugin) }
+
+        if (specificProfile == null) return
+
+        val usePercentage = binding.correctionPercent.isChecked
+        var bg = SafeParse.stringToDouble(binding.bgInput.text)
+        val carbs = SafeParse.stringToInt(binding.carbsInput.text)
+        val correction = if (!usePercentage) {
+            if (Round.roundTo(calculatedCorrection, bolusStep) == SafeParse.stringToDouble(binding.correctionInput.text))
+                calculatedCorrection
+            else
+                SafeParse.stringToDouble(binding.correctionInput.text)
+        } else
+            0.0
+        val percentageCorrection = if (usePercentage) {
+            if (calculatedPercentage == SafeParse.stringToInt(binding.correctionInput.text))
+                calculatedPercentage
+            else
+                SafeParse.stringToInt(binding.correctionInput.text)
+        } else
+            preferences.get(IntKey.OverviewBolusPercentage).toDouble()
+        val carbsAfterConstraint = constraintChecker.applyCarbsConstraints(ConstraintObject(carbs, aapsLogger)).value()
+        if (abs(carbs - carbsAfterConstraint) > 0.01) {
+            binding.carbsInput.value = 0.0
+            ToastUtils.warnToast(ctx, R.string.carbs_constraint_applied)
             return
         }
 
-        val bg = SafeParse.stringToDouble(binding.bgInput.text)
-        var carbs = SafeParse.stringToDouble(binding.carbsInput.text)
-        var corr = SafeParse.stringToDouble(binding.correctionInput.text)
-        val carbTime = SafeParse.stringToDouble(binding.carbTimeInput.text)
+        bg = if (binding.bgCheckbox.isChecked) bg else 0.0
+        val tempTarget = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())
 
-        val carbsAfterConstraint = constraintChecker.applyCarbsConstraints(ConstraintObject(carbs.toInt(), aapsLogger)).value()
-        if (carbs != carbsAfterConstraint.toDouble()) {
-            carbs = carbsAfterConstraint.toDouble()
-            binding.carbsInput.value = carbs
-        }
-        if (!usePercentage) {
-            val corrAfterConstraint = constraintChecker.applyBolusConstraints(ConstraintObject(corr, aapsLogger)).value()
-            if (abs(corr - corrAfterConstraint) > 0.01) {
-                corr = corrAfterConstraint
-                binding.correctionInput.value = corr
-            }
+        var cob = 0.0
+        if (binding.cobCheckbox.isChecked) {
+            val cobInfo = iobCobCalculator.getCobInfo("Wizard COB")
+            cobInfo.displayCob?.let { cob = it }
         }
 
-        val wizard = bolusWizardProvider.get().doCalc(
-            profile = profile,
-            profileName = selectedProfileName,
-            bg = bg,
-            carbs = carbs,
-            cob = if (binding.cobCheckbox.isChecked) iobCobCalculator.getCobInfo("WizardDialog").displayCob else null,
-            percentageCorrection = if (usePercentage) corr.toInt() else calculatedPercentage,
-            insulinCorrection = if (!usePercentage) corr else 0.0,
-            carbsTime = carbTime.toInt(),
-            includeBg = binding.bgCheckbox.isChecked,
-            includeIob = binding.iobCheckbox.isChecked,
-            includeTrend = binding.bgTrendCheckbox.isChecked,
-            includeTt = binding.ttCheckbox.isChecked,
-            superBolus = binding.sbCheckbox.isChecked,
-            notes = binding.notesLayout.notes.text.toString(),
-            alarm = binding.alarm.isChecked
+        val carbTime = SafeParse.stringToInt(binding.carbTimeInput.text)
+
+        wizard = bolusWizardProvider.get().doCalc(
+            specificProfile, profileName, tempTarget, carbsAfterConstraint, cob, bg, correction, preferences.get(IntKey.OverviewBolusPercentage),
+            binding.bgCheckbox.isChecked,
+            binding.cobCheckbox.isChecked,
+            binding.iobCheckbox.isChecked,
+            binding.iobCheckbox.isChecked,
+            binding.sbCheckbox.isChecked,
+            binding.ttCheckbox.isChecked,
+            binding.bgTrendCheckbox.isChecked,
+            binding.alarm.isChecked,
+            binding.notesLayout.notes.text.toString(),
+            carbTime,
+            usePercentage = usePercentage,
+            totalPercentage = percentageCorrection.toDouble()
         )
-        this.wizard = wizard
 
-        if (wizard == null) {
-            binding.total.text = ""
-            binding.okcancel.ok.visibility = View.GONE
-            updateMdiHybridRecommendation(0.0)
-        } else {
-            val insulinAfterConstraint = constraintChecker.applyBolusConstraints(ConstraintObject(wizard.calculatedTotalInsulin, aapsLogger)).value()
-            val units = profileFunction.getUnits()
+        wizard?.let { wizard ->
+            binding.bg.text = rh.gs(R.string.format_bg_isf, valueToUnitsToString(profileUtil.convertToMgdl(bg, profileFunction.getUnits()), profileFunction.getUnits().asText), wizard.sens)
+            binding.bgInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromBG)
 
-            binding.bg.text = if (wizard.bg != 0.0) valueToUnitsToString(wizard.bg, units.asText) else ""
-            binding.bgInsulin.text = if (wizard.insulinFromBg != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromBg) else ""
-            binding.bgTrend.text = if (wizard.trend != 0.0) valueToUnitsToString(wizard.trend * 3, units.asText) else ""
-            binding.bgTrendInsulin.text = if (wizard.insulinFromTrend != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromTrend) else ""
-            binding.iobInsulin.text =
-                if (wizard.insulinFromBolusIOB + wizard.insulinFromBasalIOB != 0.0) rh.gs(
-                    app.aaps.core.ui.R.string.format_insulin_units,
-                    wizard.insulinFromBolusIOB + wizard.insulinFromBasalIOB
-                )
-                else ""
-            binding.carbs.text = if (wizard.carbs != 0.0) "${decimalFormatter.to0Decimal(wizard.carbs)}g" else ""
-            binding.carbsInsulin.text = if (wizard.insulinFromCarbs != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCarbs) else ""
-            binding.cob.text = if (wizard.cob != 0.0) "${decimalFormatter.to0Decimal(wizard.cob)}g" else ""
-            binding.cobInsulin.text = if (wizard.insulinFromCob != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCob) else ""
-            binding.sb.text = if (wizard.basalRemoved != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.basalRemoved) else ""
-            binding.sbInsulin.text = if (wizard.insulinFromSuperBolus != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromSuperBolus) else ""
-            binding.correctionInsulin.text = if (wizard.insulinFromCorrection != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCorrection) else ""
+            binding.carbs.text = rh.gs(R.string.format_carbs_ic, carbs.toDouble(), wizard.ic)
+            binding.carbsInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCarbs)
 
-            if (abs(wizard.calculatedTotalInsulin - insulinAfterConstraint) >= bolusStep) {
-                ToastUtils.warnToast(ctx, app.aaps.core.ui.R.string.bolus_constraint_applied)
-                binding.total.text = HtmlHelper.fromHtml(
-                    String.format(
-                        rh.gs(app.aaps.core.ui.R.string.format_insulin_units_constrained),
-                        wizard.calculatedTotalInsulin,
-                        insulinAfterConstraint
-                    ).formatColor(ctx, rh.gac(ctx, app.aaps.core.ui.R.attr.warningColor))
-                )
+            binding.iobInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, -wizard.insulinFromBolusIOB - wizard.insulinFromBasalIOB)
+
+            binding.correctionInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCorrection)
+
+            binding.sb.text = if (binding.sbCheckbox.isChecked) rh.gs(R.string.two_hours) else ""
+            binding.sbInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromSuperBolus)
+
+            if (binding.bgTrendCheckbox.isChecked && wizard.glucoseStatus != null) {
+                binding.bgTrend.text = ((if (wizard.trend > 0) "+" else "")
+                    + profileUtil.fromMgdlToStringInUnits(wizard.trend * 3)
+                    + " " + profileFunction.getUnits())
             } else {
-                binding.total.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.calculatedTotalInsulin)
+                binding.bgTrend.text = ""
             }
-            binding.okcancel.ok.visibility = (wizard.calculatedTotalInsulin > 0.0 || carbs > 0.0).toVisibility()
+            binding.bgTrendInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromTrend)
+
+            if (binding.cobCheckbox.isChecked) {
+                binding.cob.text = rh.gs(R.string.format_cob_ic, cob, wizard.ic)
+                binding.cobInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCOB)
+            } else {
+                binding.cob.text = ""
+                binding.cobInsulin.text = ""
+            }
+
+            if (wizard.calculatedTotalInsulin > 0.0 || carbsAfterConstraint > 0.0) {
+                val insulinText =
+                    if (wizard.calculatedTotalInsulin > 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.calculatedTotalInsulin)
+                        .formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor) else ""
+                val carbsText = if (carbsAfterConstraint > 0.0) rh.gs(app.aaps.core.objects.R.string.format_carbs, carbsAfterConstraint).formatColor(
+                    context, rh, app.aaps.core.ui.R.attr
+                        .carbsColor
+                ) else ""
+                binding.total.text = HtmlHelper.fromHtml(rh.gs(R.string.result_insulin_carbs, insulinText, carbsText))
+                binding.okcancel.ok.visibility = View.VISIBLE
+            } else {
+                binding.total.text = HtmlHelper.fromHtml(rh.gs(R.string.missing_carbs, wizard.carbsEquivalent.toInt()).formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
+                binding.okcancel.ok.visibility = View.INVISIBLE
+            }
             binding.percentUsed.text = rh.gs(app.aaps.core.ui.R.string.format_percent, wizard.percentageCorrection)
             calculatedPercentage = wizard.calculatedPercentage
             calculatedCorrection = wizard.calculatedCorrection
@@ -655,7 +678,6 @@ class WizardDialog : DaggerDialogFragment() {
             updateMdiHybridRecommendation(wizard.calculatedTotalInsulin)
         }
     }
-
 
     private fun showMdiHelpDialog() {
         val message = """
