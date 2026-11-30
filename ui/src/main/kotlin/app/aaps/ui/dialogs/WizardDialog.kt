@@ -563,11 +563,10 @@ class WizardDialog : DaggerDialogFragment() {
     }
 
     @SuppressLint("SetTextI18n")
-    private fun calculateInsulin() {
-        val selectedProfileName = binding.profileList.text.toString()
+    private fun calculateInsulin() {        val selectedProfileName = binding.profileList.text.toString()
         val profile =
             if (selectedProfileName == rh.gs(app.aaps.core.ui.R.string.active)) profileFunction.getProfile()
-            else activePlugin.activeProfileSource.profile?.getSpecificProfile(selectedProfileName)?.let { ProfileSealed.PS(it) }
+            else activePlugin.activeProfileSource.profile?.getSpecificProfile(selectedProfileName)?.let { ProfileSealed.PS(it, activePlugin) }
         if (profile == null) {
             ToastUtils.errorToast(ctx, app.aaps.core.ui.R.string.noprofile)
             return
@@ -578,13 +577,13 @@ class WizardDialog : DaggerDialogFragment() {
         var corr = SafeParse.stringToDouble(binding.correctionInput.text)
         val carbTime = SafeParse.stringToDouble(binding.carbTimeInput.text)
 
-        val carbsAfterConstraint = constraintChecker.applyCarbsConstraints(ConstraintObject(carbs.toInt(), ctx)).value()
+        val carbsAfterConstraint = constraintChecker.applyCarbsConstraints(ConstraintObject(carbs.toInt(), aapsLogger)).value()
         if (carbs != carbsAfterConstraint.toDouble()) {
             carbs = carbsAfterConstraint.toDouble()
             binding.carbsInput.value = carbs
         }
         if (!usePercentage) {
-            val corrAfterConstraint = constraintChecker.applyBolusConstraints(ConstraintObject(corr, ctx)).value()
+            val corrAfterConstraint = constraintChecker.applyBolusConstraints(ConstraintObject(corr, aapsLogger)).value()
             if (abs(corr - corrAfterConstraint) > 0.01) {
                 corr = corrAfterConstraint
                 binding.correctionInput.value = corr
@@ -615,7 +614,7 @@ class WizardDialog : DaggerDialogFragment() {
             binding.okcancel.ok.visibility = View.GONE
             updateMdiHybridRecommendation(0.0)
         } else {
-            val insulinAfterConstraint = constraintChecker.applyBolusConstraints(ConstraintObject(wizard.calculatedTotalInsulin, ctx)).value()
+            val insulinAfterConstraint = constraintChecker.applyBolusConstraints(ConstraintObject(wizard.calculatedTotalInsulin, aapsLogger)).value()
             val units = profileFunction.getUnits()
 
             binding.bg.text = if (wizard.bg != 0.0) valueToUnitsToString(wizard.bg, units.asText) else ""
