@@ -156,7 +156,7 @@
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
-                        android:text="早い(超々)"
+                        android:text="早い"
                         android:textSize="10sp"
                         tools:ignore="HardcodedText" />
 
@@ -168,7 +168,7 @@
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
-                        android:text="普通(混合)"
+                        android:text="普通"
                         android:textSize="10sp"
                         tools:ignore="HardcodedText" />
 
@@ -180,7 +180,7 @@
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
-                        android:text="遅い(超速)"
+                        android:text="遅い"
                         android:textSize="10sp"
                         tools:ignore="HardcodedText" />
 
