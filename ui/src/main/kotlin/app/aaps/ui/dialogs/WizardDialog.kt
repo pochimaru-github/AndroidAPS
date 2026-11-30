@@ -562,7 +562,7 @@ class WizardDialog : DaggerDialogFragment() {
         }
     }
 
-        @SuppressLint("SetTextI18n")
+    @SuppressLint("SetTextI18n")
     private fun calculateInsulin() {
         val selectedProfileName = binding.profileList.text.toString()
         val profile =
@@ -618,52 +618,23 @@ class WizardDialog : DaggerDialogFragment() {
             val insulinAfterConstraint = constraintChecker.applyBolusConstraints(ConstraintObject(wizard.calculatedTotalInsulin, ctx)).value()
             val units = profileFunction.getUnits()
 
+            binding.bg.text = if (wizard.bg != 0.0) valueToUnitsToString(wizard.bg, units.asText) else ""
             binding.bgInsulin.text = if (wizard.insulinFromBg != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromBg) else ""
-            binding.bgFormula.text =
-                if (wizard.insulinFromBg != 0.0) "(${valueToUnitsToString(wizard.bg, units.asText)} - ${valueToUnitsToString(wizard.targetBGLow, units.asText)}) / ${
-                    valueToUnitsToString(wizard.isf, units.asText)
-                }"
-                else ""
-            binding.ttInsulin.text = if (wizard.insulinFromTt != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromTt) else ""
-            binding.ttFormula.text =
-                if (wizard.insulinFromTt != 0.0) "(${valueToUnitsToString(wizard.targetBGLow, units.asText)} - ${valueToUnitsToString(wizard.tempTarget, units.asText)}) / ${
-                    valueToUnitsToString(wizard.isf, units.asText)
-                }"
-                else ""
-            binding.trendInsulin.text = if (wizard.insulinFromTrend != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromTrend) else ""
-            binding.trendFormula.text =
-                if (wizard.insulinFromTrend != 0.0) "${valueToUnitsToString(wizard.trend * 3, units.asText)} / ${valueToUnitsToString(wizard.isf, units.asText)}"
-                else ""
+            binding.bgTrend.text = if (wizard.trend != 0.0) valueToUnitsToString(wizard.trend * 3, units.asText) else ""
+            binding.bgTrendInsulin.text = if (wizard.insulinFromTrend != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromTrend) else ""
             binding.iobInsulin.text =
                 if (wizard.insulinFromBolusIOB + wizard.insulinFromBasalIOB != 0.0) rh.gs(
                     app.aaps.core.ui.R.string.format_insulin_units,
                     wizard.insulinFromBolusIOB + wizard.insulinFromBasalIOB
                 )
                 else ""
-            binding.iobFormula.text =
-                if (wizard.insulinFromBolusIOB + wizard.insulinFromBasalIOB != 0.0) "${rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromBolusIOB)} + ${
-                    rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromBasalIOB)
-                }"
-                else ""
+            binding.carbs.text = if (wizard.carbs != 0.0) "${decimalFormatter.to0Decimal(wizard.carbs)}g" else ""
             binding.carbsInsulin.text = if (wizard.insulinFromCarbs != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCarbs) else ""
-            binding.carbsFormula.text =
-                if (wizard.insulinFromCarbs != 0.0) "${decimalFormatter.to0Decimal(wizard.carbs)} / ${decimalFormatter.to1Decimal(wizard.ic)}"
-                else ""
+            binding.cob.text = if (wizard.cob != 0.0) "${decimalFormatter.to0Decimal(wizard.cob)}g" else ""
             binding.cobInsulin.text = if (wizard.insulinFromCob != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCob) else ""
-            binding.cobFormula.text =
-                if (wizard.insulinFromCob != 0.0) "${decimalFormatter.to0Decimal(wizard.cob)} / ${decimalFormatter.to1Decimal(wizard.ic)}"
-                else ""
-            binding.superBolusInsulin.text = if (wizard.insulinFromSuperBolus != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromSuperBolus) else ""
-            binding.superBolusFormula.text =
-                if (wizard.insulinFromSuperBolus != 0.0) "${rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.basalRemoved)} - ${
-                    rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromSuperBolus)
-                }"
-                else ""
+            binding.sb.text = if (wizard.basalRemoved != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.basalRemoved) else ""
+            binding.sbInsulin.text = if (wizard.insulinFromSuperBolus != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromSuperBolus) else ""
             binding.correctionInsulin.text = if (wizard.insulinFromCorrection != 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCorrection) else ""
-            binding.correctionFormula.text =
-                if (wizard.insulinFromCorrection != 0.0) "${rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.insulinFromCorrection)}"
-                else ""
-            binding.totalInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.totalBeforeConstraints)
 
             if (abs(wizard.calculatedTotalInsulin - insulinAfterConstraint) >= bolusStep) {
                 ToastUtils.warnToast(ctx, app.aaps.core.ui.R.string.bolus_constraint_applied)
@@ -685,6 +656,7 @@ class WizardDialog : DaggerDialogFragment() {
             updateMdiHybridRecommendation(wizard.calculatedTotalInsulin)
         }
     }
+
 
     private fun showMdiHelpDialog() {
         val message = """
