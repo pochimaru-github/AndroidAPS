@@ -368,9 +368,6 @@ class WizardDialog : DaggerDialogFragment() {
             split3DelayMinutes = (split3DelayMinutes + 30).coerceIn(30, 300)
             calculateInsulin()
         }
-        binding.btnSetSplitAlarm.setOnClickListener {
-            setSplitBolusAlarms(scheduledSplitSteps)
-        }
 
         binding.profileList.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ -> calculateInsulin() }
 
@@ -741,18 +738,6 @@ class WizardDialog : DaggerDialogFragment() {
                 }
             }
             scheduledSplitSteps = futureSteps
-
-            if (futureSteps.isNotEmpty()) {
-                binding.btnSetSplitAlarm.visibility = View.VISIBLE
-                binding.btnSetSplitAlarm.text = if (futureSteps.size == 1) {
-                    val s = futureSteps[0]
-                    "⏰ ${s.delayMinutes}分後【${s.stepNumber}回目】${s.insulinType} ${decimalFormatter.to1Decimal(s.units)}U アラームセット"
-                } else {
-                    "⏰ 分割アラーム（2回目・3回目）を一括セット"
-                }
-            } else {
-                binding.btnSetSplitAlarm.visibility = View.GONE
-            }
         }
     }
 
