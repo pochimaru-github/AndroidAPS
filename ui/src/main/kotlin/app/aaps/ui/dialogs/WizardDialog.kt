@@ -426,6 +426,13 @@ class WizardDialog : DaggerDialogFragment() {
             .toObservable(EventAutosensCalculationFinished::class.java)
             .observeOn(aapsSchedulers.main)
             .subscribe({ calculateInsulin() }, fabricPrivacy::logException)
+
+        fun applyMdiTextSize(v: View) {
+            if (v is android.widget.TextView) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+            if (v is ViewGroup) for (i in 0 until v.childCount) applyMdiTextSize(v.getChildAt(i))
+        }
+        applyMdiTextSize(binding.mdiHybridPanel)
+
         setA11yLabels()
     }
 
