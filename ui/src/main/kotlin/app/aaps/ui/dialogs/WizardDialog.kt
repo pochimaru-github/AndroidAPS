@@ -368,37 +368,70 @@ class WizardDialog : DaggerDialogFragment() {
         binding.cellRapid3.setOnClickListener(toggleCol3)
 
         val manualStep = 0.5
+        fun getTotalRounded(): Double = Round.roundTo(wizard?.calculatedTotalInsulin ?: 0.0, 0.1)
+
         binding.btnU1Minus.setOnClickListener {
+            val total = getTotalRounded()
             splitManualUnitsEdited = true
             splitUnits1 = Round.roundTo((splitUnits1 - manualStep).coerceAtLeast(0.0), 0.1)
+            if (splitCount == 2) {
+                splitUnits2 = Round.roundTo((total - splitUnits1).coerceAtLeast(0.0), 0.1)
+            } else {
+                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), 0.1)
+            }
             calculateInsulin()
         }
         binding.btnU1Plus.setOnClickListener {
+            val total = getTotalRounded()
             splitManualUnitsEdited = true
-            splitUnits1 = Round.roundTo(splitUnits1 + manualStep, 0.1)
+            val maxU1 = if (splitCount == 2) total else (total - splitUnits2).coerceAtLeast(0.0)
+            splitUnits1 = Round.roundTo((splitUnits1 + manualStep).coerceAtMost(maxU1), 0.1)
+            if (splitCount == 2) {
+                splitUnits2 = Round.roundTo((total - splitUnits1).coerceAtLeast(0.0), 0.1)
+            } else {
+                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), 0.1)
+            }
             calculateInsulin()
         }
         binding.btnU2Minus.setOnClickListener {
+            val total = getTotalRounded()
             splitManualUnitsEdited = true
             splitUnits2 = Round.roundTo((splitUnits2 - manualStep).coerceAtLeast(0.0), 0.1)
+            if (splitCount == 2) {
+                splitUnits1 = Round.roundTo((total - splitUnits2).coerceAtLeast(0.0), 0.1)
+            } else {
+                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), 0.1)
+            }
             calculateInsulin()
         }
         binding.btnU2Plus.setOnClickListener {
+            val total = getTotalRounded()
             splitManualUnitsEdited = true
-            splitUnits2 = Round.roundTo(splitUnits2 + manualStep, 0.1)
+            val maxU2 = if (splitCount == 2) total else (total - splitUnits1).coerceAtLeast(0.0)
+            splitUnits2 = Round.roundTo((splitUnits2 + manualStep).coerceAtMost(maxU2), 0.1)
+            if (splitCount == 2) {
+                splitUnits1 = Round.roundTo((total - splitUnits2).coerceAtLeast(0.0), 0.1)
+            } else {
+                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), 0.1)
+            }
             calculateInsulin()
         }
         binding.btnU3Minus.setOnClickListener {
             if (splitCount == 3) {
+                val total = getTotalRounded()
                 splitManualUnitsEdited = true
                 splitUnits3 = Round.roundTo((splitUnits3 - manualStep).coerceAtLeast(0.0), 0.1)
+                splitUnits2 = Round.roundTo((total - splitUnits1 - splitUnits3).coerceAtLeast(0.0), 0.1)
                 calculateInsulin()
             }
         }
         binding.btnU3Plus.setOnClickListener {
             if (splitCount == 3) {
+                val total = getTotalRounded()
                 splitManualUnitsEdited = true
-                splitUnits3 = Round.roundTo(splitUnits3 + manualStep, 0.1)
+                val maxU3 = (total - splitUnits1).coerceAtLeast(0.0)
+                splitUnits3 = Round.roundTo((splitUnits3 + manualStep).coerceAtMost(maxU3), 0.1)
+                splitUnits2 = Round.roundTo((total - splitUnits1 - splitUnits3).coerceAtLeast(0.0), 0.1)
                 calculateInsulin()
             }
         }
@@ -428,7 +461,7 @@ class WizardDialog : DaggerDialogFragment() {
             .subscribe({ calculateInsulin() }, fabricPrivacy::logException)
 
         fun applyMdiTextSize(v: View) {
-            if (v is android.widget.TextView) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+            if (v is android.widget.TextView) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
             if (v is ViewGroup) for (i in 0 until v.childCount) applyMdiTextSize(v.getChildAt(i))
         }
         applyMdiTextSize(binding.mdiHybridPanel)
@@ -822,21 +855,34 @@ class WizardDialog : DaggerDialogFragment() {
         if (steps.isEmpty()) return
         try {
             val times = mutableListOf<String>()
-            for (s in steps) {
+            val mainHandler = Handler(android.os.Looper.getMainLooper())
+            steps.forEachIndexed { index, s ->
                 val cal = java.util.Calendar.getInstance()
                 cal.add(java.util.Calendar.MINUTE, s.delayMinutes)
                 val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
                 val minute = cal.get(java.util.Calendar.MINUTE)
                 val label = "【${s.stepNumber}回目】${s.insulinType} ${decimalFormatter.to1Decimal(s.units)}U"
-
-                val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
-                    putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
-                    putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
-                    putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
-                    putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
-                }
-                startActivity(intent)
                 times.add("${String.format("%02d:%02d", hour, minute)}(${label})")
+
+                val launchAlarm = Runnable {
+                    try {
+                        val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+                            putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                            putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                            putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
+                            putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        ctx.startActivity(intent)
+                    } catch (e: Exception) {
+                        aapsLogger.error(LTag.APS, "Failed to set split alarm step ${s.stepNumber}", e)
+                    }
+                }
+                if (index == 0) {
+                    launchAlarm.run()
+                } else {
+                    mainHandler.postDelayed(launchAlarm, index * 1200L)
+                }
             }
             ToastUtils.okToast(ctx, "アラーム設定完了: ${times.joinToString(" / ")}")
         } catch (e: Exception) {
