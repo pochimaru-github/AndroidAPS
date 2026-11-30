@@ -240,15 +240,26 @@ class WizardDialog : DaggerDialogFragment() {
             } else {
                 okClicked = true
                 calculateInsulin()
-                if (isSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()) {
+                if (isSplitMode) {
+                    wizard?.calculatedTotalInsulin = splitUnits1
+                }
+                val hasAlarms = isSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
+                if (hasAlarms) {
                     setSplitBolusAlarms(scheduledSplitSteps)
                 }
-                context?.let { context ->
-                    wizard?.confirmAndExecute(context)
+                val finishOk = {
+                    context?.let { context ->
+                        wizard?.confirmAndExecute(context)
+                    }
+                    aapsLogger.debug(LTag.APS, "Dialog ok pressed: ${this.javaClass.simpleName}")
+                    dismiss()
                 }
-                aapsLogger.debug(LTag.APS, "Dialog ok pressed: ${this.javaClass.simpleName}")
+                if (hasAlarms && scheduledSplitSteps.size >= 2) {
+                    Handler(android.os.Looper.getMainLooper()).postDelayed({ finishOk() }, 1500L)
+                } else {
+                    finishOk()
+                }
             }
-            dismiss()
         }
 
         binding.bgCheckboxIcon.setOnClickListener { binding.bgCheckbox.isChecked = !binding.bgCheckbox.isChecked }
@@ -437,20 +448,31 @@ class WizardDialog : DaggerDialogFragment() {
         }
 
         binding.btnT2Minus.setOnClickListener {
-            split2DelayMinutes = (split2DelayMinutes - 30).coerceIn(30, 240)
+            split2DelayMinutes = (split2DelayMinutes - 15).coerceIn(15, 240)
             calculateInsulin()
         }
         binding.btnT2Plus.setOnClickListener {
-            split2DelayMinutes = (split2DelayMinutes + 30).coerceIn(30, 240)
+            split2DelayMinutes = (split2DelayMinutes + 15).coerceIn(15, 240)
             calculateInsulin()
         }
         binding.btnT3Minus.setOnClickListener {
-            split3DelayMinutes = (split3DelayMinutes - 30).coerceIn(30, 300)
+            split3DelayMinutes = (split3DelayMinutes - 15).coerceIn(15, 300)
             calculateInsulin()
         }
         binding.btnT3Plus.setOnClickListener {
-            split3DelayMinutes = (split3DelayMinutes + 30).coerceIn(30, 300)
+            split3DelayMinutes = (split3DelayMinutes + 15).coerceIn(15, 300)
             calculateInsulin()
+        }
+        binding.cbRegisterSplitAlarm.setOnCheckedChangeListener { _, isChecked ->
+            binding.btnRegisterAlarmOnly.visibility = if (isChecked) View.VISIBLE else View.GONE
+        }
+        binding.btnRegisterAlarmOnly.setOnClickListener {
+            calculateInsulin()
+            if (scheduledSplitSteps.isNotEmpty()) {
+                setSplitBolusAlarms(scheduledSplitSteps)
+            } else {
+                ToastUtils.warnToast(ctx, "2回目以降の単位数が0Uのため登録するアラームがありません")
+            }
         }
 
         binding.profileList.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ -> calculateInsulin() }
@@ -465,6 +487,7 @@ class WizardDialog : DaggerDialogFragment() {
             if (v is ViewGroup) for (i in 0 until v.childCount) applyMdiTextSize(v.getChildAt(i))
         }
         applyMdiTextSize(binding.mdiHybridPanel)
+        binding.btnRegisterAlarmOnly.visibility = if (binding.cbRegisterSplitAlarm.isChecked) View.VISIBLE else View.GONE
 
         setA11yLabels()
     }
@@ -721,24 +744,22 @@ class WizardDialog : DaggerDialogFragment() {
 
     private fun showMdiHelpDialog() {
         val message = """
-            【1回打ちモード】
-            ・早い：超々速効 100%
-            ・普通：「超々 -1/+1」で 割合を自由変更可能（1:9 〜 9:1）
-            ・遅い：超速効 100%
+            【1回打ち】
+            ・早い＝超々100% ／ 普通＝混合比率調整 ／ 遅い＝超速100%
 
-            【分割打ちモード】
-            ・回数切替：2回分割／3回分割を切り替えられます。
-            ・種類の切替：表の「1回目」「2回目」「3回目」の列見出し、または単位のマス（超々速効／超速効）をタップすると種類が切り替わります。
-            ・単位数の変更：「1回-/+」「2回-/+」「3回-/+」で各回の単位数を自由に指定できます。
-            ・時間の変更：「2回目-30m/+30m」「3回目-30m/+30m」で別々に時間を設定できます。
-            ・アラーム：チェックありで「OK」を押すと、回数・種類・単位数入りのアラームが時計アプリへ自動登録されます。
+            【分割打ち】
+            ・表の列見出しやマスをタップで「超々／超速」を切替できます。
+            ・単位数（最後の回で自動帳尻合わせ）と時間（15分刻み）を調整できます。
+            ・今すぐ打って食べる時：【OK】で「1回目の単位数」のみ注入し、2・3回目のアラームを自動登録します。
+            ・低血糖などで打たずに先に食べる時：【アラームだけ登録】を押すと注入せずアラームのみセットできます。
         """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
-            .setTitle("インスリン配分・分割打ち操作ガイド")
+            .setTitle("インスリン配分・分割打ちガイド")
             .setMessage(message)
             .setPositiveButton("閉じる", null)
             .show()
     }
+
 
     @SuppressLint("SetTextI18n")
     private fun updateMdiHybridRecommendation(totalInsulin: Double) {
@@ -871,9 +892,14 @@ class WizardDialog : DaggerDialogFragment() {
                             putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
                             putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
                             putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
-                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
-                        ctx.startActivity(intent)
+                        val hostActivity = activity
+                        if (hostActivity != null && !hostActivity.isFinishing) {
+                            hostActivity.startActivity(intent)
+                        } else {
+                            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            ctx.startActivity(intent)
+                        }
                     } catch (e: Exception) {
                         aapsLogger.error(LTag.APS, "Failed to set split alarm step ${s.stepNumber}", e)
                     }
