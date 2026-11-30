@@ -237,6 +237,9 @@ class WizardDialog : DaggerDialogFragment() {
             } else {
                 okClicked = true
                 calculateInsulin()
+                if (isSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()) {
+                    setSplitBolusAlarms(scheduledSplitSteps)
+                }
                 context?.let { context ->
                     wizard?.confirmAndExecute(context)
                 }
@@ -244,6 +247,7 @@ class WizardDialog : DaggerDialogFragment() {
             }
             dismiss()
         }
+
         binding.bgCheckboxIcon.setOnClickListener { binding.bgCheckbox.isChecked = !binding.bgCheckbox.isChecked }
         binding.ttCheckboxIcon.setOnClickListener { binding.ttCheckbox.isChecked = !binding.ttCheckbox.isChecked }
         binding.trendCheckboxIcon.setOnClickListener { binding.bgTrendCheckbox.isChecked = !binding.bgTrendCheckbox.isChecked }
@@ -772,188 +776,12 @@ class WizardDialog : DaggerDialogFragment() {
         currentBg: Double,
         trend5m: Double,
         currentIob: Double
-    ) {
-        binding.mdiHybridPanel.visibility = View.VISIBLE
-
-        // 手動選択されていない場合、カーボ70g以上なら自動的に「丼・カレー(3回分割)」を提案
-        if (!manualMealTypeSelected) {
-            selectedMealType = if (carbs >= 70.0) 2 else 1
-        }
-
-        // 選択中ボタンの強調表示
-        binding.mealTypeFast.alpha = if (selectedMealType == 0) 1.0f else 0.45f
-        binding.mealTypeNormal.alpha = if (selectedMealType == 1) 1.0f else 0.45f
-        binding.mealTypeDonburi.alpha = if (selectedMealType == 2) 1.0f else 0.45f
-        binding.mealTypeYakiniku.alpha = if (selectedMealType == 3) 1.0f else 0.45f
-        binding.mealTypeCustom.alpha = if (selectedMealType == 4) 1.0f else 0.45f
-
-        // カスタム調整バーの表示とラベル更新
-        binding.mdiCustomControls.visibility = if (selectedMealType == 4) View.VISIBLE else View.GONE
-        binding.btnFirstTypeToggle.text = if (customFirstIsUltra) "1回目:超々速効" else "1回目:超速効"
-        binding.btnNextTypeToggle.text = if (customNextIsUltra) "追加回:超々速効" else "追加回:超速効"
-        binding.btnSplitCountToggle.text = if (customSplitCount == 1) "分割:一括" else "分割:${customSplitCount}回"
-
-        // 残存インスリン(IOB)判定（1.0U以上ある場合は重複ピーク防止のため超速効優先）
-        val hasHighIob = currentIob >= 1.0
-
-        // 時間帯補正（朝・昼・晩）
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val timeTag = when (hour) {
-            in 5..10 -> "朝"
-            in 11..16 -> "昼"
-            else -> "夜"
-        }
-        val statusTag = if (hasHighIob) "$timeTag・IOBあり超速効優先" else timeTag
-
-        if (totalInsulin <= 0.0) {
-            val preview = when (selectedMealType) {
-                0 -> if (hasHighIob) "①今すぐ:超速効100%" else "①今すぐ:超々速効70%＋超速効30%"
-                1 -> if (hasHighIob) "①今すぐ:超速効100%" else "①今すぐ:超々速効50%＋超速効50%"
-                2 -> "①今すぐ:超々速効40% → ②60分後:超速効30% → ③120分後:超速効30%"
-                3 -> "①今すぐ:超速効30% → ②90分後(〆):超々速効70%"
-                else -> "初回${customFirstPercent}% / ${customSplitCount}回 / ${customIntervalMinutes}分間隔"
-            }
-            binding.mdiRecommendationText.text = "【目安($statusTag)】$preview"
-            binding.btnSetSplitAlarm.visibility = View.GONE
-            scheduledSplitSteps = emptyList()
-            return
-        }
-
-        val step = if (bolusStep > 0.0) bolusStep else 0.5
-        val lines = mutableListOf<String>()
-        val futureSteps = mutableListOf<SplitStep>()
-
-        when (selectedMealType) {
-            0 -> { // 甘い物/うどん（一括：40g以下なら超々速効100%でサッと抜けさせる）
-                var ultraRatio = when {
-                    hasHighIob -> 0.20
-                    carbs <= 40.0 -> 1.00
-                    else -> 0.70
-                }
-                if (hour in 5..10 && !hasHighIob) ultraRatio += 0.10
-                ultraRatio = ultraRatio.coerceIn(0.0, 1.0)
-                val ultraU = Round.roundTo(totalInsulin * ultraRatio, step).coerceIn(0.0, totalInsulin)
-                val rapidU = Round.roundTo(totalInsulin - ultraU, step).coerceAtLeast(0.0)
-                if (ultraU > 0.0) lines.add("① 今すぐ：超々速効 ${decimalFormatter.to1Decimal(ultraU)}U")
-                if (rapidU > 0.0) lines.add("${if (ultraU > 0.0) "　 同時　：" else "① 今すぐ："}超速効 ${decimalFormatter.to1Decimal(rapidU)}U")
-            }
-            1 -> { // 普通食（一括）
-                var ultraRatio = if (hasHighIob) 0.0 else 0.50
-                if (hour in 5..10 && !hasHighIob) ultraRatio += 0.10
-                if (hour !in 5..16) ultraRatio -= 0.05
-                ultraRatio = ultraRatio.coerceIn(0.0, 1.0)
-                val ultraU = Round.roundTo(totalInsulin * ultraRatio, step).coerceIn(0.0, totalInsulin)
-                val rapidU = Round.roundTo(totalInsulin - ultraU, step).coerceAtLeast(0.0)
-                if (ultraU > 0.0) lines.add("① 今すぐ：超々速効 ${decimalFormatter.to1Decimal(ultraU)}U")
-                if (rapidU > 0.0) lines.add("${if (ultraU > 0.0) "　 同時　：" else "① 今すぐ："}超速効 ${decimalFormatter.to1Decimal(rapidU)}U")
-            }
-            2 -> { // 丼・カレー（3回分割：初期スパイク＋後半持続対策）
-                val firstType = if (hasHighIob) "超速効" else "超々速効"
-                val firstU = Round.roundTo(totalInsulin * 0.40, step).coerceIn(0.0, totalInsulin)
-                val remU = (totalInsulin - firstU).coerceAtLeast(0.0)
-                val secondU = Round.roundTo(remU * 0.50, step).coerceAtLeast(0.0)
-                val thirdU = Round.roundTo(remU - secondU, step).coerceAtLeast(0.0)
-
-                lines.add("① 今すぐ　：$firstType ${decimalFormatter.to1Decimal(firstU)}U")
-                if (secondU > 0.0) {
-                    lines.add("② 60分後　：超速効 ${decimalFormatter.to1Decimal(secondU)}U")
-                    futureSteps.add(SplitStep(60, "超速効", secondU))
-                }
-                if (thirdU > 0.0) {
-                    lines.add("③ 120分後 ：超速効 ${decimalFormatter.to1Decimal(thirdU)}U")
-                    futureSteps.add(SplitStep(120, "超速効", thirdU))
-                }
-            }
-            3 -> { // 焼肉・鍋(〆)（1回目：超速効控えめ → 2回目：超々速効で〆対応）
-                val firstU = Round.roundTo(totalInsulin * 0.30, step).coerceIn(0.0, totalInsulin)
-                val secondU = Round.roundTo(totalInsulin - firstU, step).coerceAtLeast(0.0)
-                val secondType = if (hasHighIob) "超速効" else "超々速効"
-
-                lines.add("① 今すぐ　：超速効 ${decimalFormatter.to1Decimal(firstU)}U")
-                if (secondU > 0.0) {
-                    lines.add("② 90分後(〆)：$secondType ${decimalFormatter.to1Decimal(secondU)}U")
-                    futureSteps.add(SplitStep(90, secondType, secondU))
-                }
-            }
-            else -> { // カスタム自由設定
-                val firstType = if (customFirstIsUltra) "超々速効" else "超速効"
-                val nextType = if (customNextIsUltra) "超々速効" else "超速効"
-
-                if (customSplitCount == 1) {
-                    lines.add("① 今すぐ　：$firstType ${decimalFormatter.to1Decimal(totalInsulin)}U")
-                } else if (customSplitCount == 2) {
-                    val firstU = Round.roundTo(totalInsulin * (customFirstPercent / 100.0), step).coerceIn(0.0, totalInsulin)
-                    val secondU = Round.roundTo(totalInsulin - firstU, step).coerceAtLeast(0.0)
-                    lines.add("① 今すぐ　：$firstType ${decimalFormatter.to1Decimal(firstU)}U")
-                    if (secondU > 0.0) {
-                        lines.add("② ${customIntervalMinutes}分後　：$nextType ${decimalFormatter.to1Decimal(secondU)}U")
-                        futureSteps.add(SplitStep(customIntervalMinutes, nextType, secondU))
-                    }
-                } else {
-                    val firstU = Round.roundTo(totalInsulin * (customFirstPercent / 100.0), step).coerceIn(0.0, totalInsulin)
-                    val remU = (totalInsulin - firstU).coerceAtLeast(0.0)
-                    val secondU = Round.roundTo(remU * 0.50, step).coerceAtLeast(0.0)
-                    val thirdU = Round.roundTo(remU - secondU, step).coerceAtLeast(0.0)
-                    val t1 = customIntervalMinutes
-                    val t2 = customIntervalMinutes * 2
-
-                    lines.add("① 今すぐ　：$firstType ${decimalFormatter.to1Decimal(firstU)}U")
-                    if (secondU > 0.0) {
-                        lines.add("② ${t1}分後　：$nextType ${decimalFormatter.to1Decimal(secondU)}U")
-                        futureSteps.add(SplitStep(t1, nextType, secondU))
-                    }
-                    if (thirdU > 0.0) {
-                        lines.add("③ ${t2}分後 ：$nextType ${decimalFormatter.to1Decimal(thirdU)}U")
-                        futureSteps.add(SplitStep(t2, nextType, thirdU))
-                    }
-                }
-            }
-        }
-
-        scheduledSplitSteps = futureSteps
-        binding.mdiRecommendationText.text = "【プラン($statusTag)】\n" + lines.joinToString("\n")
-
-        if (futureSteps.isNotEmpty()) {
-            binding.btnSetSplitAlarm.visibility = View.VISIBLE
-            binding.btnSetSplitAlarm.text = if (futureSteps.size == 1) {
-                val s = futureSteps[0]
-                "⏰ ${s.delayMinutes}分後に「${s.insulinType} ${decimalFormatter.to1Decimal(s.units)}U」アラームセット"
-            } else {
-                "⏰ 分割アラーム（${futureSteps.size}回分）を一括セット"
-            }
-        } else {
-            binding.btnSetSplitAlarm.visibility = View.GONE
-        }
-    }
-
-    private fun setSplitBolusAlarms(steps: List<SplitStep>) {
-        if (steps.isEmpty()) return
-        try {
-            val times = mutableListOf<String>()
-            for (s in steps) {
-                val cal = java.util.Calendar.getInstance()
-                cal.add(java.util.Calendar.MINUTE, s.delayMinutes)
-                val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
-                val minute = cal.get(java.util.Calendar.MINUTE)
-                val label = "分割インスリン：${s.insulinType} ${decimalFormatter.to1Decimal(s.units)}U"
-
-                val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
-                    putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
-                    putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
-                    putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
-                    putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
-                }
-                startActivity(intent)
-                times.add(String.format("%02d:%02d", hour, minute))
-            }
-            ToastUtils.okToast(ctx, "${times.joinToString(" と ")} に分割アラームをセットしました")
-        } catch (e: Exception) {
+    ) {        } catch (e: Exception) {
             ToastUtils.errorToast(ctx, "アラーム設定に失敗しました: ${e.message}")
         }
     }
 
     override fun show(manager: FragmentManager, tag: String?) {
-
         try {
             manager.beginTransaction().let {
                 it.add(this, tag)
