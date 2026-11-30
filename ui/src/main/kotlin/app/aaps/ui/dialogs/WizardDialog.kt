@@ -367,38 +367,38 @@ class WizardDialog : DaggerDialogFragment() {
         binding.cellUltra3.setOnClickListener(toggleCol3)
         binding.cellRapid3.setOnClickListener(toggleCol3)
 
-        val unitStep = { if (bolusStep > 0.0) bolusStep else 0.5 }
+        val manualStep = 0.5
         binding.btnU1Minus.setOnClickListener {
             splitManualUnitsEdited = true
-            splitUnits1 = Round.roundTo((splitUnits1 - unitStep()).coerceAtLeast(0.0), unitStep())
+            splitUnits1 = Round.roundTo((splitUnits1 - manualStep).coerceAtLeast(0.0), 0.1)
             calculateInsulin()
         }
         binding.btnU1Plus.setOnClickListener {
             splitManualUnitsEdited = true
-            splitUnits1 = Round.roundTo(splitUnits1 + unitStep(), unitStep())
+            splitUnits1 = Round.roundTo(splitUnits1 + manualStep, 0.1)
             calculateInsulin()
         }
         binding.btnU2Minus.setOnClickListener {
             splitManualUnitsEdited = true
-            splitUnits2 = Round.roundTo((splitUnits2 - unitStep()).coerceAtLeast(0.0), unitStep())
+            splitUnits2 = Round.roundTo((splitUnits2 - manualStep).coerceAtLeast(0.0), 0.1)
             calculateInsulin()
         }
         binding.btnU2Plus.setOnClickListener {
             splitManualUnitsEdited = true
-            splitUnits2 = Round.roundTo(splitUnits2 + unitStep(), unitStep())
+            splitUnits2 = Round.roundTo(splitUnits2 + manualStep, 0.1)
             calculateInsulin()
         }
         binding.btnU3Minus.setOnClickListener {
             if (splitCount == 3) {
                 splitManualUnitsEdited = true
-                splitUnits3 = Round.roundTo((splitUnits3 - unitStep()).coerceAtLeast(0.0), unitStep())
+                splitUnits3 = Round.roundTo((splitUnits3 - manualStep).coerceAtLeast(0.0), 0.1)
                 calculateInsulin()
             }
         }
         binding.btnU3Plus.setOnClickListener {
             if (splitCount == 3) {
                 splitManualUnitsEdited = true
-                splitUnits3 = Round.roundTo(splitUnits3 + unitStep(), unitStep())
+                splitUnits3 = Round.roundTo(splitUnits3 + manualStep, 0.1)
                 calculateInsulin()
             }
         }
@@ -682,9 +682,9 @@ class WizardDialog : DaggerDialogFragment() {
     private fun showMdiHelpDialog() {
         val message = """
             【1回打ちモード】
-            ・早い(超々)：超々速効 100%
-            ・普通(混合)：「超々 -1 / +1」で 1:9 〜 9:1（足して10）の割合を自由変更できます。
-            ・遅い(超速)：超速効 100%
+            ・早い：超々速効 100%
+            ・普通：「超々 -1/+1」で 割合を自由変更可能（1:9 〜 9:1）
+            ・遅い：超速効 100%
 
             【分割打ちモード】
             ・回数切替：2回分割／3回分割を切り替えられます。
@@ -767,18 +767,19 @@ class WizardDialog : DaggerDialogFragment() {
                     splitUnits2 = 0.0
                     splitUnits3 = 0.0
                 } else if (splitCount == 2) {
-                    splitUnits1 = Round.roundTo(totalInsulin * 0.5, step).coerceIn(0.0, totalInsulin)
-                    splitUnits2 = Round.roundTo(totalInsulin - splitUnits1, step).coerceAtLeast(0.0)
+                    splitUnits1 = Round.roundTo(totalInsulin * 0.5, 0.1).coerceIn(0.0, Round.roundTo(totalInsulin, 0.1))
+                    splitUnits2 = Round.roundTo(Round.roundTo(totalInsulin, 0.1) - splitUnits1, 0.1).coerceAtLeast(0.0)
                     splitUnits3 = 0.0
                 } else {
-                    splitUnits1 = Round.roundTo(totalInsulin / 3.0, step).coerceIn(0.0, totalInsulin)
-                    val rem = (totalInsulin - splitUnits1).coerceAtLeast(0.0)
-                    splitUnits2 = Round.roundTo(rem * 0.5, step).coerceAtLeast(0.0)
-                    splitUnits3 = Round.roundTo(rem - splitUnits2, step).coerceAtLeast(0.0)
+                    val totalRounded = Round.roundTo(totalInsulin, 0.1)
+                    splitUnits1 = Round.roundTo(totalRounded / 3.0, 0.1).coerceIn(0.0, totalRounded)
+                    val rem = Round.roundTo(totalRounded - splitUnits1, 0.1).coerceAtLeast(0.0)
+                    splitUnits2 = Round.roundTo(rem * 0.5, 0.1).coerceAtLeast(0.0)
+                    splitUnits3 = Round.roundTo(rem - splitUnits2, 0.1).coerceAtLeast(0.0)
                 }
             }
 
-            val sumUnits = splitUnits1 + splitUnits2 + (if (is3) splitUnits3 else 0.0)
+            val sumUnits = Round.roundTo(splitUnits1 + splitUnits2 + (if (is3) splitUnits3 else 0.0), 0.1)
             binding.splitTotalSummary.text = "分割合計: ${decimalFormatter.to1Decimal(sumUnits)}U (推奨:${decimalFormatter.to1Decimal(totalInsulin)}U)"
 
             val label1 = "${decimalFormatter.to1Decimal(splitUnits1)}U"
