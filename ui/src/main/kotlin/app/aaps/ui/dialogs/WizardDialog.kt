@@ -95,14 +95,17 @@ class WizardDialog : DaggerDialogFragment() {
     private var okClicked: Boolean = false
     private var disposable: CompositeDisposable = CompositeDisposable()
     private var bolusStep = 0.0
-    private var selectedMealType = 1 // 0: 甘い物/うどん, 1: 普通食, 2: 丼・カレー, 3: 焼肉・鍋(〆), 4: カスタム
-    private var manualMealTypeSelected = false
-    private var customFirstIsUltra = true
-    private var customNextIsUltra = false
-    private var customSplitCount = 2 // 1: 一括, 2: 2回分割, 3: 3回分割
-    private var customFirstPercent = 50
-    private var customIntervalMinutes = 60
-    private data class SplitStep(val delayMinutes: Int, val insulinType: String, val units: Double)
+    private var isSplitMode = false // false: 1回打ち, true: 分割打ち
+    private var singleSpeedMode = 1 // 0: 早い(超々100%), 1: 普通(混合), 2: 遅い(超速100%)
+    private var singleUltraRatioPart = 5 // 1〜9（超々速効の割合、超速効は 10 - singleUltraRatioPart）
+    private var splitCount = 2 // 2 または 3（最大3回）
+    private var splitFirstPercent = 50 // 1回目の割合（10%〜90%）
+    private var split1IsUltra = true
+    private var split2IsUltra = false
+    private var split3IsUltra = false
+    private var split2DelayMinutes = 60
+    private var split3DelayMinutes = 120
+    private data class SplitStep(val stepNumber: Int, val delayMinutes: Int, val insulinType: String, val units: Double)
     private var scheduledSplitSteps: List<SplitStep> = emptyList()
     private var _binding: DialogWizardBinding? = null
 
@@ -295,61 +298,74 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-        binding.mealTypeFast.setOnClickListener {
-            selectedMealType = 0
-            manualMealTypeSelected = true
+        binding.modeSingleBtn.setOnClickListener {
+            isSplitMode = false
             calculateInsulin()
         }
-        binding.mealTypeNormal.setOnClickListener {
-            selectedMealType = 1
-            manualMealTypeSelected = true
+        binding.modeSplitBtn.setOnClickListener {
+            isSplitMode = true
             calculateInsulin()
         }
-        binding.mealTypeDonburi.setOnClickListener {
-            selectedMealType = 2
-            manualMealTypeSelected = true
+        binding.speedFastBtn.setOnClickListener {
+            singleSpeedMode = 0
             calculateInsulin()
         }
-        binding.mealTypeYakiniku.setOnClickListener {
-            selectedMealType = 3
-            manualMealTypeSelected = true
+        binding.speedNormalBtn.setOnClickListener {
+            singleSpeedMode = 1
             calculateInsulin()
         }
-        binding.mealTypeCustom.setOnClickListener {
-            selectedMealType = 4
-            manualMealTypeSelected = true
+        binding.speedSlowBtn.setOnClickListener {
+            singleSpeedMode = 2
             calculateInsulin()
         }
-        binding.btnFirstTypeToggle.setOnClickListener {
-            customFirstIsUltra = !customFirstIsUltra
+        binding.btnSingleRatioMinus.setOnClickListener {
+            singleUltraRatioPart = (singleUltraRatioPart - 1).coerceIn(1, 9)
             calculateInsulin()
         }
-        binding.btnNextTypeToggle.setOnClickListener {
-            customNextIsUltra = !customNextIsUltra
+        binding.btnSingleRatioPlus.setOnClickListener {
+            singleUltraRatioPart = (singleUltraRatioPart + 1).coerceIn(1, 9)
             calculateInsulin()
         }
-        binding.btnSplitCountToggle.setOnClickListener {
-            customSplitCount = when (customSplitCount) {
-                1 -> 2
-                2 -> 3
-                else -> 1
+        binding.btnSplitTimesToggle.setOnClickListener {
+            splitCount = if (splitCount == 2) 3 else 2
+            calculateInsulin()
+        }
+        binding.btnSplitFirstMinus.setOnClickListener {
+            splitFirstPercent = (splitFirstPercent - 10).coerceIn(10, 80)
+            calculateInsulin()
+        }
+        binding.btnSplitFirstPlus.setOnClickListener {
+            splitFirstPercent = (splitFirstPercent + 10).coerceIn(10, 80)
+            calculateInsulin()
+        }
+        binding.colHeader1.setOnClickListener {
+            split1IsUltra = !split1IsUltra
+            calculateInsulin()
+        }
+        binding.colHeader2.setOnClickListener {
+            split2IsUltra = !split2IsUltra
+            calculateInsulin()
+        }
+        binding.colHeader3.setOnClickListener {
+            if (splitCount == 3) {
+                split3IsUltra = !split3IsUltra
+                calculateInsulin()
             }
+        }
+        binding.btnT2Minus.setOnClickListener {
+            split2DelayMinutes = (split2DelayMinutes - 30).coerceIn(30, 240)
             calculateInsulin()
         }
-        binding.btnRatioMinus.setOnClickListener {
-            customFirstPercent = (customFirstPercent - 10).coerceIn(10, 100)
+        binding.btnT2Plus.setOnClickListener {
+            split2DelayMinutes = (split2DelayMinutes + 30).coerceIn(30, 240)
             calculateInsulin()
         }
-        binding.btnRatioPlus.setOnClickListener {
-            customFirstPercent = (customFirstPercent + 10).coerceIn(10, 100)
+        binding.btnT3Minus.setOnClickListener {
+            split3DelayMinutes = (split3DelayMinutes - 30).coerceIn(30, 300)
             calculateInsulin()
         }
-        binding.btnDelayMinus.setOnClickListener {
-            customIntervalMinutes = (customIntervalMinutes - 30).coerceIn(30, 180)
-            calculateInsulin()
-        }
-        binding.btnDelayPlus.setOnClickListener {
-            customIntervalMinutes = (customIntervalMinutes + 30).coerceIn(30, 180)
+        binding.btnT3Plus.setOnClickListener {
+            split3DelayMinutes = (split3DelayMinutes + 30).coerceIn(30, 300)
             calculateInsulin()
         }
         binding.btnSetSplitAlarm.setOnClickListener {
@@ -611,19 +627,161 @@ class WizardDialog : DaggerDialogFragment() {
             calculatedPercentage = wizard.calculatedPercentage
             calculatedCorrection = wizard.calculatedCorrection
 
-            val activeIob = (-wizard.insulinFromBolusIOB - wizard.insulinFromBasalIOB).coerceAtLeast(0.0)
-            updateMdiHybridRecommendation(
-                wizard.calculatedTotalInsulin,
-                carbsAfterConstraint.toDouble(),
-                bg,
-                wizard.trend,
-                activeIob
-            )
+            updateMdiHybridRecommendation(wizard.calculatedTotalInsulin)
         }
     }
 
     @SuppressLint("SetTextI18n")
-    private fun updateMdiHybridRecommendation(
+    private fun updateMdiHybridRecommendation(totalInsulin: Double) {
+        binding.mdiHybridPanel.visibility = View.VISIBLE
+
+        // 大分類ボタンの強調とコンテナ切替
+        binding.modeSingleBtn.alpha = if (!isSplitMode) 1.0f else 0.45f
+        binding.modeSplitBtn.alpha = if (isSplitMode) 1.0f else 0.45f
+        binding.singleModeContainer.visibility = if (!isSplitMode) View.VISIBLE else View.GONE
+        binding.splitModeContainer.visibility = if (isSplitMode) View.VISIBLE else View.GONE
+
+        val step = if (bolusStep > 0.0) bolusStep else 0.5
+
+        if (!isSplitMode) {
+            // === 1回打ちモード ===
+            binding.speedFastBtn.alpha = if (singleSpeedMode == 0) 1.0f else 0.45f
+            binding.speedNormalBtn.alpha = if (singleSpeedMode == 1) 1.0f else 0.45f
+            binding.speedSlowBtn.alpha = if (singleSpeedMode == 2) 1.0f else 0.45f
+
+            binding.singleRatioControls.visibility = if (singleSpeedMode == 1) View.VISIBLE else View.GONE
+            val rapidRatioPart = 10 - singleUltraRatioPart
+            binding.singleRatioLabel.text = "超々 $singleUltraRatioPart : $rapidRatioPart 超速"
+
+            if (totalInsulin <= 0.0) {
+                binding.singleResultText.text = when (singleSpeedMode) {
+                    0 -> "目安：超々速効 100%"
+                    1 -> "目安：超々速効 ${singleUltraRatioPart}0% ＋ 超速効 ${rapidRatioPart}0%"
+                    else -> "目安：超速効 100%"
+                }
+                return
+            }
+
+            when (singleSpeedMode) {
+                0 -> {
+                    binding.singleResultText.text = "【1回打ち・早い】超々速効 ${decimalFormatter.to1Decimal(totalInsulin)}U"
+                }
+                1 -> {
+                    val ultraU = Round.roundTo(totalInsulin * (singleUltraRatioPart / 10.0), step).coerceIn(0.0, totalInsulin)
+                    val rapidU = Round.roundTo(totalInsulin - ultraU, step).coerceAtLeast(0.0)
+                    binding.singleResultText.text =
+                        "【1回打ち・普通($singleUltraRatioPart:$rapidRatioPart)】超々速効 ${decimalFormatter.to1Decimal(ultraU)}U ＋ 超速効 ${decimalFormatter.to1Decimal(rapidU)}U"
+                }
+                else -> {
+                    binding.singleResultText.text = "【1回打ち・遅い】超速効 ${decimalFormatter.to1Decimal(totalInsulin)}U"
+                }
+            }
+            scheduledSplitSteps = emptyList()
+        } else {
+            // === 分割打ちモード（マトリクス表 ＋ 個別時間） ===
+            binding.btnSplitTimesToggle.text = "回数: ${splitCount}回分割"
+            binding.colHeader1.text = "1回目(今)"
+            binding.colHeader2.text = "2回目(+${split2DelayMinutes}分)"
+            binding.colHeader3.text = if (splitCount == 3) "3回目(+${split3DelayMinutes}分)" else "3回目(なし)"
+            binding.colHeader3.alpha = if (splitCount == 3) 1.0f else 0.35f
+            binding.btnT3Minus.isEnabled = (splitCount == 3)
+            binding.btnT3Plus.isEnabled = (splitCount == 3)
+            binding.btnT3Minus.alpha = if (splitCount == 3) 1.0f else 0.35f
+            binding.btnT3Plus.alpha = if (splitCount == 3) 1.0f else 0.35f
+
+            val u1: Double
+            val u2: Double
+            val u3: Double
+
+            if (totalInsulin <= 0.0) {
+                u1 = 0.0
+                u2 = 0.0
+                u3 = 0.0
+            } else if (splitCount == 2) {
+                u1 = Round.roundTo(totalInsulin * (splitFirstPercent / 100.0), step).coerceIn(0.0, totalInsulin)
+                u2 = Round.roundTo(totalInsulin - u1, step).coerceAtLeast(0.0)
+                u3 = 0.0
+            } else {
+                u1 = Round.roundTo(totalInsulin * (splitFirstPercent / 100.0), step).coerceIn(0.0, totalInsulin)
+                val rem = (totalInsulin - u1).coerceAtLeast(0.0)
+                u2 = Round.roundTo(rem * 0.50, step).coerceAtLeast(0.0)
+                u3 = Round.roundTo(rem - u2, step).coerceAtLeast(0.0)
+            }
+
+            val label1 = if (totalInsulin > 0.0) "${decimalFormatter.to1Decimal(u1)}U" else "${splitFirstPercent}%"
+            val label2 = if (totalInsulin > 0.0) "${decimalFormatter.to1Decimal(u2)}U" else "${if (splitCount == 2) 100 - splitFirstPercent else (100 - splitFirstPercent) / 2}%"
+            val label3 = if (splitCount == 3) {
+                if (totalInsulin > 0.0) "${decimalFormatter.to1Decimal(u3)}U" else "${100 - splitFirstPercent - (100 - splitFirstPercent) / 2}%"
+            } else {
+                "-"
+            }
+
+            // マトリクス表への配置（超々速効行 / 超速効行）
+            binding.cellUltra1.text = if (split1IsUltra) label1 else "-"
+            binding.cellRapid1.text = if (!split1IsUltra) label1 else "-"
+
+            binding.cellUltra2.text = if (split2IsUltra) label2 else "-"
+            binding.cellRapid2.text = if (!split2IsUltra) label2 else "-"
+
+            if (splitCount == 3) {
+                binding.cellUltra3.text = if (split3IsUltra) label3 else "-"
+                binding.cellRapid3.text = if (!split3IsUltra) label3 else "-"
+            } else {
+                binding.cellUltra3.text = "-"
+                binding.cellRapid3.text = "-"
+            }
+
+            val futureSteps = mutableListOf<SplitStep>()
+            if (totalInsulin > 0.0) {
+                if (u2 > 0.0) {
+                    futureSteps.add(SplitStep(2, split2DelayMinutes, if (split2IsUltra) "超々速効" else "超速効", u2))
+                }
+                if (splitCount == 3 && u3 > 0.0) {
+                    futureSteps.add(SplitStep(3, split3DelayMinutes, if (split3IsUltra) "超々速効" else "超速効", u3))
+                }
+            }
+            scheduledSplitSteps = futureSteps
+
+            if (futureSteps.isNotEmpty()) {
+                binding.btnSetSplitAlarm.visibility = View.VISIBLE
+                binding.btnSetSplitAlarm.text = if (futureSteps.size == 1) {
+                    val s = futureSteps[0]
+                    "⏰ ${s.delayMinutes}分後【${s.stepNumber}回目】${s.insulinType} ${decimalFormatter.to1Decimal(s.units)}U アラームセット"
+                } else {
+                    "⏰ 分割アラーム（2回目・3回目）を一括セット"
+                }
+            } else {
+                binding.btnSetSplitAlarm.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun setSplitBolusAlarms(steps: List<SplitStep>) {
+        if (steps.isEmpty()) return
+        try {
+            val times = mutableListOf<String>()
+            for (s in steps) {
+                val cal = java.util.Calendar.getInstance()
+                cal.add(java.util.Calendar.MINUTE, s.delayMinutes)
+                val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                val minute = cal.get(java.util.Calendar.MINUTE)
+                val label = "【${s.stepNumber}回目】${s.insulinType} ${decimalFormatter.to1Decimal(s.units)}U"
+
+                val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                    putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                    putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, label)
+                    putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                }
+                startActivity(intent)
+                times.add("${String.format("%02d:%02d", hour, minute)}(${label})")
+            }
+            ToastUtils.okToast(ctx, "アラーム設定完了: ${times.joinToString(" / ")}")
+        } catch (e: Exception) {
+            ToastUtils.errorToast(ctx, "アラーム設定に失敗しました: ${e.message}")
+        }
+    }
+
         totalInsulin: Double,
         carbs: Double,
         currentBg: Double,
