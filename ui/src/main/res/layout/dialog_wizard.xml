@@ -152,36 +152,36 @@
                         android:id="@+id/speed_fast_btn"
                         style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
                         android:text="早い"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         tools:ignore="HardcodedText" />
 
                     <Button
                         android:id="@+id/speed_normal_btn"
                         style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
                         android:text="普通"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         tools:ignore="HardcodedText" />
 
                     <Button
                         android:id="@+id/speed_slow_btn"
                         style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
                         android:text="遅い"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         tools:ignore="HardcodedText" />
 
                 </LinearLayout>
@@ -190,43 +190,27 @@
                     android:id="@+id/single_ratio_controls"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:gravity="center"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:visibility="visible">
-
-                    <Button
-                        android:id="@+id/btn_single_ratio_minus"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_weight="1"
-                        android:minHeight="0dp"
-                        android:padding="1dp"
-                        android:text="超々 -0.5"
-                        android:textSize="10sp"
-                        tools:ignore="HardcodedText" />
 
                     <TextView
                         android:id="@+id/single_ratio_label"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1.5"
+                        android:layout_weight="1"
                         android:gravity="center"
-                        android:text="直接入力も可"
+                        android:text="超々速効 (U):"
                         android:textAppearance="?android:attr/textAppearanceSmall"
                         android:textStyle="bold"
                         tools:ignore="HardcodedText" />
 
-                    <Button
-                        android:id="@+id/btn_single_ratio_plus"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_weight="1"
-                        android:minHeight="0dp"
-                        android:padding="1dp"
-                        android:text="超々 +0.5"
-                        android:textSize="10sp"
-                        tools:ignore="HardcodedText" />
+                    <app.aaps.core.ui.elements.NumberPicker
+                        android:id="@+id/single_ultra_picker"
+                        android:layout_width="140dp"
+                        android:layout_height="40dp"
+                        app:contentDescription="single ultra units" />
 
                 </LinearLayout>
 
@@ -261,313 +245,203 @@
                         android:id="@+id/btn_split_times_toggle"
                         style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="0dp"
-                        android:layout_height="30dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
                         android:text="回数: 2回分割"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
                         tools:ignore="HardcodedText" />
 
                     <TextView
                         android:id="@+id/split_total_summary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1.3"
+                        android:layout_weight="1.4"
                         android:gravity="end"
                         android:paddingEnd="4dp"
-                        android:text="分割合計: 0.0U"
+                        android:text="合計: 0.0U (目安: 0.0U)"
                         android:textAppearance="?android:attr/textAppearanceSmall"
                         android:textStyle="bold"
                         tools:ignore="HardcodedText,RtlSymmetry" />
 
                 </LinearLayout>
 
-                                <TableLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:stretchColumns="1,2,3">
-
-                    <TableRow>
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:padding="2dp"
-                            android:text="種類＼回数"
-                            android:textSize="10sp"
-                            tools:ignore="HardcodedText" />
-
-                        <Button
-                            android:id="@+id/col_header_1"
-                            style="?android:attr/buttonBarButtonStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="28dp"
-                            android:minHeight="0dp"
-                            android:padding="1dp"
-                            android:text="1回目(今)"
-                            android:textSize="9sp"
-                            tools:ignore="HardcodedText" />
-
-                        <Button
-                            android:id="@+id/col_header_2"
-                            style="?android:attr/buttonBarButtonStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="28dp"
-                            android:minHeight="0dp"
-                            android:padding="1dp"
-                            android:text="2回目(+60m)"
-                            android:textSize="9sp"
-                            tools:ignore="HardcodedText" />
-
-                        <Button
-                            android:id="@+id/col_header_3"
-                            style="?android:attr/buttonBarButtonStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="28dp"
-                            android:minHeight="0dp"
-                            android:padding="1dp"
-                            android:text="3回目(+120m)"
-                            android:textSize="9sp"
-                            tools:ignore="HardcodedText" />
-                    </TableRow>
-
-                    <TableRow android:layout_marginTop="2dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:padding="2dp"
-                            android:text="超々速効"
-                            android:textSize="10sp"
-                            android:textStyle="bold"
-                            tools:ignore="HardcodedText" />
-
-                        <TextView
-                            android:id="@+id/cell_ultra_1"
-                            android:layout_width="0dp"
-                            android:layout_height="26dp"
-                            android:gravity="center"
-                            android:text="-"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            tools:ignore="HardcodedText" />
-
-                        <TextView
-                            android:id="@+id/cell_ultra_2"
-                            android:layout_width="0dp"
-                            android:layout_height="26dp"
-                            android:gravity="center"
-                            android:text="-"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            tools:ignore="HardcodedText" />
-
-                        <TextView
-                            android:id="@+id/cell_ultra_3"
-                            android:layout_width="0dp"
-                            android:layout_height="26dp"
-                            android:gravity="center"
-                            android:text="-"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            tools:ignore="HardcodedText" />
-                    </TableRow>
-
-                    <TableRow android:layout_marginTop="2dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:padding="2dp"
-                            android:text="超速効"
-                            android:textSize="10sp"
-                            android:textStyle="bold"
-                            tools:ignore="HardcodedText" />
-
-                        <TextView
-                            android:id="@+id/cell_rapid_1"
-                            android:layout_width="0dp"
-                            android:layout_height="26dp"
-                            android:gravity="center"
-                            android:text="-"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            tools:ignore="HardcodedText" />
-
-                        <TextView
-                            android:id="@+id/cell_rapid_2"
-                            android:layout_width="0dp"
-                            android:layout_height="26dp"
-                            android:gravity="center"
-                            android:text="-"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            tools:ignore="HardcodedText" />
-
-                        <TextView
-                            android:id="@+id/cell_rapid_3"
-                            android:layout_width="0dp"
-                            android:layout_height="26dp"
-                            android:gravity="center"
-                            android:text="-"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            tools:ignore="HardcodedText" />
-                    </TableRow>
-
-                </TableLayout>
-
+                <!-- 1段目：インスリン種類タップ切替 -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:gravity="center"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <Button
-                        android:id="@+id/btn_u1_minus"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="28dp"
-                        android:layout_weight="1"
-                        android:minHeight="0dp"
-                        android:padding="0dp"
-                        android:text="1回-"
-                        android:textSize="9sp"
+                    <TextView
+                        android:layout_width="56dp"
+                        android:layout_height="wrap_content"
+                        android:text="種類"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
                         tools:ignore="HardcodedText" />
 
                     <Button
-                        android:id="@+id/btn_u1_plus"
+                        android:id="@+id/btn_split_type_1"
                         style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="0dp"
-                        android:layout_height="28dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:minHeight="0dp"
-                        android:padding="0dp"
-                        android:text="1回+"
-                        android:textSize="9sp"
+                        android:padding="1dp"
+                        android:text="1:超々速効"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
                         tools:ignore="HardcodedText" />
 
                     <Button
-                        android:id="@+id/btn_u2_minus"
+                        android:id="@+id/btn_split_type_2"
                         style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="0dp"
-                        android:layout_height="28dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:minHeight="0dp"
-                        android:padding="0dp"
-                        android:text="2回-"
-                        android:textSize="9sp"
+                        android:padding="1dp"
+                        android:text="2:超速効"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
                         tools:ignore="HardcodedText" />
 
                     <Button
-                        android:id="@+id/btn_u2_plus"
+                        android:id="@+id/btn_split_type_3"
                         style="?android:attr/buttonBarButtonStyle"
                         android:layout_width="0dp"
-                        android:layout_height="28dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
                         android:minHeight="0dp"
-                        android:padding="0dp"
-                        android:text="2回+"
-                        android:textSize="9sp"
-                        tools:ignore="HardcodedText" />
-
-                    <Button
-                        android:id="@+id/btn_u3_minus"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="28dp"
-                        android:layout_weight="1"
-                        android:minHeight="0dp"
-                        android:padding="0dp"
-                        android:text="3回-"
-                        android:textSize="9sp"
-                        tools:ignore="HardcodedText" />
-
-                    <Button
-                        android:id="@+id/btn_u3_plus"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="28dp"
-                        android:layout_weight="1"
-                        android:minHeight="0dp"
-                        android:padding="0dp"
-                        android:text="3回+"
-                        android:textSize="9sp"
+                        android:padding="1dp"
+                        android:text="3:超速効"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
                         tools:ignore="HardcodedText" />
 
                 </LinearLayout>
 
+                <!-- 2段目：単位数 (NumberPicker x 3) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:gravity="center"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <Button
-                        android:id="@+id/btn_t2_minus"
-                        style="?android:attr/buttonBarButtonStyle"
+                    <TextView
+                        android:layout_width="56dp"
+                        android:layout_height="wrap_content"
+                        android:text="単位(U)"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        tools:ignore="HardcodedText" />
+
+                    <app.aaps.core.ui.elements.NumberPicker
+                        android:id="@+id/split_u1_picker"
                         android:layout_width="0dp"
-                        android:layout_height="28dp"
+                        android:layout_height="38dp"
                         android:layout_weight="1"
-                        android:minHeight="0dp"
-                        android:padding="1dp"
-                        android:text="2回目-15m"
-                        android:textSize="9sp"
+                        app:contentDescription="split 1 units" />
+
+                    <app.aaps.core.ui.elements.NumberPicker
+                        android:id="@+id/split_u2_picker"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        app:contentDescription="split 2 units" />
+
+                    <app.aaps.core.ui.elements.NumberPicker
+                        android:id="@+id/split_u3_picker"
+                        android:layout_width="0dp"
+			android:layout_height="38dp"
+			android:layout_weight="1"
+			app:contentDescription="split 3 units" />
+		</LinearLayout>
+
+                <!-- 3段目：遅延時間 (分後) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="56dp"
+                        android:layout_height="wrap_content"
+                        android:text="時間(分)"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        tools:ignore="HardcodedText" />
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        android:gravity="center"
+                        android:text="今 (0分)"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:ignore="HardcodedText" />
+
+                    <app.aaps.core.ui.elements.NumberPicker
+                        android:id="@+id/split_t2_picker"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        app:contentDescription="split 2 delay minutes" />
+
+                    <app.aaps.core.ui.elements.NumberPicker
+                        android:id="@+id/split_t3_picker"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_weight="1"
+                        app:contentDescription="split 3 delay minutes" />
+
+                </LinearLayout>
+
+                <!-- 4段目：アラーム登録チェック ＋ ⓘガイド -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <CheckBox
+                        android:id="@+id/cb_register_split_alarm"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:minHeight="32dp"
+                        android:text="アラーム登録"
+                        android:textSize="12sp"
                         tools:ignore="HardcodedText" />
 
                     <Button
-                        android:id="@+id/btn_t2_plus"
+                        android:id="@+id/btn_alarm_help"
                         style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="28dp"
-                        android:layout_weight="1"
+                        android:layout_width="36dp"
+                        android:layout_height="34dp"
+                        android:minWidth="0dp"
                         android:minHeight="0dp"
-                        android:padding="1dp"
-                        android:text="2回目+15m"
-                        android:textSize="9sp"
-                        tools:ignore="HardcodedText" />
-
-                    <Button
-                        android:id="@+id/btn_t3_minus"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="28dp"
-                        android:layout_weight="1"
-                        android:minHeight="0dp"
-                        android:padding="1dp"
-                        android:text="3回目-15m"
-                        android:textSize="9sp"
-                        tools:ignore="HardcodedText" />
-
-                    <Button
-                        android:id="@+id/btn_t3_plus"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="0dp"
-                        android:layout_height="28dp"
-                        android:layout_weight="1"
-                        android:minHeight="0dp"
-                        android:padding="1dp"
-                        android:text="3回目+15m"
-                        android:textSize="9sp"
+                        android:padding="0dp"
+                        android:text="ⓘ"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
                         tools:ignore="HardcodedText" />
 
                 </LinearLayout>
 
-                <CheckBox
-                    android:id="@+id/cb_register_split_alarm"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:checked="true"
-                    android:minHeight="32dp"
-                    android:text="確定(OK)時に2回目以降のアラームを登録する"
-                    android:textSize="11sp"
-                    tools:ignore="HardcodedText" />
-                
             </LinearLayout>
 
         </LinearLayout>
+
 
         <LinearLayout
             android:id="@+id/spacer"
