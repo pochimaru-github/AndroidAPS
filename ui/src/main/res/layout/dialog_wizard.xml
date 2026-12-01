@@ -202,7 +202,7 @@
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
-                        android:text="超々 -1"
+                        android:text="超々 -0.5"
                         android:textSize="10sp"
                         tools:ignore="HardcodedText" />
 
@@ -212,7 +212,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1.5"
                         android:gravity="center"
-                        android:text="超々 5 : 5 超速"
+                        android:text="直接入力も可"
                         android:textAppearance="?android:attr/textAppearanceSmall"
                         android:textStyle="bold"
                         tools:ignore="HardcodedText" />
@@ -224,7 +224,7 @@
                         android:layout_weight="1"
                         android:minHeight="0dp"
                         android:padding="1dp"
-                        android:text="超々 +1"
+                        android:text="超々 +0.5"
                         android:textSize="10sp"
                         tools:ignore="HardcodedText" />
 
@@ -554,40 +554,17 @@
 
                 </LinearLayout>
 
-                <LinearLayout
+                <CheckBox
+                    android:id="@+id/cb_register_split_alarm"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <CheckBox
-                        android:id="@+id/cb_register_split_alarm"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:checked="true"
-                        android:minHeight="32dp"
-                        android:text="OK時にアラームも登録"
-                        android:textSize="11sp"
-                        tools:ignore="HardcodedText" />
-
-                    <Button
-                        android:id="@+id/btn_register_alarm_only"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="34dp"
-                        android:minHeight="0dp"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:text="アラームだけ登録"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:visibility="visible"
-                        tools:ignore="HardcodedText" />
-
-                </LinearLayout>
-
+                    android:checked="true"
+                    android:minHeight="32dp"
+                    android:text="確定(OK)時に2回目以降のアラームを登録する"
+                    android:textSize="11sp"
+                    tools:ignore="HardcodedText" />
+                
             </LinearLayout>
 
         </LinearLayout>
