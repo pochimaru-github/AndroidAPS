@@ -357,7 +357,7 @@ class WizardDialog : DaggerDialogFragment() {
                 calculateInsulin()
             }
         }
-        binding.singleUltraPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), false, binding.okcancel.ok, singleUltraWatcher)
+        binding.singleUltraPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, singleUltraWatcher)
 
         binding.speedFastBtn.setOnClickListener {
             singleSpeedMode = 0
@@ -498,9 +498,9 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-        binding.splitU1Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), false, binding.okcancel.ok, u1Watcher)
-        binding.splitU2Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), false, binding.okcancel.ok, u2Watcher)
-        binding.splitU3Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), false, binding.okcancel.ok, u3Watcher)
+        binding.splitU1Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, u1Watcher)
+        binding.splitU2Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, u2Watcher)
+        binding.splitU3Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, u3Watcher)
         binding.splitT2Picker.setParams(60.0, 5.0, 360.0, 15.0, DecimalFormat("0"), false, binding.okcancel.ok, t2Watcher)
         binding.splitT3Picker.setParams(120.0, 10.0, 480.0, 15.0, DecimalFormat("0"), false, binding.okcancel.ok, t3Watcher)
 
