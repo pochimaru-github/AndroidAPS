@@ -493,16 +493,9 @@ class WizardDialog : DaggerDialogFragment() {
 
         fun enableDirectInput(picker: app.aaps.core.ui.elements.NumberPicker) {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
-            editText?.apply {
-                isFocusable = true
-                isFocusableInTouchMode = true
-                isClickable = true
-                isCursorVisible = true
-                setOnClickListener {
-                    requestFocus()
-                    selectAll()
-                    val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-                    imm?.showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            editText?.setOnFocusChangeListener { v, hasFocus ->
+                if (hasFocus && v is android.widget.EditText) {
+                    v.post { v.selectAll() }
                 }
             }
         }
@@ -803,6 +796,13 @@ class WizardDialog : DaggerDialogFragment() {
 
         val totalPen = floorToHalf(totalInsulin)
 
+        fun setPickerValueIfNotFocused(picker: app.aaps.core.ui.elements.NumberPicker, v: Double) {
+            val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
+            if (editText == null || !editText.hasFocus()) {
+                picker.value = v
+            }
+        }
+
         isUpdatingPickers = true
         try {
             if (!isSplitMode) {
@@ -814,7 +814,7 @@ class WizardDialog : DaggerDialogFragment() {
 
                 if (totalPen <= 0.0) {
                     singleUltraUnits = 0.0
-                    binding.singleUltraPicker.value = 0.0
+                    setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
                     binding.singleResultText.text = when (singleSpeedMode) {
                         0 -> "目安：超々速効 100%"
                         1 -> "目安：超々速効 ＋ 超速効（半分ずつ）"
@@ -827,7 +827,7 @@ class WizardDialog : DaggerDialogFragment() {
                 when (singleSpeedMode) {
                     0 -> {
                         singleUltraUnits = totalPen
-                        binding.singleUltraPicker.value = totalPen
+                        setPickerValueIfNotFocused(binding.singleUltraPicker, totalPen)
                         binding.singleResultText.text = "【1回打ち・早い】超々速効 ${decimalFormatter.to1Decimal(totalPen)}U"
                     }
                     1 -> {
@@ -836,14 +836,14 @@ class WizardDialog : DaggerDialogFragment() {
                         } else {
                             singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, totalPen))
                         }
-                        binding.singleUltraPicker.value = singleUltraUnits
+                        setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
                         val rapidU = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
                         binding.singleResultText.text =
                             "【1回打ち・混合】超々 ${decimalFormatter.to1Decimal(singleUltraUnits)}U ＋ 超速 ${decimalFormatter.to1Decimal(rapidU)}U"
                     }
                     else -> {
                         singleUltraUnits = 0.0
-                        binding.singleUltraPicker.value = 0.0
+                        setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
                         binding.singleResultText.text = "【1回打ち・遅い】超速効 ${decimalFormatter.to1Decimal(totalPen)}U"
                     }
                 }
@@ -879,12 +879,12 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                 }
 
-                binding.splitU1Picker.value = splitUnits1
-                binding.splitU2Picker.value = splitUnits2
-                binding.splitU3Picker.value = if (is3) splitUnits3 else 0.0
+                setPickerValueIfNotFocused(binding.splitU1Picker, splitUnits1)
+                setPickerValueIfNotFocused(binding.splitU2Picker, splitUnits2)
+                setPickerValueIfNotFocused(binding.splitU3Picker, if (is3) splitUnits3 else 0.0)
 
-                binding.splitT2Picker.value = split2DelayMinutes.toDouble()
-                binding.splitT3Picker.value = split3DelayMinutes.toDouble()
+                setPickerValueIfNotFocused(binding.splitT2Picker, split2DelayMinutes.toDouble())
+                setPickerValueIfNotFocused(binding.splitT3Picker, split3DelayMinutes.toDouble())
 
                 val sumUnits = floorToHalf(splitUnits1 + splitUnits2 + (if (is3) splitUnits3 else 0.0))
                 binding.splitTotalSummary.text = "合計: ${decimalFormatter.to1Decimal(sumUnits)}U (目安: ${decimalFormatter.to1Decimal(totalPen)}U)"
