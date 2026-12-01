@@ -380,9 +380,9 @@ class WizardDialog : DaggerDialogFragment() {
             if (splitCount == 2) {
                 splitCount = 3
                 splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, total))
-                val rem = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
-                splitUnits2 = floorToHalf(rem * 0.5).coerceAtLeast(0.0)
-                splitUnits3 = floorToHalf((rem - splitUnits2).coerceAtLeast(0.0))
+                val maxU2 = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
+                splitUnits2 = floorToHalf(splitUnits2.coerceIn(0.0, maxU2))
+                splitUnits3 = floorToHalf((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0))
                 splitManualUnitsEdited = true
             } else {
                 splitCount = 2
