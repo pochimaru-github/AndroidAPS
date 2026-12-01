@@ -513,9 +513,28 @@ class WizardDialog : DaggerDialogFragment() {
 
         fun enableDirectInput(picker: app.aaps.core.ui.elements.NumberPicker) {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
-            editText?.setOnFocusChangeListener { v, hasFocus ->
-                if (hasFocus && v is android.widget.EditText) {
-                    v.post { v.selectAll() }
+            if (editText != null) {
+                val originalListener = editText.onFocusChangeListener
+                editText.setOnFocusChangeListener { v, hasFocus ->
+                    if (!hasFocus && v is android.widget.EditText) {
+                        val parsed = SafeParse.stringToDouble(v.text.toString().trim())
+                        isUpdatingPickers = true
+                        picker.value = parsed
+                        isUpdatingPickers = false
+                    }
+                    originalListener?.onFocusChange(v, hasFocus)
+                    if (hasFocus && v is android.widget.EditText) {
+                        v.post { v.selectAll() }
+                    }
+                }
+                for (i in 0 until picker.childCount) {
+                    val child = picker.getChildAt(i)
+                    if (child.id != picker.editTextId) {
+                        child.setOnTouchListener { _, _ ->
+                            if (editText.hasFocus()) editText.clearFocus()
+                            false
+                        }
+                    }
                 }
             }
         }
