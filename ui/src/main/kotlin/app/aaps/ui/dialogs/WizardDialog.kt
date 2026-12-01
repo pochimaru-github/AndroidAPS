@@ -376,8 +376,21 @@ class WizardDialog : DaggerDialogFragment() {
         }
 
         binding.btnSplitTimesToggle.setOnClickListener {
-            splitCount = if (splitCount == 2) 3 else 2
-            splitManualUnitsEdited = false
+            val total = getTotalPenSafe()
+            if (splitCount == 2) {
+                splitCount = 3
+                splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, total))
+                val rem = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
+                splitUnits2 = floorToHalf(rem * 0.5).coerceAtLeast(0.0)
+                splitUnits3 = floorToHalf((rem - splitUnits2).coerceAtLeast(0.0))
+                splitManualUnitsEdited = true
+            } else {
+                splitCount = 2
+                splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, total))
+                splitUnits2 = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
+                splitUnits3 = 0.0
+                splitManualUnitsEdited = true
+            }
             calculateInsulin()
         }
 
