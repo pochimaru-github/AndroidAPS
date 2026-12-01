@@ -491,6 +491,30 @@ class WizardDialog : DaggerDialogFragment() {
             .observeOn(aapsSchedulers.main)
             .subscribe({ calculateInsulin() }, fabricPrivacy::logException)
 
+        fun enableDirectInput(picker: app.aaps.core.ui.elements.NumberPicker) {
+            val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
+            editText?.apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                isClickable = true
+                isCursorVisible = true
+                setOnClickListener {
+                    requestFocus()
+                    selectAll()
+                    val imm = requireContext().getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    imm?.showSoftInput(this, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
+        }
+        listOf(
+            binding.singleUltraPicker,
+            binding.splitU1Picker,
+            binding.splitU2Picker,
+            binding.splitU3Picker,
+            binding.splitT2Picker,
+            binding.splitT3Picker
+        ).forEach { enableDirectInput(it) }
+
         fun applyMdiTextSize(v: View) {
             if (v is android.widget.TextView && v.parent !is app.aaps.core.ui.elements.NumberPicker) {
                 v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
@@ -498,7 +522,6 @@ class WizardDialog : DaggerDialogFragment() {
             if (v is ViewGroup) for (i in 0 until v.childCount) applyMdiTextSize(v.getChildAt(i))
         }
         applyMdiTextSize(binding.mdiHybridPanel)
-
 
         setA11yLabels()
     }
