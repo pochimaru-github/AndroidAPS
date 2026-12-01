@@ -470,7 +470,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
         if (lastBg != null) {
             val dbReadings = try {
-                persistenceLayer.getGlucoseValuesFromTime(now - 60 * 60 * 1000L, true).blockingGet()
+                persistenceLayer.getBgReadingsDataFromTimeToTime(now - 60 * 60 * 1000L, now, false)
             } catch (_: Exception) {
                 emptyList()
             }
@@ -507,7 +507,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             }
         }
     }
-
 
     private fun updateTemporaryBasal() {
         runOnUiThread {
