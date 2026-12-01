@@ -466,7 +466,11 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty()) return
-                val parsed = SafeParse.stringToInt(raw)
+                val parsed = if (binding.splitT2Picker.findFocus() != null) {
+                    SafeParse.stringToDouble(raw).toInt()
+                } else {
+                    binding.splitT2Picker.value.toInt()
+                }
                 if (parsed <= 0) return
                 split2DelayMinutes = parsed.coerceIn(5, 360)
                 if (split3DelayMinutes <= split2DelayMinutes) {
@@ -482,7 +486,11 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty()) return
-                val parsed = SafeParse.stringToInt(raw)
+                val parsed = if (binding.splitT3Picker.findFocus() != null) {
+                    SafeParse.stringToDouble(raw).toInt()
+                } else {
+                    binding.splitT3Picker.value.toInt()
+                }
                 if (parsed <= 0) return
                 val minT3 = split2DelayMinutes + 5
                 split3DelayMinutes = parsed.coerceIn(minT3, 480)
