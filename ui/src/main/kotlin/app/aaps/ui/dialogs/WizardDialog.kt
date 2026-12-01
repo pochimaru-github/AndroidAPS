@@ -242,6 +242,7 @@ class WizardDialog : DaggerDialogFragment() {
                 aapsLogger.debug(LTag.UI, "guarding: ok already clicked")
             } else {
                 okClicked = true
+                dialog?.currentFocus?.clearFocus()
                 calculateInsulin()
                 val targetSplitUnits1 = splitUnits1
                 val hasAlarms = isSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
@@ -348,9 +349,11 @@ class WizardDialog : DaggerDialogFragment() {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
                 if (isUpdatingPickers) return
+                val raw = s.toString().trim()
+                if (raw.isEmpty() || raw == "." || raw == "-") return
                 val total = getTotalPenSafe()
                 singleManualEdited = true
-                singleUltraUnits = floorToHalf(binding.singleUltraPicker.value.coerceIn(0.0, total))
+                singleUltraUnits = floorToHalf(SafeParse.stringToDouble(raw).coerceIn(0.0, total))
                 calculateInsulin()
             }
         }
@@ -430,21 +433,30 @@ class WizardDialog : DaggerDialogFragment() {
             override fun afterTextChanged(s: Editable) {}
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
-                if (!isUpdatingPickers) applySplitU1(binding.splitU1Picker.value)
+                if (isUpdatingPickers) return
+                val raw = s.toString().trim()
+                if (raw.isEmpty() || raw == "." || raw == "-") return
+                applySplitU1(SafeParse.stringToDouble(raw))
             }
         }
         val u2Watcher = object : TextWatcher {
             override fun afterTextChanged(s: Editable) {}
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
-                if (!isUpdatingPickers) applySplitU2(binding.splitU2Picker.value)
+                if (isUpdatingPickers) return
+                val raw = s.toString().trim()
+                if (raw.isEmpty() || raw == "." || raw == "-") return
+                applySplitU2(SafeParse.stringToDouble(raw))
             }
         }
         val u3Watcher = object : TextWatcher {
             override fun afterTextChanged(s: Editable) {}
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
-                if (!isUpdatingPickers) applySplitU3(binding.splitU3Picker.value)
+                if (isUpdatingPickers) return
+                val raw = s.toString().trim()
+                if (raw.isEmpty() || raw == "." || raw == "-") return
+                applySplitU3(SafeParse.stringToDouble(raw))
             }
         }
         val t2Watcher = object : TextWatcher {
@@ -452,7 +464,11 @@ class WizardDialog : DaggerDialogFragment() {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
                 if (isUpdatingPickers) return
-                split2DelayMinutes = binding.splitT2Picker.value.toInt().coerceIn(5, 360)
+                val raw = s.toString().trim()
+                if (raw.isEmpty()) return
+                val parsed = SafeParse.stringToInt(raw)
+                if (parsed <= 0) return
+                split2DelayMinutes = parsed.coerceIn(5, 360)
                 if (split3DelayMinutes <= split2DelayMinutes) {
                     split3DelayMinutes = (split2DelayMinutes + 15).coerceAtMost(480)
                 }
@@ -464,8 +480,12 @@ class WizardDialog : DaggerDialogFragment() {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
                 if (isUpdatingPickers) return
+                val raw = s.toString().trim()
+                if (raw.isEmpty()) return
+                val parsed = SafeParse.stringToInt(raw)
+                if (parsed <= 0) return
                 val minT3 = split2DelayMinutes + 5
-                split3DelayMinutes = binding.splitT3Picker.value.toInt().coerceIn(minT3, 480)
+                split3DelayMinutes = parsed.coerceIn(minT3, 480)
                 calculateInsulin()
             }
         }
