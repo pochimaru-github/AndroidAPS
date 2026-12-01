@@ -97,7 +97,8 @@ class WizardDialog : DaggerDialogFragment() {
     private var bolusStep = 0.0
     private var isSplitMode = false
     private var singleSpeedMode = 1
-    private var singleUltraRatioPart = 5
+    private var singleManualEdited = false
+    private var singleUltraUnits = 0.0
     private var splitCount = 2
     private var splitManualUnitsEdited = false
     private var splitUnits1 = 0.0
@@ -337,125 +338,145 @@ class WizardDialog : DaggerDialogFragment() {
             isSplitMode = true
             calculateInsulin()
         }
+        val penStep = 0.5
+        fun getTotalPenRounded(): Double = Round.roundTo(wizard?.calculatedTotalInsulin ?: 0.0, penStep)
+
         binding.speedFastBtn.setOnClickListener {
             singleSpeedMode = 0
+            singleManualEdited = false
             calculateInsulin()
         }
         binding.speedNormalBtn.setOnClickListener {
             singleSpeedMode = 1
+            singleManualEdited = false
             calculateInsulin()
         }
         binding.speedSlowBtn.setOnClickListener {
             singleSpeedMode = 2
+            singleManualEdited = false
             calculateInsulin()
         }
         binding.btnSingleRatioMinus.setOnClickListener {
-            singleUltraRatioPart = (singleUltraRatioPart - 1).coerceIn(1, 9)
+            singleManualEdited = true
+            singleUltraUnits = Round.roundTo((singleUltraUnits - penStep).coerceAtLeast(0.0), penStep)
             calculateInsulin()
         }
         binding.btnSingleRatioPlus.setOnClickListener {
-            singleUltraRatioPart = (singleUltraRatioPart + 1).coerceIn(1, 9)
+            val total = getTotalPenRounded()
+            singleManualEdited = true
+            singleUltraUnits = Round.roundTo((singleUltraUnits + penStep).coerceAtMost(total), penStep)
             calculateInsulin()
         }
+        val openSingleDirectInput = View.OnClickListener {
+            val total = getTotalPenRounded()
+            showNumberInputDialog("超々速効の単位数 (合計 ${decimalFormatter.to1Decimal(total)}U)", singleUltraUnits, true) { v ->
+                singleManualEdited = true
+                singleUltraUnits = Round.roundTo(v.coerceIn(0.0, total), penStep)
+                calculateInsulin()
+            }
+        }
+        binding.singleRatioLabel.setOnClickListener(openSingleDirectInput)
+        binding.singleResultText.setOnClickListener(openSingleDirectInput)
+
         binding.btnSplitTimesToggle.setOnClickListener {
             splitCount = if (splitCount == 2) 3 else 2
             splitManualUnitsEdited = false
             calculateInsulin()
         }
-        val toggleCol1 = View.OnClickListener {
+
+        // 列見出しタップ：インスリン種類（超々／超速）の切替
+        binding.colHeader1.setOnClickListener {
             split1IsUltra = !split1IsUltra
             calculateInsulin()
         }
-        val toggleCol2 = View.OnClickListener {
+        binding.colHeader2.setOnClickListener {
             split2IsUltra = !split2IsUltra
             calculateInsulin()
         }
-        val toggleCol3 = View.OnClickListener {
+        binding.colHeader3.setOnClickListener {
             if (splitCount == 3) {
                 split3IsUltra = !split3IsUltra
                 calculateInsulin()
             }
         }
-        binding.colHeader1.setOnClickListener(toggleCol1)
-        binding.cellUltra1.setOnClickListener(toggleCol1)
-        binding.cellRapid1.setOnClickListener(toggleCol1)
 
-        binding.colHeader2.setOnClickListener(toggleCol2)
-        binding.cellUltra2.setOnClickListener(toggleCol2)
-        binding.cellRapid2.setOnClickListener(toggleCol2)
-
-        binding.colHeader3.setOnClickListener(toggleCol3)
-        binding.cellUltra3.setOnClickListener(toggleCol3)
-        binding.cellRapid3.setOnClickListener(toggleCol3)
-
-        val manualStep = 0.5
-        fun getTotalRounded(): Double = Round.roundTo(wizard?.calculatedTotalInsulin ?: 0.0, 0.1)
-
-        binding.btnU1Minus.setOnClickListener {
-            val total = getTotalRounded()
-            splitManualUnitsEdited = true
-            splitUnits1 = Round.roundTo((splitUnits1 - manualStep).coerceAtLeast(0.0), 0.1)
-            if (splitCount == 2) {
-                splitUnits2 = Round.roundTo((total - splitUnits1).coerceAtLeast(0.0), 0.1)
-            } else {
-                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), 0.1)
+        // 列見出し長押し：時間（分）の直接入力ダイアログ
+        binding.colHeader2.setOnLongClickListener {
+            showNumberInputDialog("2回目の遅延時間（分後）", split2DelayMinutes.toDouble(), false) { v ->
+                split2DelayMinutes = v.toInt().coerceIn(5, 360)
+                calculateInsulin()
             }
-            calculateInsulin()
+            true
         }
-        binding.btnU1Plus.setOnClickListener {
-            val total = getTotalRounded()
+        binding.colHeader3.setOnLongClickListener {
+            if (splitCount == 3) {
+                showNumberInputDialog("3回目の遅延時間（分後）", split3DelayMinutes.toDouble(), false) { v ->
+                    split3DelayMinutes = v.toInt().coerceIn(5, 480)
+                    calculateInsulin()
+                }
+            }
+            true
+        }
+
+        fun applySplitU1(newVal: Double) {
+            val total = getTotalPenRounded()
             splitManualUnitsEdited = true
             val maxU1 = if (splitCount == 2) total else (total - splitUnits2).coerceAtLeast(0.0)
-            splitUnits1 = Round.roundTo((splitUnits1 + manualStep).coerceAtMost(maxU1), 0.1)
+            splitUnits1 = Round.roundTo(newVal.coerceIn(0.0, maxU1), penStep)
             if (splitCount == 2) {
-                splitUnits2 = Round.roundTo((total - splitUnits1).coerceAtLeast(0.0), 0.1)
+                splitUnits2 = Round.roundTo((total - splitUnits1).coerceAtLeast(0.0), penStep)
             } else {
-                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), 0.1)
+                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), penStep)
             }
             calculateInsulin()
         }
-        binding.btnU2Minus.setOnClickListener {
-            val total = getTotalRounded()
-            splitManualUnitsEdited = true
-            splitUnits2 = Round.roundTo((splitUnits2 - manualStep).coerceAtLeast(0.0), 0.1)
-            if (splitCount == 2) {
-                splitUnits1 = Round.roundTo((total - splitUnits2).coerceAtLeast(0.0), 0.1)
-            } else {
-                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), 0.1)
-            }
-            calculateInsulin()
-        }
-        binding.btnU2Plus.setOnClickListener {
-            val total = getTotalRounded()
+        fun applySplitU2(newVal: Double) {
+            val total = getTotalPenRounded()
             splitManualUnitsEdited = true
             val maxU2 = if (splitCount == 2) total else (total - splitUnits1).coerceAtLeast(0.0)
-            splitUnits2 = Round.roundTo((splitUnits2 + manualStep).coerceAtMost(maxU2), 0.1)
+            splitUnits2 = Round.roundTo(newVal.coerceIn(0.0, maxU2), penStep)
             if (splitCount == 2) {
-                splitUnits1 = Round.roundTo((total - splitUnits2).coerceAtLeast(0.0), 0.1)
+                splitUnits1 = Round.roundTo((total - splitUnits2).coerceAtLeast(0.0), penStep)
             } else {
-                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), 0.1)
+                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), penStep)
             }
             calculateInsulin()
         }
-        binding.btnU3Minus.setOnClickListener {
+        fun applySplitU3(newVal: Double) {
+            if (splitCount != 3) return
+            val total = getTotalPenRounded()
+            splitManualUnitsEdited = true
+            val maxU3 = (total - splitUnits1).coerceAtLeast(0.0)
+            splitUnits3 = Round.roundTo(newVal.coerceIn(0.0, maxU3), penStep)
+            splitUnits2 = Round.roundTo((total - splitUnits1 - splitUnits3).coerceAtLeast(0.0), penStep)
+            calculateInsulin()
+        }
+
+        // 表内の単位数セルタップ：直接数値入力ダイアログ
+        val editU1Listener = View.OnClickListener {
+            showNumberInputDialog("1回目の単位数（0.5U刻み）", splitUnits1, true) { v -> applySplitU1(v) }
+        }
+        val editU2Listener = View.OnClickListener {
+            showNumberInputDialog("2回目の単位数（0.5U刻み）", splitUnits2, true) { v -> applySplitU2(v) }
+        }
+        val editU3Listener = View.OnClickListener {
             if (splitCount == 3) {
-                val total = getTotalRounded()
-                splitManualUnitsEdited = true
-                splitUnits3 = Round.roundTo((splitUnits3 - manualStep).coerceAtLeast(0.0), 0.1)
-                splitUnits2 = Round.roundTo((total - splitUnits1 - splitUnits3).coerceAtLeast(0.0), 0.1)
-                calculateInsulin()
+                showNumberInputDialog("3回目の単位数（0.5U刻み）", splitUnits3, true) { v -> applySplitU3(v) }
             }
         }
-        binding.btnU3Plus.setOnClickListener {
-            if (splitCount == 3) {
-                val total = getTotalRounded()
-                splitManualUnitsEdited = true
-                val maxU3 = (total - splitUnits1).coerceAtLeast(0.0)
-                splitUnits3 = Round.roundTo((splitUnits3 + manualStep).coerceAtMost(maxU3), 0.1)
-                splitUnits2 = Round.roundTo((total - splitUnits1 - splitUnits3).coerceAtLeast(0.0), 0.1)
-                calculateInsulin()
-            }
-        }
+        binding.cellUltra1.setOnClickListener(editU1Listener)
+        binding.cellRapid1.setOnClickListener(editU1Listener)
+        binding.cellUltra2.setOnClickListener(editU2Listener)
+        binding.cellRapid2.setOnClickListener(editU2Listener)
+        binding.cellUltra3.setOnClickListener(editU3Listener)
+        binding.cellRapid3.setOnClickListener(editU3Listener)
+
+        binding.btnU1Minus.setOnClickListener { applySplitU1(splitUnits1 - penStep) }
+        binding.btnU1Plus.setOnClickListener { applySplitU1(splitUnits1 + penStep) }
+        binding.btnU2Minus.setOnClickListener { applySplitU2(splitUnits2 - penStep) }
+        binding.btnU2Plus.setOnClickListener { applySplitU2(splitUnits2 + penStep) }
+        binding.btnU3Minus.setOnClickListener { applySplitU3(splitUnits3 - penStep) }
+        binding.btnU3Plus.setOnClickListener { applySplitU3(splitUnits3 + penStep) }
 
         binding.btnT2Minus.setOnClickListener {
             split2DelayMinutes = (split2DelayMinutes - 15).coerceIn(15, 240)
@@ -473,17 +494,6 @@ class WizardDialog : DaggerDialogFragment() {
             split3DelayMinutes = (split3DelayMinutes + 15).coerceIn(15, 300)
             calculateInsulin()
         }
-        binding.cbRegisterSplitAlarm.setOnCheckedChangeListener { _, isChecked ->
-            binding.btnRegisterAlarmOnly.visibility = if (isChecked) View.VISIBLE else View.GONE
-        }
-        binding.btnRegisterAlarmOnly.setOnClickListener {
-            calculateInsulin()
-            if (scheduledSplitSteps.isNotEmpty()) {
-                setSplitBolusAlarms(scheduledSplitSteps)
-            } else {
-                ToastUtils.warnToast(ctx, "2回目以降の単位数が0Uのため登録するアラームがありません")
-            }
-        }
 
         binding.profileList.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ -> calculateInsulin() }
 
@@ -497,7 +507,7 @@ class WizardDialog : DaggerDialogFragment() {
             if (v is ViewGroup) for (i in 0 until v.childCount) applyMdiTextSize(v.getChildAt(i))
         }
         applyMdiTextSize(binding.mdiHybridPanel)
-        binding.btnRegisterAlarmOnly.visibility = if (binding.cbRegisterSplitAlarm.isChecked) View.VISIBLE else View.GONE
+
 
         setA11yLabels()
     }
@@ -754,14 +764,15 @@ class WizardDialog : DaggerDialogFragment() {
 
     private fun showMdiHelpDialog() {
         val message = """
-            【1回打ち】
-            ・早い＝超々100% ／ 普通＝混合比率調整 ／ 遅い＝超速100%
+            【1回打ち（0.5U刻み）】
+            ・早い＝超々100% ／ 普通＝半分ずつ ／ 遅い＝超速100%
+            ・「超々 -0.5/+0.5」または結果表示をタップして直接数値入力できます。
 
-            【分割打ち】
-            ・表の列見出しやマスをタップで「超々／超速」を切替できます。
-            ・単位数（最後の回で自動帳尻合わせ）と時間（15分刻み）を調整できます。
-            ・今すぐ打って食べる時：【OK】で「1回目の単位数」のみ注入し、2・3回目のアラームを自動登録します。
-            ・低血糖などで打たずに先に食べる時：【アラームだけ登録】を押すと注入せずアラームのみセットできます。
+            【分割打ち（0.5U刻み）】
+            ・列見出し（1回目・2回目・3回目）をタップ：超々／超速を切替
+            ・列見出し（2回目・3回目）を長押し：分数を直接数値入力（例：20分後）
+            ・表の単位数マスをタップ：単位数を直接数値入力（最後の回で自動調整）
+            ・【OK】押下時：1回目の単位数のみ注入し、2回目以降のアラームを登録します。
         """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
@@ -770,6 +781,28 @@ class WizardDialog : DaggerDialogFragment() {
             .show()
     }
 
+    private fun showNumberInputDialog(title: String, currentValue: Double, allowDecimal: Boolean, onConfirm: (Double) -> Unit) {
+        val editText = android.widget.EditText(requireContext()).apply {
+            inputType = if (allowDecimal) {
+                android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            } else {
+                android.text.InputType.TYPE_CLASS_NUMBER
+            }
+            setText(if (allowDecimal) decimalFormatter.to1Decimal(currentValue) else currentValue.toInt().toString())
+            selectAll()
+            textSize = 20f
+            setPadding(40, 30, 40, 30)
+        }
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle(title)
+            .setView(editText)
+            .setPositiveButton("決定") { _, _ ->
+                val parsed = SafeParse.stringToDouble(editText.text.toString())
+                onConfirm(parsed)
+            }
+            .setNegativeButton("キャンセル", null)
+            .show()
+    }
 
     @SuppressLint("SetTextI18n")
     private fun updateMdiHybridRecommendation(totalInsulin: Double) {
@@ -780,7 +813,8 @@ class WizardDialog : DaggerDialogFragment() {
         binding.singleModeContainer.visibility = if (!isSplitMode) View.VISIBLE else View.GONE
         binding.splitModeContainer.visibility = if (isSplitMode) View.VISIBLE else View.GONE
 
-        val step = if (bolusStep > 0.0) bolusStep else 0.5
+        val penStep = 0.5
+        val totalPen = Round.roundTo(totalInsulin, penStep)
 
         if (!isSplitMode) {
             binding.speedFastBtn.alpha = if (singleSpeedMode == 0) 1.0f else 0.45f
@@ -788,30 +822,37 @@ class WizardDialog : DaggerDialogFragment() {
             binding.speedSlowBtn.alpha = if (singleSpeedMode == 2) 1.0f else 0.45f
 
             binding.singleRatioControls.visibility = if (singleSpeedMode == 1) View.VISIBLE else View.GONE
-            val rapidRatioPart = 10 - singleUltraRatioPart
-            binding.singleRatioLabel.text = "超々 $singleUltraRatioPart : $rapidRatioPart 超速"
+            binding.singleRatioLabel.text = "タップで数値入力"
 
-            if (totalInsulin <= 0.0) {
+            if (totalPen <= 0.0) {
+                singleUltraUnits = 0.0
                 binding.singleResultText.text = when (singleSpeedMode) {
                     0 -> "目安：超々速効 100%"
-                    1 -> "目安：超々速効 ${singleUltraRatioPart}0% ＋ 超速効 ${rapidRatioPart}0%"
+                    1 -> "目安：超々速効 ＋ 超速効（半分ずつ）"
                     else -> "目安：超速効 100%"
                 }
+                scheduledSplitSteps = emptyList()
                 return
             }
 
             when (singleSpeedMode) {
                 0 -> {
-                    binding.singleResultText.text = "【1回打ち・早い】超々速効 ${decimalFormatter.to1Decimal(totalInsulin)}U"
+                    singleUltraUnits = totalPen
+                    binding.singleResultText.text = "【1回打ち・早い】超々速効 ${decimalFormatter.to1Decimal(totalPen)}U"
                 }
                 1 -> {
-                    val ultraU = Round.roundTo(totalInsulin * (singleUltraRatioPart / 10.0), step).coerceIn(0.0, totalInsulin)
-                    val rapidU = Round.roundTo(totalInsulin - ultraU, step).coerceAtLeast(0.0)
+                    if (!singleManualEdited) {
+                        singleUltraUnits = Round.roundTo(totalPen * 0.5, penStep).coerceIn(0.0, totalPen)
+                    } else {
+                        singleUltraUnits = Round.roundTo(singleUltraUnits.coerceIn(0.0, totalPen), penStep)
+                    }
+                    val rapidU = Round.roundTo((totalPen - singleUltraUnits).coerceAtLeast(0.0), penStep)
                     binding.singleResultText.text =
-                        "【1回打ち・普通($singleUltraRatioPart:$rapidRatioPart)】超々速効 ${decimalFormatter.to1Decimal(ultraU)}U ＋ 超速効 ${decimalFormatter.to1Decimal(rapidU)}U"
+                        "【1回打ち・混合】超々 ${decimalFormatter.to1Decimal(singleUltraUnits)}U ＋ 超速 ${decimalFormatter.to1Decimal(rapidU)}U"
                 }
                 else -> {
-                    binding.singleResultText.text = "【1回打ち・遅い】超速効 ${decimalFormatter.to1Decimal(totalInsulin)}U"
+                    singleUltraUnits = 0.0
+                    binding.singleResultText.text = "【1回打ち・遅い】超速効 ${decimalFormatter.to1Decimal(totalPen)}U"
                 }
             }
             scheduledSplitSteps = emptyList()
@@ -833,25 +874,24 @@ class WizardDialog : DaggerDialogFragment() {
             binding.btnT3Plus.alpha = if (is3) 1.0f else 0.35f
 
             if (!splitManualUnitsEdited) {
-                if (totalInsulin <= 0.0) {
+                if (totalPen <= 0.0) {
                     splitUnits1 = 0.0
                     splitUnits2 = 0.0
                     splitUnits3 = 0.0
                 } else if (splitCount == 2) {
-                    splitUnits1 = Round.roundTo(totalInsulin * 0.5, 0.1).coerceIn(0.0, Round.roundTo(totalInsulin, 0.1))
-                    splitUnits2 = Round.roundTo(Round.roundTo(totalInsulin, 0.1) - splitUnits1, 0.1).coerceAtLeast(0.0)
+                    splitUnits1 = Round.roundTo(totalPen * 0.5, penStep).coerceIn(0.0, totalPen)
+                    splitUnits2 = Round.roundTo((totalPen - splitUnits1).coerceAtLeast(0.0), penStep)
                     splitUnits3 = 0.0
                 } else {
-                    val totalRounded = Round.roundTo(totalInsulin, 0.1)
-                    splitUnits1 = Round.roundTo(totalRounded / 3.0, 0.1).coerceIn(0.0, totalRounded)
-                    val rem = Round.roundTo(totalRounded - splitUnits1, 0.1).coerceAtLeast(0.0)
-                    splitUnits2 = Round.roundTo(rem * 0.5, 0.1).coerceAtLeast(0.0)
-                    splitUnits3 = Round.roundTo(rem - splitUnits2, 0.1).coerceAtLeast(0.0)
+                    splitUnits1 = Round.roundTo(totalPen / 3.0, penStep).coerceIn(0.0, totalPen)
+                    val rem = Round.roundTo((totalPen - splitUnits1).coerceAtLeast(0.0), penStep)
+                    splitUnits2 = Round.roundTo(rem * 0.5, penStep).coerceAtLeast(0.0)
+                    splitUnits3 = Round.roundTo((rem - splitUnits2).coerceAtLeast(0.0), penStep)
                 }
             }
 
-            val sumUnits = Round.roundTo(splitUnits1 + splitUnits2 + (if (is3) splitUnits3 else 0.0), 0.1)
-            binding.splitTotalSummary.text = "分割合計: ${decimalFormatter.to1Decimal(sumUnits)}U (推奨:${decimalFormatter.to1Decimal(totalInsulin)}U)"
+            val sumUnits = Round.roundTo(splitUnits1 + splitUnits2 + (if (is3) splitUnits3 else 0.0), penStep)
+            binding.splitTotalSummary.text = "分割合計: ${decimalFormatter.to1Decimal(sumUnits)}U (目安:${decimalFormatter.to1Decimal(totalPen)}U)"
 
             val label1 = "${decimalFormatter.to1Decimal(splitUnits1)}U"
             val label2 = "${decimalFormatter.to1Decimal(splitUnits2)}U"
