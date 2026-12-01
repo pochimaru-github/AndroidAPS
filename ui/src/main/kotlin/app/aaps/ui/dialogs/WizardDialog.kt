@@ -111,6 +111,8 @@ class WizardDialog : DaggerDialogFragment() {
     private var split3DelayMinutes = 120
     private data class SplitStep(val stepNumber: Int, val delayMinutes: Int, val insulinType: String, val units: Double)
     private var scheduledSplitSteps: List<SplitStep> = emptyList()
+    private var isUpdatingPickers = false
+    private fun floorToHalf(value: Double): Double = kotlin.math.floor(value * 2.0 + 1e-6) / 2.0
     private var _binding: DialogWizardBinding? = null
 
     private val binding get() = _binding!!
@@ -339,7 +341,20 @@ class WizardDialog : DaggerDialogFragment() {
             calculateInsulin()
         }
         val penStep = 0.5
-        fun getTotalPenRounded(): Double = Round.roundTo(wizard?.calculatedTotalInsulin ?: 0.0, penStep)
+        fun getTotalPenSafe(): Double = floorToHalf(wizard?.calculatedTotalInsulin ?: 0.0)
+
+        val singleUltraWatcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable) {}
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                if (isUpdatingPickers) return
+                val total = getTotalPenSafe()
+                singleManualEdited = true
+                singleUltraUnits = floorToHalf(binding.singleUltraPicker.value.coerceIn(0.0, total))
+                calculateInsulin()
+            }
+        }
+        binding.singleUltraPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), false, binding.okcancel.ok, singleUltraWatcher)
 
         binding.speedFastBtn.setOnClickListener {
             singleSpeedMode = 0
@@ -356,27 +371,6 @@ class WizardDialog : DaggerDialogFragment() {
             singleManualEdited = false
             calculateInsulin()
         }
-        binding.btnSingleRatioMinus.setOnClickListener {
-            singleManualEdited = true
-            singleUltraUnits = Round.roundTo((singleUltraUnits - penStep).coerceAtLeast(0.0), penStep)
-            calculateInsulin()
-        }
-        binding.btnSingleRatioPlus.setOnClickListener {
-            val total = getTotalPenRounded()
-            singleManualEdited = true
-            singleUltraUnits = Round.roundTo((singleUltraUnits + penStep).coerceAtMost(total), penStep)
-            calculateInsulin()
-        }
-        val openSingleDirectInput = View.OnClickListener {
-            val total = getTotalPenRounded()
-            showNumberInputDialog("超々速効の単位数 (合計 ${decimalFormatter.to1Decimal(total)}U)", singleUltraUnits, true) { v ->
-                singleManualEdited = true
-                singleUltraUnits = Round.roundTo(v.coerceIn(0.0, total), penStep)
-                calculateInsulin()
-            }
-        }
-        binding.singleRatioLabel.setOnClickListener(openSingleDirectInput)
-        binding.singleResultText.setOnClickListener(openSingleDirectInput)
 
         binding.btnSplitTimesToggle.setOnClickListener {
             splitCount = if (splitCount == 2) 3 else 2
@@ -384,115 +378,110 @@ class WizardDialog : DaggerDialogFragment() {
             calculateInsulin()
         }
 
-        // 列見出しタップ：インスリン種類（超々／超速）の切替
-        binding.colHeader1.setOnClickListener {
+        binding.btnSplitType1.setOnClickListener {
             split1IsUltra = !split1IsUltra
             calculateInsulin()
         }
-        binding.colHeader2.setOnClickListener {
+        binding.btnSplitType2.setOnClickListener {
             split2IsUltra = !split2IsUltra
             calculateInsulin()
         }
-        binding.colHeader3.setOnClickListener {
+        binding.btnSplitType3.setOnClickListener {
             if (splitCount == 3) {
                 split3IsUltra = !split3IsUltra
                 calculateInsulin()
             }
         }
-
-        // 列見出し長押し：時間（分）の直接入力ダイアログ
-        binding.colHeader2.setOnLongClickListener {
-            showNumberInputDialog("2回目の遅延時間（分後）", split2DelayMinutes.toDouble(), false) { v ->
-                split2DelayMinutes = v.toInt().coerceIn(5, 360)
-                calculateInsulin()
-            }
-            true
-        }
-        binding.colHeader3.setOnLongClickListener {
-            if (splitCount == 3) {
-                showNumberInputDialog("3回目の遅延時間（分後）", split3DelayMinutes.toDouble(), false) { v ->
-                    split3DelayMinutes = v.toInt().coerceIn(5, 480)
-                    calculateInsulin()
-                }
-            }
-            true
-        }
-
         fun applySplitU1(newVal: Double) {
-            val total = getTotalPenRounded()
+            val total = getTotalPenSafe()
             splitManualUnitsEdited = true
             val maxU1 = if (splitCount == 2) total else (total - splitUnits2).coerceAtLeast(0.0)
-            splitUnits1 = Round.roundTo(newVal.coerceIn(0.0, maxU1), penStep)
+            splitUnits1 = floorToHalf(newVal.coerceIn(0.0, maxU1))
             if (splitCount == 2) {
-                splitUnits2 = Round.roundTo((total - splitUnits1).coerceAtLeast(0.0), penStep)
+                splitUnits2 = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
             } else {
-                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), penStep)
+                splitUnits3 = floorToHalf((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0))
             }
             calculateInsulin()
         }
         fun applySplitU2(newVal: Double) {
-            val total = getTotalPenRounded()
+            val total = getTotalPenSafe()
             splitManualUnitsEdited = true
             val maxU2 = if (splitCount == 2) total else (total - splitUnits1).coerceAtLeast(0.0)
-            splitUnits2 = Round.roundTo(newVal.coerceIn(0.0, maxU2), penStep)
+            splitUnits2 = floorToHalf(newVal.coerceIn(0.0, maxU2))
             if (splitCount == 2) {
-                splitUnits1 = Round.roundTo((total - splitUnits2).coerceAtLeast(0.0), penStep)
+                splitUnits1 = floorToHalf((total - splitUnits2).coerceAtLeast(0.0))
             } else {
-                splitUnits3 = Round.roundTo((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0), penStep)
+                splitUnits3 = floorToHalf((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0))
             }
             calculateInsulin()
         }
         fun applySplitU3(newVal: Double) {
             if (splitCount != 3) return
-            val total = getTotalPenRounded()
+            val total = getTotalPenSafe()
             splitManualUnitsEdited = true
             val maxU3 = (total - splitUnits1).coerceAtLeast(0.0)
-            splitUnits3 = Round.roundTo(newVal.coerceIn(0.0, maxU3), penStep)
-            splitUnits2 = Round.roundTo((total - splitUnits1 - splitUnits3).coerceAtLeast(0.0), penStep)
+            splitUnits3 = floorToHalf(newVal.coerceIn(0.0, maxU3))
+            splitUnits2 = floorToHalf((total - splitUnits1 - splitUnits3).coerceAtLeast(0.0))
             calculateInsulin()
         }
 
-        // 表内の単位数セルタップ：直接数値入力ダイアログ
-        val editU1Listener = View.OnClickListener {
-            showNumberInputDialog("1回目の単位数（0.5U刻み）", splitUnits1, true) { v -> applySplitU1(v) }
-        }
-        val editU2Listener = View.OnClickListener {
-            showNumberInputDialog("2回目の単位数（0.5U刻み）", splitUnits2, true) { v -> applySplitU2(v) }
-        }
-        val editU3Listener = View.OnClickListener {
-            if (splitCount == 3) {
-                showNumberInputDialog("3回目の単位数（0.5U刻み）", splitUnits3, true) { v -> applySplitU3(v) }
+        val u1Watcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable) {}
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                if (!isUpdatingPickers) applySplitU1(binding.splitU1Picker.value)
             }
         }
-        binding.cellUltra1.setOnClickListener(editU1Listener)
-        binding.cellRapid1.setOnClickListener(editU1Listener)
-        binding.cellUltra2.setOnClickListener(editU2Listener)
-        binding.cellRapid2.setOnClickListener(editU2Listener)
-        binding.cellUltra3.setOnClickListener(editU3Listener)
-        binding.cellRapid3.setOnClickListener(editU3Listener)
+        val u2Watcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable) {}
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                if (!isUpdatingPickers) applySplitU2(binding.splitU2Picker.value)
+            }
+        }
+        val u3Watcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable) {}
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                if (!isUpdatingPickers) applySplitU3(binding.splitU3Picker.value)
+            }
+        }
+        val t2Watcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable) {}
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                if (isUpdatingPickers) return
+                split2DelayMinutes = binding.splitT2Picker.value.toInt().coerceIn(5, 360)
+                if (split3DelayMinutes <= split2DelayMinutes) {
+                    split3DelayMinutes = (split2DelayMinutes + 15).coerceAtMost(480)
+                }
+                calculateInsulin()
+            }
+        }
+        val t3Watcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable) {}
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                if (isUpdatingPickers) return
+                val minT3 = split2DelayMinutes + 5
+                split3DelayMinutes = binding.splitT3Picker.value.toInt().coerceIn(minT3, 480)
+                calculateInsulin()
+            }
+        }
 
-        binding.btnU1Minus.setOnClickListener { applySplitU1(splitUnits1 - penStep) }
-        binding.btnU1Plus.setOnClickListener { applySplitU1(splitUnits1 + penStep) }
-        binding.btnU2Minus.setOnClickListener { applySplitU2(splitUnits2 - penStep) }
-        binding.btnU2Plus.setOnClickListener { applySplitU2(splitUnits2 + penStep) }
-        binding.btnU3Minus.setOnClickListener { applySplitU3(splitUnits3 - penStep) }
-        binding.btnU3Plus.setOnClickListener { applySplitU3(splitUnits3 + penStep) }
+        binding.splitU1Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), false, binding.okcancel.ok, u1Watcher)
+        binding.splitU2Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), false, binding.okcancel.ok, u2Watcher)
+        binding.splitU3Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), false, binding.okcancel.ok, u3Watcher)
+        binding.splitT2Picker.setParams(60.0, 5.0, 360.0, 15.0, DecimalFormat("0"), false, binding.okcancel.ok, t2Watcher)
+        binding.splitT3Picker.setParams(120.0, 10.0, 480.0, 15.0, DecimalFormat("0"), false, binding.okcancel.ok, t3Watcher)
 
-        binding.btnT2Minus.setOnClickListener {
-            split2DelayMinutes = (split2DelayMinutes - 15).coerceIn(15, 240)
-            calculateInsulin()
-        }
-        binding.btnT2Plus.setOnClickListener {
-            split2DelayMinutes = (split2DelayMinutes + 15).coerceIn(15, 240)
-            calculateInsulin()
-        }
-        binding.btnT3Minus.setOnClickListener {
-            split3DelayMinutes = (split3DelayMinutes - 15).coerceIn(15, 300)
-            calculateInsulin()
-        }
-        binding.btnT3Plus.setOnClickListener {
-            split3DelayMinutes = (split3DelayMinutes + 15).coerceIn(15, 300)
-            calculateInsulin()
+        binding.btnAlarmHelp.setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("アラーム登録について")
+                .setMessage("チェックONの状態で【OK】を押すと、1回目の単位数のみ注入処理し、2回目・3回目の設定時刻のアラームを時計アプリへ自動登録します。\n\n※低血糖時などで「今は打たずに先に食べる」場合は、1回目を 0.0U にして【OK】を押すと注入せずアラームのみ登録できます。")
+                .setPositiveButton("閉じる", null)
+                .show()
         }
 
         binding.profileList.onItemClickListener = AdapterView.OnItemClickListener { _, _, _, _ -> calculateInsulin() }
@@ -503,7 +492,9 @@ class WizardDialog : DaggerDialogFragment() {
             .subscribe({ calculateInsulin() }, fabricPrivacy::logException)
 
         fun applyMdiTextSize(v: View) {
-            if (v is android.widget.TextView) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+            if (v is android.widget.TextView && v.parent !is app.aaps.core.ui.elements.NumberPicker) {
+                v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+            }
             if (v is ViewGroup) for (i in 0 until v.childCount) applyMdiTextSize(v.getChildAt(i))
         }
         applyMdiTextSize(binding.mdiHybridPanel)
@@ -764,15 +755,14 @@ class WizardDialog : DaggerDialogFragment() {
 
     private fun showMdiHelpDialog() {
         val message = """
-            【1回打ち（0.5U刻み）】
-            ・早い＝超々100% ／ 普通＝半分ずつ ／ 遅い＝超速100%
-            ・「超々 -0.5/+0.5」または結果表示をタップして直接数値入力できます。
+            【1回打ち（0.5U刻み・安全切り捨て）】
+            ・早い＝超々100% ／ 普通＝混合 ／ 遅い＝超速100%
+            ・「－／＋」または中央の数値タップで直接入力できます。
 
-            【分割打ち（0.5U刻み）】
-            ・列見出し（1回目・2回目・3回目）をタップ：超々／超速を切替
-            ・列見出し（2回目・3回目）を長押し：分数を直接数値入力（例：20分後）
-            ・表の単位数マスをタップ：単位数を直接数値入力（最後の回で自動調整）
-            ・【OK】押下時：1回目の単位数のみ注入し、2回目以降のアラームを登録します。
+            【分割打ち（0.5U刻み・安全切り捨て）】
+            ・種類ボタン（1:超々速効 など）をタップ：超々／超速を切替
+            ・単位数・時間（分）：「－／＋」または数値タップで直接入力できます（最後の回で自動調整・時間逆転防止付き）。
+            ・【OK】押下時：1回目の単位数のみ注入し、チェックONなら2回目以降のアラームを自動登録します。
         """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
@@ -781,146 +771,115 @@ class WizardDialog : DaggerDialogFragment() {
             .show()
     }
 
-    private fun showNumberInputDialog(title: String, currentValue: Double, allowDecimal: Boolean, onConfirm: (Double) -> Unit) {
-        val editText = android.widget.EditText(requireContext()).apply {
-            inputType = if (allowDecimal) {
-                android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            } else {
-                android.text.InputType.TYPE_CLASS_NUMBER
-            }
-            setText(if (allowDecimal) decimalFormatter.to1Decimal(currentValue) else currentValue.toInt().toString())
-            selectAll()
-            textSize = 20f
-            setPadding(40, 30, 40, 30)
-        }
-        androidx.appcompat.app.AlertDialog.Builder(requireContext())
-            .setTitle(title)
-            .setView(editText)
-            .setPositiveButton("決定") { _, _ ->
-                val parsed = SafeParse.stringToDouble(editText.text.toString())
-                onConfirm(parsed)
-            }
-            .setNegativeButton("キャンセル", null)
-            .show()
-    }
-
     @SuppressLint("SetTextI18n")
     private fun updateMdiHybridRecommendation(totalInsulin: Double) {
-        binding.mdiHybridPanel.visibility = View.VISIBLE
-
         binding.modeSingleBtn.alpha = if (!isSplitMode) 1.0f else 0.45f
         binding.modeSplitBtn.alpha = if (isSplitMode) 1.0f else 0.45f
         binding.singleModeContainer.visibility = if (!isSplitMode) View.VISIBLE else View.GONE
         binding.splitModeContainer.visibility = if (isSplitMode) View.VISIBLE else View.GONE
 
-        val penStep = 0.5
-        val totalPen = Round.roundTo(totalInsulin, penStep)
+        val totalPen = floorToHalf(totalInsulin)
 
-        if (!isSplitMode) {
-            binding.speedFastBtn.alpha = if (singleSpeedMode == 0) 1.0f else 0.45f
-            binding.speedNormalBtn.alpha = if (singleSpeedMode == 1) 1.0f else 0.45f
-            binding.speedSlowBtn.alpha = if (singleSpeedMode == 2) 1.0f else 0.45f
+        isUpdatingPickers = true
+        try {
+            if (!isSplitMode) {
+                binding.speedFastBtn.alpha = if (singleSpeedMode == 0) 1.0f else 0.45f
+                binding.speedNormalBtn.alpha = if (singleSpeedMode == 1) 1.0f else 0.45f
+                binding.speedSlowBtn.alpha = if (singleSpeedMode == 2) 1.0f else 0.45f
 
-            binding.singleRatioControls.visibility = if (singleSpeedMode == 1) View.VISIBLE else View.GONE
-            binding.singleRatioLabel.text = "タップで数値入力"
+                binding.singleRatioControls.visibility = if (singleSpeedMode == 1) View.VISIBLE else View.GONE
 
-            if (totalPen <= 0.0) {
-                singleUltraUnits = 0.0
-                binding.singleResultText.text = when (singleSpeedMode) {
-                    0 -> "目安：超々速効 100%"
-                    1 -> "目安：超々速効 ＋ 超速効（半分ずつ）"
-                    else -> "目安：超速効 100%"
+                if (totalPen <= 0.0) {
+                    singleUltraUnits = 0.0
+                    binding.singleUltraPicker.value = 0.0
+                    binding.singleResultText.text = when (singleSpeedMode) {
+                        0 -> "目安：超々速効 100%"
+                        1 -> "目安：超々速効 ＋ 超速効（半分ずつ）"
+                        else -> "目安：超速効 100%"
+                    }
+                    scheduledSplitSteps = emptyList()
+                    return
+                }
+
+                when (singleSpeedMode) {
+                    0 -> {
+                        singleUltraUnits = totalPen
+                        binding.singleUltraPicker.value = totalPen
+                        binding.singleResultText.text = "【1回打ち・早い】超々速効 ${decimalFormatter.to1Decimal(totalPen)}U"
+                    }
+                    1 -> {
+                        if (!singleManualEdited) {
+                            singleUltraUnits = floorToHalf(totalPen * 0.5).coerceIn(0.0, totalPen)
+                        } else {
+                            singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, totalPen))
+                        }
+                        binding.singleUltraPicker.value = singleUltraUnits
+                        val rapidU = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
+                        binding.singleResultText.text =
+                            "【1回打ち・混合】超々 ${decimalFormatter.to1Decimal(singleUltraUnits)}U ＋ 超速 ${decimalFormatter.to1Decimal(rapidU)}U"
+                    }
+                    else -> {
+                        singleUltraUnits = 0.0
+                        binding.singleUltraPicker.value = 0.0
+                        binding.singleResultText.text = "【1回打ち・遅い】超速効 ${decimalFormatter.to1Decimal(totalPen)}U"
+                    }
                 }
                 scheduledSplitSteps = emptyList()
-                return
-            }
-
-            when (singleSpeedMode) {
-                0 -> {
-                    singleUltraUnits = totalPen
-                    binding.singleResultText.text = "【1回打ち・早い】超々速効 ${decimalFormatter.to1Decimal(totalPen)}U"
-                }
-                1 -> {
-                    if (!singleManualEdited) {
-                        singleUltraUnits = Round.roundTo(totalPen * 0.5, penStep).coerceIn(0.0, totalPen)
-                    } else {
-                        singleUltraUnits = Round.roundTo(singleUltraUnits.coerceIn(0.0, totalPen), penStep)
-                    }
-                    val rapidU = Round.roundTo((totalPen - singleUltraUnits).coerceAtLeast(0.0), penStep)
-                    binding.singleResultText.text =
-                        "【1回打ち・混合】超々 ${decimalFormatter.to1Decimal(singleUltraUnits)}U ＋ 超速 ${decimalFormatter.to1Decimal(rapidU)}U"
-                }
-                else -> {
-                    singleUltraUnits = 0.0
-                    binding.singleResultText.text = "【1回打ち・遅い】超速効 ${decimalFormatter.to1Decimal(totalPen)}U"
-                }
-            }
-            scheduledSplitSteps = emptyList()
-        } else {
-            binding.btnSplitTimesToggle.text = "回数: ${splitCount}回分割"
-            binding.colHeader1.text = "1回目(今)"
-            binding.colHeader2.text = "2回目(+${split2DelayMinutes}分)"
-            binding.colHeader3.text = if (splitCount == 3) "3回目(+${split3DelayMinutes}分)" else "3回目(なし)"
-
-            val is3 = (splitCount == 3)
-            binding.colHeader3.alpha = if (is3) 1.0f else 0.35f
-            binding.btnU3Minus.isEnabled = is3
-            binding.btnU3Plus.isEnabled = is3
-            binding.btnU3Minus.alpha = if (is3) 1.0f else 0.35f
-            binding.btnU3Plus.alpha = if (is3) 1.0f else 0.35f
-            binding.btnT3Minus.isEnabled = is3
-            binding.btnT3Plus.isEnabled = is3
-            binding.btnT3Minus.alpha = if (is3) 1.0f else 0.35f
-            binding.btnT3Plus.alpha = if (is3) 1.0f else 0.35f
-
-            if (!splitManualUnitsEdited) {
-                if (totalPen <= 0.0) {
-                    splitUnits1 = 0.0
-                    splitUnits2 = 0.0
-                    splitUnits3 = 0.0
-                } else if (splitCount == 2) {
-                    splitUnits1 = Round.roundTo(totalPen * 0.5, penStep).coerceIn(0.0, totalPen)
-                    splitUnits2 = Round.roundTo((totalPen - splitUnits1).coerceAtLeast(0.0), penStep)
-                    splitUnits3 = 0.0
-                } else {
-                    splitUnits1 = Round.roundTo(totalPen / 3.0, penStep).coerceIn(0.0, totalPen)
-                    val rem = Round.roundTo((totalPen - splitUnits1).coerceAtLeast(0.0), penStep)
-                    splitUnits2 = Round.roundTo(rem * 0.5, penStep).coerceAtLeast(0.0)
-                    splitUnits3 = Round.roundTo((rem - splitUnits2).coerceAtLeast(0.0), penStep)
-                }
-            }
-
-            val sumUnits = Round.roundTo(splitUnits1 + splitUnits2 + (if (is3) splitUnits3 else 0.0), penStep)
-            binding.splitTotalSummary.text = "分割合計: ${decimalFormatter.to1Decimal(sumUnits)}U (目安:${decimalFormatter.to1Decimal(totalPen)}U)"
-
-            val label1 = "${decimalFormatter.to1Decimal(splitUnits1)}U"
-            val label2 = "${decimalFormatter.to1Decimal(splitUnits2)}U"
-            val label3 = if (is3) "${decimalFormatter.to1Decimal(splitUnits3)}U" else "-"
-
-            binding.cellUltra1.text = if (split1IsUltra) label1 else "-"
-            binding.cellRapid1.text = if (!split1IsUltra) label1 else "-"
-
-            binding.cellUltra2.text = if (split2IsUltra) label2 else "-"
-            binding.cellRapid2.text = if (!split2IsUltra) label2 else "-"
-
-            if (is3) {
-                binding.cellUltra3.text = if (split3IsUltra) label3 else "-"
-                binding.cellRapid3.text = if (!split3IsUltra) label3 else "-"
             } else {
-                binding.cellUltra3.text = "-"
-                binding.cellRapid3.text = "-"
-            }
+                val is3 = (splitCount == 3)
+                binding.btnSplitTimesToggle.text = "回数: ${splitCount}回分割"
+                binding.btnSplitType1.text = "1:${if (split1IsUltra) "超々速効" else "超速効"}"
+                binding.btnSplitType2.text = "2:${if (split2IsUltra) "超々速効" else "超速効"}"
+                binding.btnSplitType3.text = if (is3) "3:${if (split3IsUltra) "超々速効" else "超速効"}" else "3:(なし)"
 
-            val futureSteps = mutableListOf<SplitStep>()
-            if (splitUnits2 > 0.0) {
-                futureSteps.add(SplitStep(2, split2DelayMinutes, if (split2IsUltra) "超々速効" else "超速効", splitUnits2))
+                binding.btnSplitType3.isEnabled = is3
+                binding.btnSplitType3.alpha = if (is3) 1.0f else 0.35f
+                binding.splitU3Picker.isEnabled = is3
+                binding.splitU3Picker.alpha = if (is3) 1.0f else 0.35f
+                binding.splitT3Picker.isEnabled = is3
+                binding.splitT3Picker.alpha = if (is3) 1.0f else 0.35f
+
+                if (!splitManualUnitsEdited) {
+                    if (totalPen <= 0.0) {
+                        splitUnits1 = 0.0
+                        splitUnits2 = 0.0
+                        splitUnits3 = 0.0
+                    } else if (splitCount == 2) {
+                        splitUnits1 = floorToHalf(totalPen * 0.5).coerceIn(0.0, totalPen)
+                        splitUnits2 = floorToHalf((totalPen - splitUnits1).coerceAtLeast(0.0))
+                        splitUnits3 = 0.0
+                    } else {
+                        splitUnits1 = floorToHalf(totalPen / 3.0).coerceIn(0.0, totalPen)
+                        val rem = floorToHalf((totalPen - splitUnits1).coerceAtLeast(0.0))
+                        splitUnits2 = floorToHalf(rem * 0.5).coerceAtLeast(0.0)
+                        splitUnits3 = floorToHalf((rem - splitUnits2).coerceAtLeast(0.0))
+                    }
+                }
+
+                binding.splitU1Picker.value = splitUnits1
+                binding.splitU2Picker.value = splitUnits2
+                binding.splitU3Picker.value = if (is3) splitUnits3 else 0.0
+
+                binding.splitT2Picker.value = split2DelayMinutes.toDouble()
+                binding.splitT3Picker.value = split3DelayMinutes.toDouble()
+
+                val sumUnits = floorToHalf(splitUnits1 + splitUnits2 + (if (is3) splitUnits3 else 0.0))
+                binding.splitTotalSummary.text = "合計: ${decimalFormatter.to1Decimal(sumUnits)}U (目安: ${decimalFormatter.to1Decimal(totalPen)}U)"
+
+                val steps = mutableListOf<SplitStep>()
+                if (splitUnits2 > 0.0) {
+                    steps.add(SplitStep(2, split2DelayMinutes, if (split2IsUltra) "超々速効" else "超速効", splitUnits2))
+                }
+                if (is3 && splitUnits3 > 0.0) {
+                    steps.add(SplitStep(3, split3DelayMinutes, if (split3IsUltra) "超々速効" else "超速効", splitUnits3))
+                }
+                scheduledSplitSteps = steps
             }
-            if (is3 && splitUnits3 > 0.0) {
-                futureSteps.add(SplitStep(3, split3DelayMinutes, if (split3IsUltra) "超々速効" else "超速効", splitUnits3))
-            }
-            scheduledSplitSteps = futureSteps
+        } finally {
+            isUpdatingPickers = false
         }
     }
+
 
     private fun setSplitBolusAlarms(steps: List<SplitStep>) {
         if (steps.isEmpty()) return
