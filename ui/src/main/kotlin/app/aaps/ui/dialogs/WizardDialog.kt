@@ -408,27 +408,32 @@ class WizardDialog : DaggerDialogFragment() {
                 calculateInsulin()
             }
         }
+        
         fun applySplitU1(newVal: Double) {
             val total = getTotalPenSafe()
             splitManualUnitsEdited = true
-            val maxU1 = if (splitCount == 2) total else (total - splitUnits2).coerceAtLeast(0.0)
-            splitUnits1 = floorToHalf(newVal.coerceIn(0.0, maxU1))
+            splitUnits1 = floorToHalf(newVal.coerceIn(0.0, total))
+            val rem = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
             if (splitCount == 2) {
-                splitUnits2 = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
+                splitUnits2 = rem
+                splitUnits3 = 0.0
             } else {
-                splitUnits3 = floorToHalf((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0))
+                splitUnits2 = floorToHalf(splitUnits2.coerceIn(0.0, rem))
+                splitUnits3 = floorToHalf((rem - splitUnits2).coerceAtLeast(0.0))
             }
             calculateInsulin()
         }
         fun applySplitU2(newVal: Double) {
             val total = getTotalPenSafe()
             splitManualUnitsEdited = true
-            val maxU2 = if (splitCount == 2) total else (total - splitUnits1).coerceAtLeast(0.0)
-            splitUnits2 = floorToHalf(newVal.coerceIn(0.0, maxU2))
+            splitUnits2 = floorToHalf(newVal.coerceIn(0.0, total))
+            val rem = floorToHalf((total - splitUnits2).coerceAtLeast(0.0))
             if (splitCount == 2) {
-                splitUnits1 = floorToHalf((total - splitUnits2).coerceAtLeast(0.0))
+                splitUnits1 = rem
+                splitUnits3 = 0.0
             } else {
-                splitUnits3 = floorToHalf((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0))
+                splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, rem))
+                splitUnits3 = floorToHalf((rem - splitUnits1).coerceAtLeast(0.0))
             }
             calculateInsulin()
         }
@@ -436,9 +441,10 @@ class WizardDialog : DaggerDialogFragment() {
             if (splitCount != 3) return
             val total = getTotalPenSafe()
             splitManualUnitsEdited = true
-            val maxU3 = (total - splitUnits1).coerceAtLeast(0.0)
-            splitUnits3 = floorToHalf(newVal.coerceIn(0.0, maxU3))
-            splitUnits2 = floorToHalf((total - splitUnits1 - splitUnits3).coerceAtLeast(0.0))
+            splitUnits3 = floorToHalf(newVal.coerceIn(0.0, total))
+            val rem = floorToHalf((total - splitUnits3).coerceAtLeast(0.0))
+            splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, rem))
+            splitUnits2 = floorToHalf((rem - splitUnits1).coerceAtLeast(0.0))
             calculateInsulin()
         }
 
