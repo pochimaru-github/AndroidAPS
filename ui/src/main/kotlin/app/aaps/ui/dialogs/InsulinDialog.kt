@@ -74,6 +74,7 @@ class InsulinDialog : DialogFragmentWithDate() {
     @Inject lateinit var loop: Loop
 
     private var queryingProtection = false
+    private var isUltraRapidSelected = true
     private val disposable = CompositeDisposable()
     private var _binding: DialogInsulinBinding? = null
 
@@ -174,7 +175,49 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (!binding.recordOnly.isChecked) {
             binding.timeLayout.visibility = View.GONE
         }
-        binding.recordOnly.setOnCheckedChangeListener { _, isChecked: Boolean ->
+               binding.recordOnly.setOnCheckedChangeListener { _, isChecked: Boolean ->
+            binding.timeLayout.visibility = isChecked.toVisibility()
+        }
+
+        val rootGroup = binding.root as? ViewGroup
+        val targetParent = (binding.amount.parent as? ViewGroup)?.parent as? ViewGroup ?: rootGroup
+        if (targetParent != null) {
+            val density = resources.displayMetrics.density
+            val row = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+            }
+            val btnUltra = android.widget.Button(requireContext()).apply {
+                text = "超々速効 (ルムジェブ)"
+                textSize = 13f
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = (4 * density).toInt()
+                }
+            }
+            val btnRapid = android.widget.Button(requireContext()).apply {
+                text = "超速効 (ノボラピッド)"
+                textSize = 13f
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = (4 * density).toInt()
+                }
+            }
+            fun updateTypeButtons() {
+                btnUltra.alpha = if (isUltraRapidSelected) 1.0f else 0.45f
+                btnRapid.alpha = if (!isUltraRapidSelected) 1.0f else 0.45f
+            }
+            btnUltra.setOnClickListener { isUltraRapidSelected = true; updateTypeButtons() }
+            btnRapid.setOnClickListener { isUltraRapidSelected = false; updateTypeButtons() }
+            updateTypeButtons()
+            row.addView(btnUltra)
+            row.addView(btnRapid)
+            targetParent.addView(row, 1.coerceAtMost(targetParent.childCount))
+        }
+
+        binding.insulinLabel.labelFor = binding.amount.editTextId
+        binding.timeLabel.labelFor = binding.time.editTextId
+    }
+
             binding.timeLayout.visibility = isChecked.toVisibility()
         }
         binding.insulinLabel.labelFor = binding.amount.editTextId
@@ -252,19 +295,30 @@ class InsulinDialog : DialogFragmentWithDate() {
                         ).subscribe()
                     }
                     if (insulinAfterConstraints > 0) {
+                        val insulinLabel = if (isUltraRapidSelected) "Lyumjev" else "NovoRapid"
+                        val peakMs = if (isUltraRapidSelected) 45 * 60_000L else 75 * 60_000L
+                        val mergedNotes = if (notes.isNotEmpty()) "$insulinLabel: $notes" else "$insulinLabel (MDI)"
                         val detailedBolusInfo = DetailedBolusInfo()
                         detailedBolusInfo.eventType = TE.Type.CORRECTION_BOLUS
                         detailedBolusInfo.insulin = insulinAfterConstraints
                         detailedBolusInfo.context = context
-                        detailedBolusInfo.notes = notes
+                        detailedBolusInfo.notes = mergedNotes
                         detailedBolusInfo.timestamp = time
                         if (recordOnlyChecked) {
-                            disposable += persistenceLayer.insertOrUpdateBolus(
-                                bolus = detailedBolusInfo.createBolus(),
+                            val bolusToSave = detailedBolusInfo.createBolus().apply {
+                                icfg = app.aaps.core.data.model.ICfg(
+                                    insulinLabel = insulinLabel,
+                                    insulinEndTime = 5 * 3600_000L,
+                                    peak = peakMs
+                                )
+                            }
+                            val bgSave = CompositeDisposable()
+                            bgSave += persistenceLayer.insertOrUpdateBolus(
+                                bolus = bolusToSave,
                                 action = Action.BOLUS,
                                 source = Sources.InsulinDialog,
-                                note = rh.gs(app.aaps.core.ui.R.string.record) + if (notes.isNotEmpty()) ": $notes" else ""
-                            ).subscribe()
+                                note = "$insulinLabel ${decimalFormatter.to1Decimal(insulinAfterConstraints)}U" + if (notes.isNotEmpty()) " ($notes)" else ""
+                            ).subscribe({ bgSave.dispose() }, { bgSave.dispose() })
                             if (timeOffset == 0)
                                 automation.removeAutomationEventBolusReminder()
                         } else {
