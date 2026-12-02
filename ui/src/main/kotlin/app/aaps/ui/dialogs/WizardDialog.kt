@@ -323,6 +323,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
 
                     val nowTs = System.currentTimeMillis()
+                    val bgSaveDisposable = CompositeDisposable()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
                             timestamp = nowTs,
@@ -335,12 +336,12 @@ class WizardDialog : DaggerDialogFragment() {
                                 peak = 45 * 60_000L
                             )
                         )
-                        disposable += persistenceLayer.insertOrUpdateBolus(
+                        bgSaveDisposable += persistenceLayer.insertOrUpdateBolus(
                             bolus = bsLyumjev,
                             action = app.aaps.core.data.ue.Action.BOLUS,
                             source = app.aaps.core.data.ue.Sources.WizardDialog,
                             note = "Lyumjev ${decimalFormatter.to1Decimal(lyumjevNow)}U"
-                        ).subscribe({}, fabricPrivacy::logException)
+                        ).subscribe({ bgSaveDisposable.dispose() }, { e -> fabricPrivacy.logException(e); bgSaveDisposable.dispose() })
                     }
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
@@ -354,12 +355,13 @@ class WizardDialog : DaggerDialogFragment() {
                                 peak = 75 * 60_000L
                             )
                         )
-                        disposable += persistenceLayer.insertOrUpdateBolus(
+                        val bgSaveDisposable2 = CompositeDisposable()
+                        bgSaveDisposable2 += persistenceLayer.insertOrUpdateBolus(
                             bolus = bsNovoRapid,
                             action = app.aaps.core.data.ue.Action.BOLUS,
                             source = app.aaps.core.data.ue.Sources.WizardDialog,
                             note = "NovoRapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
-                        ).subscribe({}, fabricPrivacy::logException)
+                        ).subscribe({ bgSaveDisposable2.dispose() }, { e -> fabricPrivacy.logException(e); bgSaveDisposable2.dispose() })
                     }
 
                     aapsLogger.debug(LTag.APS, "Dialog ok pressed: ${this.javaClass.simpleName}")
