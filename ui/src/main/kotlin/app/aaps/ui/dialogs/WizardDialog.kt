@@ -358,11 +358,18 @@ class WizardDialog : DaggerDialogFragment() {
                 val raw = s.toString().trim()
                 if (raw.isEmpty() || raw == "." || raw == "-") return
                 val total = getTotalPenSafe()
+                val parsed = SafeParse.stringToDouble(raw)
                 singleManualEdited = true
-                singleUltraUnits = floorToHalf(SafeParse.stringToDouble(raw).coerceIn(0.0, total))
+                singleUltraUnits = floorToHalf(parsed.coerceIn(0.0, total))
+                if (parsed > total) {
+                    isUpdatingPickers = true
+                    binding.singleUltraPicker.value = singleUltraUnits
+                    isUpdatingPickers = false
+                }
                 calculateInsulin()
             }
         }
+
         binding.singleUltraPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, singleUltraWatcher)
 
         binding.speedFastBtn.setOnClickListener {
@@ -461,7 +468,14 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty() || raw == "." || raw == "-") return
-                applySplitU1(SafeParse.stringToDouble(raw))
+                val total = getTotalPenSafe()
+                val parsed = SafeParse.stringToDouble(raw)
+                applySplitU1(parsed)
+                if (parsed > total) {
+                    isUpdatingPickers = true
+                    binding.splitU1Picker.value = splitUnits1
+                    isUpdatingPickers = false
+                }
             }
         }
         val u2Watcher = object : TextWatcher {
@@ -471,7 +485,14 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty() || raw == "." || raw == "-") return
-                applySplitU2(SafeParse.stringToDouble(raw))
+                val total = getTotalPenSafe()
+                val parsed = SafeParse.stringToDouble(raw)
+                applySplitU2(parsed)
+                if (parsed > total) {
+                    isUpdatingPickers = true
+                    binding.splitU2Picker.value = splitUnits2
+                    isUpdatingPickers = false
+                }
             }
         }
         val u3Watcher = object : TextWatcher {
@@ -481,7 +502,14 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty() || raw == "." || raw == "-") return
-                applySplitU3(SafeParse.stringToDouble(raw))
+                val total = getTotalPenSafe()
+                val parsed = SafeParse.stringToDouble(raw)
+                applySplitU3(parsed)
+                if (parsed > total) {
+                    isUpdatingPickers = true
+                    binding.splitU3Picker.value = splitUnits3
+                    isUpdatingPickers = false
+                }
             }
         }
         val t2Watcher = object : TextWatcher {
