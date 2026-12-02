@@ -272,10 +272,10 @@ class WizardDialog : DaggerDialogFragment() {
                 val finishOk = {
                     var lyumjevNow = 0.0
                     var novoRapidNow = 0.0
-                    val isSplit = binding.radioModeSplit.isChecked
-                    if (!isSplit) {
-                        lyumjevNow = singleUltraUnits
-                        novoRapidNow = singleRapidUnits
+                    if (!isSplitMode) {
+                        val totalPenNow = floorToHalf(wizard?.calculatedTotalInsulin ?: 0.0)
+                        lyumjevNow = floorToHalf(singleUltraUnits.coerceIn(0.0, totalPenNow))
+                        novoRapidNow = floorToHalf((totalPenNow - lyumjevNow).coerceAtLeast(0.0))
                     } else {
                         if (splitUnits1 > 0.0) {
                             if (split1IsUltra) lyumjevNow += splitUnits1 else novoRapidNow += splitUnits1
@@ -288,13 +288,38 @@ class WizardDialog : DaggerDialogFragment() {
                         }
                     }
 
-                    wizard?.let { w ->
-                        w.calculatedTotalInsulin = 0.0
-                        w.insulinAfterConstraints = 0.0
-                    }
-
-                    context?.let { ctxSafe ->
-                        wizard?.confirmAndExecute(ctxSafe)
+                    val carbsToRecord = SafeParse.stringToInt(binding.carbsInput.text)
+                    if (carbsToRecord > 0) {
+                        val specificProfile = profileFunction.getProfile()
+                        if (specificProfile != null) {
+                            context?.let { ctxSafe ->
+                                val ic = specificProfile.getIc()
+                                val fakeCorr = if (ic > 0.0) -(carbsToRecord.toDouble() / ic) else 0.0
+                                val zeroBolusCarbWizard = bolusWizardProvider.get().doCalc(
+                                    specificProfile,
+                                    profileFunction.getProfileName(),
+                                    null,
+                                    carbsToRecord.toDouble(),
+                                    0.0,
+                                    0.0,
+                                    fakeCorr,
+                                    100,
+                                    includeBG = false,
+                                    includeCOB = false,
+                                    includeBolusIOB = false,
+                                    includeBasalIOB = false,
+                                    superBolus = false,
+                                    useTT = false,
+                                    includeTrend = false,
+                                    alarm = binding.alarm.isChecked,
+                                    notes = binding.notesLayout.notes.text.toString(),
+                                    carbTime = SafeParse.stringToInt(binding.carbTimeInput.text),
+                                    usePercentage = false,
+                                    totalPercentage = 100.0
+                                )
+                                zeroBolusCarbWizard.confirmAndExecute(ctxSafe)
+                            }
+                        }
                     }
 
                     val nowTs = System.currentTimeMillis()
@@ -313,7 +338,7 @@ class WizardDialog : DaggerDialogFragment() {
                         disposable += persistenceLayer.insertOrUpdateBolus(
                             bolus = bsLyumjev,
                             action = app.aaps.core.data.ue.Action.BOLUS,
-                            source = app.aaps.core.data.ue.Sources.Wizard,
+                            source = app.aaps.core.data.ue.Sources.WizardDialog,
                             note = "Lyumjev ${decimalFormatter.to1Decimal(lyumjevNow)}U"
                         ).subscribe({}, fabricPrivacy::logException)
                     }
@@ -332,7 +357,7 @@ class WizardDialog : DaggerDialogFragment() {
                         disposable += persistenceLayer.insertOrUpdateBolus(
                             bolus = bsNovoRapid,
                             action = app.aaps.core.data.ue.Action.BOLUS,
-                            source = app.aaps.core.data.ue.Sources.Wizard,
+                            source = app.aaps.core.data.ue.Sources.WizardDialog,
                             note = "NovoRapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
                         ).subscribe({}, fabricPrivacy::logException)
                     }
