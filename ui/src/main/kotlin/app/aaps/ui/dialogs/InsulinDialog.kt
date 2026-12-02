@@ -218,12 +218,6 @@ class InsulinDialog : DialogFragmentWithDate() {
         binding.timeLabel.labelFor = binding.time.editTextId
     }
 
-            binding.timeLayout.visibility = isChecked.toVisibility()
-        }
-        binding.insulinLabel.labelFor = binding.amount.editTextId
-        binding.timeLabel.labelFor = binding.time.editTextId
-    }
-
     override fun onDestroyView() {
         super.onDestroyView()
         disposable.clear()
