@@ -523,20 +523,13 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty()) return
-                val parsed = if (binding.splitT2Picker.findFocus() != null) {
-                    SafeParse.stringToDouble(raw).toInt()
-                } else {
-                    binding.splitT2Picker.value.toInt()
-                }
+                val parsed = SafeParse.stringToDouble(raw).toInt()
                 if (parsed < 0) return
                 split2DelayMinutes = parsed.coerceIn(0, 360)
                 if (parsed > 360) {
                     isUpdatingPickers = true
                     binding.splitT2Picker.value = split2DelayMinutes.toDouble()
                     isUpdatingPickers = false
-                }
-                if (split3DelayMinutes < split2DelayMinutes) {
-                    split3DelayMinutes = split2DelayMinutes.coerceAtMost(480)
                 }
                 calculateInsulin()
             }
@@ -548,29 +541,18 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty()) return
-                val isFocused = binding.splitT3Picker.findFocus() != null
-                val parsed = if (isFocused) {
-                    SafeParse.stringToDouble(raw).toInt()
-                } else {
-                    binding.splitT3Picker.value.toInt()
-                }
+                val parsed = SafeParse.stringToDouble(raw).toInt()
                 if (parsed < 0) return
                 val minT3 = split2DelayMinutes.coerceAtMost(480)
                 split3DelayMinutes = parsed.coerceIn(minT3, 480)
                 t3SnapRunnable?.let { uiHandler.removeCallbacks(it) }
-                if (!isFocused) {
-                    if (parsed < minT3 || parsed > 480) {
-                        isUpdatingPickers = true
-                        binding.splitT3Picker.value = split3DelayMinutes.toDouble()
-                        isUpdatingPickers = false
-                    }
-                } else if (parsed < minT3 || parsed > 480) {
+                if (parsed < minT3 || parsed > 480) {
                     val snapTask = Runnable {
                         _binding?.let { b ->
                             isUpdatingPickers = true
                             b.splitT3Picker.value = split3DelayMinutes.toDouble()
                             val et = b.splitT3Picker.findViewById<android.widget.EditText>(b.splitT3Picker.editTextId)
-                            et?.setSelection(et.text?.length ?: 0)
+                            et?.selectAll()
                             isUpdatingPickers = false
                             calculateInsulin()
                         }
@@ -621,6 +603,12 @@ class WizardDialog : DaggerDialogFragment() {
                     if (hasFocus && v is android.widget.EditText) {
                         v.post { v.selectAll() }
                     }
+                }
+                editText.setOnTouchListener { v, event ->
+                    if (event.action == android.view.MotionEvent.ACTION_UP && v is android.widget.EditText) {
+                        v.post { v.selectAll() }
+                    }
+                    false
                 }
                 for (i in 0 until picker.childCount) {
                     val child = picker.getChildAt(i)
