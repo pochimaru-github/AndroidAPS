@@ -243,13 +243,14 @@ class WizardDialog : DaggerDialogFragment() {
             } else {
                 okClicked = true
                 dialog?.currentFocus?.clearFocus()
-                split2DelayMinutes = split2DelayMinutes.coerceIn(5, 360)
-                val minT3OnOk = (split2DelayMinutes + 15).coerceAtMost(480)
+                split2DelayMinutes = split2DelayMinutes.coerceIn(0, 360)
+                val minT3OnOk = split2DelayMinutes.coerceAtMost(480)
                 if (split3DelayMinutes < minT3OnOk) {
                     split3DelayMinutes = minT3OnOk
                 }
                 split3DelayMinutes = split3DelayMinutes.coerceIn(minT3OnOk, 480)
                 calculateInsulin()
+                
                 val targetSplitUnits1 = splitUnits1
                 val hasAlarms = isSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
                 if (hasAlarms) {
@@ -512,6 +513,9 @@ class WizardDialog : DaggerDialogFragment() {
                 }
             }
         }
+        val uiHandler = Handler(android.os.Looper.getMainLooper())
+        var t3SnapRunnable: Runnable? = null
+
         val t2Watcher = object : TextWatcher {
             override fun afterTextChanged(s: Editable) {}
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
@@ -524,11 +528,15 @@ class WizardDialog : DaggerDialogFragment() {
                 } else {
                     binding.splitT2Picker.value.toInt()
                 }
-                if (parsed <= 0) return
-                split2DelayMinutes = parsed.coerceIn(5, 360)
-                val minT3 = (split2DelayMinutes + 15).coerceAtMost(480)
-                if (split3DelayMinutes < minT3) {
-                    split3DelayMinutes = minT3
+                if (parsed < 0) return
+                split2DelayMinutes = parsed.coerceIn(0, 360)
+                if (parsed > 360) {
+                    isUpdatingPickers = true
+                    binding.splitT2Picker.value = split2DelayMinutes.toDouble()
+                    isUpdatingPickers = false
+                }
+                if (split3DelayMinutes < split2DelayMinutes) {
+                    split3DelayMinutes = split2DelayMinutes.coerceAtMost(480)
                 }
                 calculateInsulin()
             }
@@ -540,14 +548,36 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty()) return
-                val parsed = if (binding.splitT3Picker.findFocus() != null) {
+                val isFocused = binding.splitT3Picker.findFocus() != null
+                val parsed = if (isFocused) {
                     SafeParse.stringToDouble(raw).toInt()
                 } else {
                     binding.splitT3Picker.value.toInt()
                 }
-                if (parsed <= 0) return
-                val minT3 = (split2DelayMinutes + 15).coerceAtMost(480)
+                if (parsed < 0) return
+                val minT3 = split2DelayMinutes.coerceAtMost(480)
                 split3DelayMinutes = parsed.coerceIn(minT3, 480)
+                t3SnapRunnable?.let { uiHandler.removeCallbacks(it) }
+                if (!isFocused) {
+                    if (parsed < minT3 || parsed > 480) {
+                        isUpdatingPickers = true
+                        binding.splitT3Picker.value = split3DelayMinutes.toDouble()
+                        isUpdatingPickers = false
+                    }
+                } else if (parsed < minT3 || parsed > 480) {
+                    val snapTask = Runnable {
+                        _binding?.let { b ->
+                            isUpdatingPickers = true
+                            b.splitT3Picker.value = split3DelayMinutes.toDouble()
+                            val et = b.splitT3Picker.findViewById<android.widget.EditText>(b.splitT3Picker.editTextId)
+                            et?.setSelection(et.text?.length ?: 0)
+                            isUpdatingPickers = false
+                            calculateInsulin()
+                        }
+                    }
+                    t3SnapRunnable = snapTask
+                    uiHandler.postDelayed(snapTask, 800L)
+                }
                 calculateInsulin()
             }
         }
@@ -555,8 +585,8 @@ class WizardDialog : DaggerDialogFragment() {
         binding.splitU1Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, u1Watcher)
         binding.splitU2Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, u2Watcher)
         binding.splitU3Picker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, u3Watcher)
-        binding.splitT2Picker.setParams(60.0, 5.0, 360.0, 15.0, DecimalFormat("0"), false, binding.okcancel.ok, t2Watcher)
-        binding.splitT3Picker.setParams(120.0, 10.0, 480.0, 15.0, DecimalFormat("0"), false, binding.okcancel.ok, t3Watcher)
+        binding.splitT2Picker.setParams(60.0, 0.0, 360.0, 15.0, DecimalFormat("0"), true, binding.okcancel.ok, t2Watcher)
+        binding.splitT3Picker.setParams(120.0, 0.0, 480.0, 15.0, DecimalFormat("0"), true, binding.okcancel.ok, t3Watcher)
 
         binding.btnAlarmHelp.setOnClickListener {
             androidx.appcompat.app.AlertDialog.Builder(requireContext())
@@ -995,10 +1025,10 @@ class WizardDialog : DaggerDialogFragment() {
                 binding.splitTotalSummary.text = "合計: ${decimalFormatter.to1Decimal(sumUnits)}U (目安: ${decimalFormatter.to1Decimal(totalPen)}U)"
 
                 val steps = mutableListOf<SplitStep>()
-                if (splitUnits2 > 0.0) {
+                if (splitUnits2 > 0.0 && split2DelayMinutes > 0) {
                     steps.add(SplitStep(2, split2DelayMinutes, if (split2IsUltra) "超々速効" else "超速効", splitUnits2))
                 }
-                if (is3 && splitUnits3 > 0.0) {
+                if (is3 && splitUnits3 > 0.0 && split3DelayMinutes > 0) {
                     steps.add(SplitStep(3, split3DelayMinutes, if (split3IsUltra) "超々速効" else "超速効", splitUnits3))
                 }
                 scheduledSplitSteps = steps
@@ -1008,18 +1038,27 @@ class WizardDialog : DaggerDialogFragment() {
         }
     }
 
-
     private fun setSplitBolusAlarms(steps: List<SplitStep>) {
         if (steps.isEmpty()) return
         try {
+            val grouped = steps.groupBy { it.delayMinutes }.toSortedMap()
             val times = mutableListOf<String>()
             val mainHandler = Handler(android.os.Looper.getMainLooper())
-            steps.forEachIndexed { index, s ->
+            var alarmIndex = 0
+            grouped.forEach { (delayMins, groupSteps) ->
                 val cal = java.util.Calendar.getInstance()
-                cal.add(java.util.Calendar.MINUTE, s.delayMinutes)
+                cal.add(java.util.Calendar.MINUTE, delayMins)
                 val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
                 val minute = cal.get(java.util.Calendar.MINUTE)
-                val label = "【${s.stepNumber}回目】${s.insulinType} ${decimalFormatter.to1Decimal(s.units)}U"
+                val label = if (groupSteps.size == 1) {
+                    val s = groupSteps[0]
+                    "【${s.stepNumber}回目】${s.insulinType} ${decimalFormatter.to1Decimal(s.units)}U"
+                } else {
+                    val stepNums = groupSteps.joinToString("+") { "${it.stepNumber}" }
+                    val details = groupSteps.joinToString(" + ") { "${it.insulinType}${decimalFormatter.to1Decimal(it.units)}U" }
+                    val sumU = groupSteps.sumOf { it.units }
+                    "【${stepNums}回目】${details}(計${decimalFormatter.to1Decimal(sumU)}U)"
+                }
                 times.add("${String.format("%02d:%02d", hour, minute)}(${label})")
 
                 val launchAlarm = Runnable {
@@ -1038,14 +1077,15 @@ class WizardDialog : DaggerDialogFragment() {
                             ctx.startActivity(intent)
                         }
                     } catch (e: Exception) {
-                        aapsLogger.error(LTag.APS, "Failed to set split alarm step ${s.stepNumber}", e)
+                        aapsLogger.error(LTag.APS, "Failed to set split alarm for delay $delayMins", e)
                     }
                 }
-                if (index == 0) {
+                if (alarmIndex == 0) {
                     launchAlarm.run()
                 } else {
-                    mainHandler.postDelayed(launchAlarm, index * 1200L)
+                    mainHandler.postDelayed(launchAlarm, alarmIndex * 1200L)
                 }
+                alarmIndex++
             }
             ToastUtils.okToast(ctx, "アラーム設定完了: ${times.joinToString(" / ")}")
         } catch (e: Exception) {
