@@ -270,9 +270,73 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                 }
                 val finishOk = {
-                    context?.let { context ->
-                        wizard?.confirmAndExecute(context)
+                    var lyumjevNow = 0.0
+                    var novoRapidNow = 0.0
+                    val isSplit = binding.radioModeSplit.isChecked
+                    if (!isSplit) {
+                        lyumjevNow = singleUltraUnits
+                        novoRapidNow = singleRapidUnits
+                    } else {
+                        if (splitUnits1 > 0.0) {
+                            if (split1IsUltra) lyumjevNow += splitUnits1 else novoRapidNow += splitUnits1
+                        }
+                        if (splitUnits2 > 0.0 && split2DelayMinutes == 0) {
+                            if (split2IsUltra) lyumjevNow += splitUnits2 else novoRapidNow += splitUnits2
+                        }
+                        if (splitCount == 3 && splitUnits3 > 0.0 && split3DelayMinutes == 0) {
+                            if (split3IsUltra) lyumjevNow += splitUnits3 else novoRapidNow += splitUnits3
+                        }
                     }
+
+                    wizard?.let { w ->
+                        w.calculatedTotalInsulin = 0.0
+                        w.insulinAfterConstraints = 0.0
+                    }
+
+                    context?.let { ctxSafe ->
+                        wizard?.confirmAndExecute(ctxSafe)
+                    }
+
+                    val nowTs = System.currentTimeMillis()
+                    if (lyumjevNow > 0.0) {
+                        val bsLyumjev = app.aaps.core.data.model.BS(
+                            timestamp = nowTs,
+                            amount = lyumjevNow,
+                            type = app.aaps.core.data.model.BS.Type.NORMAL,
+                            notes = "Lyumjev (MDI)",
+                            icfg = app.aaps.core.data.model.ICfg(
+                                insulinLabel = "Lyumjev",
+                                insulinEndTime = 5 * 3600_000L,
+                                peak = 45 * 60_000L
+                            )
+                        )
+                        disposable += persistenceLayer.insertOrUpdateBolus(
+                            bolus = bsLyumjev,
+                            action = app.aaps.core.data.ue.Action.BOLUS,
+                            source = app.aaps.core.data.ue.Sources.Wizard,
+                            note = "Lyumjev ${decimalFormatter.to1Decimal(lyumjevNow)}U"
+                        ).subscribe({}, fabricPrivacy::logException)
+                    }
+                    if (novoRapidNow > 0.0) {
+                        val bsNovoRapid = app.aaps.core.data.model.BS(
+                            timestamp = nowTs + 1L,
+                            amount = novoRapidNow,
+                            type = app.aaps.core.data.model.BS.Type.NORMAL,
+                            notes = "NovoRapid (MDI)",
+                            icfg = app.aaps.core.data.model.ICfg(
+                                insulinLabel = "NovoRapid",
+                                insulinEndTime = 5 * 3600_000L,
+                                peak = 75 * 60_000L
+                            )
+                        )
+                        disposable += persistenceLayer.insertOrUpdateBolus(
+                            bolus = bsNovoRapid,
+                            action = app.aaps.core.data.ue.Action.BOLUS,
+                            source = app.aaps.core.data.ue.Sources.Wizard,
+                            note = "NovoRapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
+                        ).subscribe({}, fabricPrivacy::logException)
+                    }
+
                     aapsLogger.debug(LTag.APS, "Dialog ok pressed: ${this.javaClass.simpleName}")
                     dismiss()
                 }
