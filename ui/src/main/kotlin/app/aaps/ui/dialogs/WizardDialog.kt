@@ -101,6 +101,7 @@ class WizardDialog : DaggerDialogFragment() {
     private var singleUltraUnits = 0.0
     private var splitCount = 2
     private var splitManualUnitsEdited = false
+    private var lastCalculatedTotalPen = -1.0
     private var splitUnits1 = 0.0
     private var splitUnits2 = 0.0
     private var splitUnits3 = 0.0
@@ -918,6 +919,11 @@ class WizardDialog : DaggerDialogFragment() {
         binding.splitModeContainer.visibility = if (isSplitMode) View.VISIBLE else View.GONE
 
         val totalPen = floorToHalf(totalInsulin)
+        if (lastCalculatedTotalPen >= 0.0 && abs(totalPen - lastCalculatedTotalPen) >= 0.01) {
+            singleManualEdited = false
+            splitManualUnitsEdited = false
+        }
+        lastCalculatedTotalPen = totalPen
 
         fun setPickerValueIfNotFocused(picker: app.aaps.core.ui.elements.NumberPicker, v: Double) {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
