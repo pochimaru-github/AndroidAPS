@@ -243,6 +243,12 @@ class WizardDialog : DaggerDialogFragment() {
             } else {
                 okClicked = true
                 dialog?.currentFocus?.clearFocus()
+                split2DelayMinutes = split2DelayMinutes.coerceIn(5, 360)
+                val minT3OnOk = (split2DelayMinutes + 15).coerceAtMost(480)
+                if (split3DelayMinutes < minT3OnOk) {
+                    split3DelayMinutes = minT3OnOk
+                }
+                split3DelayMinutes = split3DelayMinutes.coerceIn(minT3OnOk, 480)
                 calculateInsulin()
                 val targetSplitUnits1 = splitUnits1
                 val hasAlarms = isSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
@@ -492,8 +498,9 @@ class WizardDialog : DaggerDialogFragment() {
                 }
                 if (parsed <= 0) return
                 split2DelayMinutes = parsed.coerceIn(5, 360)
-                if (split3DelayMinutes <= split2DelayMinutes) {
-                    split3DelayMinutes = (split2DelayMinutes + 15).coerceAtMost(480)
+                val minT3 = (split2DelayMinutes + 15).coerceAtMost(480)
+                if (split3DelayMinutes < minT3) {
+                    split3DelayMinutes = minT3
                 }
                 calculateInsulin()
             }
@@ -511,7 +518,7 @@ class WizardDialog : DaggerDialogFragment() {
                     binding.splitT3Picker.value.toInt()
                 }
                 if (parsed <= 0) return
-                val minT3 = split2DelayMinutes + 5
+                val minT3 = (split2DelayMinutes + 15).coerceAtMost(480)
                 split3DelayMinutes = parsed.coerceIn(minT3, 480)
                 calculateInsulin()
             }
@@ -550,6 +557,9 @@ class WizardDialog : DaggerDialogFragment() {
                         isUpdatingPickers = false
                     }
                     originalListener?.onFocusChange(v, hasFocus)
+                    if (!hasFocus) {
+                        calculateInsulin()
+                    }
                     if (hasFocus && v is android.widget.EditText) {
                         v.post { v.selectAll() }
                     }
@@ -565,6 +575,7 @@ class WizardDialog : DaggerDialogFragment() {
                 }
             }
         }
+
         listOf(
             binding.singleUltraPicker,
             binding.splitU1Picker,
