@@ -252,39 +252,38 @@ class WizardDialog : DaggerDialogFragment() {
                 split3DelayMinutes = split3DelayMinutes.coerceIn(minT3OnOk, 480)
                 calculateInsulin()
                 
-                val targetSplitUnits1 = splitUnits1
-                val hasAlarms = isSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
+                val capturedSplitMode = isSplitMode
+                val capturedSingleUltra = singleUltraUnits
+                val capturedTotalPen = floorToHalf(wizard?.calculatedTotalInsulin ?: 0.0)
+                val capturedU1 = splitUnits1
+                val capturedU2 = splitUnits2
+                val capturedU3 = splitUnits3
+                val captured1Ultra = split1IsUltra
+                val captured2Ultra = split2IsUltra
+                val captured3Ultra = split3IsUltra
+                val capturedT2 = split2DelayMinutes
+                val capturedT3 = split3DelayMinutes
+                val capturedCount = splitCount
+
+                val hasAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
                 if (hasAlarms) {
                     setSplitBolusAlarms(scheduledSplitSteps)
-                }
-                if (isSplitMode) {
-                    val currentWizard = wizard
-                    if (currentWizard != null) {
-                        val diff = targetSplitUnits1 - currentWizard.calculatedTotalInsulin
-                        if (abs(diff) >= 0.01) {
-                            binding.correctionPercent.isChecked = false
-                            val currentCorr = SafeParse.stringToDouble(binding.correctionInput.text)
-                            binding.correctionInput.value = Round.roundTo(currentCorr + diff, bolusStep)
-                            calculateInsulin()
-                        }
-                    }
                 }
                 val finishOk = {
                     var lyumjevNow = 0.0
                     var novoRapidNow = 0.0
-                    if (!isSplitMode) {
-                        val totalPenNow = floorToHalf(wizard?.calculatedTotalInsulin ?: 0.0)
-                        lyumjevNow = floorToHalf(singleUltraUnits.coerceIn(0.0, totalPenNow))
-                        novoRapidNow = floorToHalf((totalPenNow - lyumjevNow).coerceAtLeast(0.0))
+                    if (!capturedSplitMode) {
+                        lyumjevNow = floorToHalf(capturedSingleUltra.coerceIn(0.0, capturedTotalPen))
+                        novoRapidNow = floorToHalf((capturedTotalPen - lyumjevNow).coerceAtLeast(0.0))
                     } else {
-                        if (splitUnits1 > 0.0) {
-                            if (split1IsUltra) lyumjevNow += splitUnits1 else novoRapidNow += splitUnits1
+                        if (capturedU1 > 0.0) {
+                            if (captured1Ultra) lyumjevNow += capturedU1 else novoRapidNow += capturedU1
                         }
-                        if (splitUnits2 > 0.0 && split2DelayMinutes == 0) {
-                            if (split2IsUltra) lyumjevNow += splitUnits2 else novoRapidNow += splitUnits2
+                        if (capturedU2 > 0.0 && capturedT2 == 0) {
+                            if (captured2Ultra) lyumjevNow += capturedU2 else novoRapidNow += capturedU2
                         }
-                        if (splitCount == 3 && splitUnits3 > 0.0 && split3DelayMinutes == 0) {
-                            if (split3IsUltra) lyumjevNow += splitUnits3 else novoRapidNow += splitUnits3
+                        if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) {
+                            if (captured3Ultra) lyumjevNow += capturedU3 else novoRapidNow += capturedU3
                         }
                     }
 
@@ -347,7 +346,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
-                            timestamp = nowTs + 1L,
+                            timestamp = nowTs + 3 * 60_000L,
                             amount = novoRapidNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "NovoRapid (MDI)",
