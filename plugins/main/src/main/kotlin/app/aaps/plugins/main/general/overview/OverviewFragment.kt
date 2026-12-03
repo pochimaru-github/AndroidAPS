@@ -505,8 +505,52 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         backgroundColor = android.graphics.Color.argb(65, 41, 182, 246)
                     }
                     binding.graphsLayout.bgGraph.addSeries(futureIobSeries)
-                    binding.graphsLayout.bgGraph.onDataChanged(false, false)
                 }
+
+                // xDrip+ 風インスリン活性カーブ（Activity Curve：45分・75分のピーク山なり曲線）
+                val boluses = persistenceLayer.getBolusesDataFromTimeToTime(overviewData.fromTime - 5 * 3600_000L, displayEndTime, false)
+                if (boluses.isNotEmpty()) {
+                    fun calcOrefActivity(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
+                        if (minsSince <= 0.0 || minsSince >= endMins || bolusAmount <= 0.0) return 0.0
+                        val tau = peakMins * (1.0 - peakMins / endMins) / (1.0 - 2.0 * peakMins / endMins)
+                        val a = 2.0 * tau / endMins
+                        val s = 1.0 / (1.0 - a + (1.0 + a) * kotlin.math.exp(-endMins / tau))
+                        return bolusAmount * (s / (tau * tau)) * minsSince * (1.0 - minsSince / endMins) * kotlin.math.exp(-minsSince / tau)
+                    }
+
+                    val actStepMs = 5 * 60 * 1000L
+                    val rawActList = ArrayList<Pair<Long, Double>>()
+                    var maxAct = 0.0001
+                    var curT = overviewData.fromTime
+                    while (curT <= displayEndTime) {
+                        var sumAct = 0.0
+                        for (b in boluses) {
+                            val mins = (curT - b.timestamp) / 60_000.0
+                            if (mins > 0.0) {
+                                val peakM = ((b.icfg?.peak ?: (75 * 60_000L)) / 60_000.0).coerceIn(20.0, 180.0)
+                                val endM = ((b.icfg?.insulinEndTime ?: (5 * 3600_000L)) / 60_000.0).coerceIn(120.0, 480.0)
+                                sumAct += calcOrefActivity(b.amount, mins, peakM, endM)
+                            }
+                        }
+                        rawActList.add(Pair(curT, sumAct))
+                        if (sumAct > maxAct) maxAct = sumAct
+                        curT += actStepMs
+                    }
+
+                    val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                    for ((ts, actVal) in rawActList) {
+                        val scaledActY = baseMinY + (actVal / maxAct) * bandHeight
+                        actPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), scaledActY.coerceAtLeast(baseMinY)))
+                    }
+                    if (actPoints.size >= 2) {
+                        val activitySeries = com.jjoe64.graphview.series.LineGraphSeries(actPoints.toTypedArray()).apply {
+                            color = android.graphics.Color.parseColor("#FF9800")
+                            thickness = 5
+                        }
+                        binding.graphsLayout.bgGraph.addSeries(activitySeries)
+                    }
+                }
+                binding.graphsLayout.bgGraph.onDataChanged(false, false)
             } catch (_: Exception) {}
         } catch (e: Exception) {
             fabricPrivacy.logException(e)
