@@ -461,27 +461,27 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val baseIob = iobCobCalculator.calculateIobFromBolus().iob
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 10 * 60 * 1000L
+                val viewport = binding.graphsLayout.bgGraph.viewport
+                val baseMinY = viewport.getMinY(false).let { if (it.isNaN() || it <= 0.0) 40.0 else it }
+                val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
                 val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound, baseIob)
-                val graphMaxY = maxOf(
-                    if (overviewData.bgReadingsArray.isEmpty()) 180.0 else overviewData.maxBgValue,
-                    overviewData.maxTreatmentsValue
-                )
+                val bandHeight = (baseMaxY - baseMinY) * 0.35
                 val diaMs = 5.0 * 3600_000.0
                 var t = nowMs
                 while (t <= displayEndTime) {
                     val elapsedRatio = ((t - nowMs).toDouble() / diaMs).coerceIn(0.0, 1.0)
                     val remainingRatio = (1.0 - elapsedRatio) * (1.0 - elapsedRatio)
                     val iobAtT = baseIob * remainingRatio
-                    val scaledY = (iobAtT / maxIobScale) * (graphMaxY * 0.3)
-                    futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(0.0)))
+                    val scaledY = baseMinY + (iobAtT / maxIobScale) * bandHeight
+                    futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(baseMinY)))
                     t += stepMs
                 }
                 if (futurePoints.size >= 2) {
                     val futureIobSeries = com.jjoe64.graphview.series.LineGraphSeries(futurePoints.toTypedArray()).apply {
-                        color = android.graphics.Color.parseColor("#4FC3F7")
-                        thickness = 4
+                        color = android.graphics.Color.parseColor("#29B6F6")
+                        thickness = 5
                         isDrawBackground = true
-                        backgroundColor = android.graphics.Color.argb(45, 79, 195, 247)
+                        backgroundColor = android.graphics.Color.argb(65, 41, 182, 246)
                     }
                     binding.graphsLayout.bgGraph.addSeries(futureIobSeries)
                     binding.graphsLayout.bgGraph.onDataChanged(false, false)
