@@ -508,7 +508,20 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
 
                 // xDrip+ 風インスリン活性カーブ（Activity Curve：45分・75分のピーク山なり曲線）
-                val boluses = overviewData.bolusesArray
+                val boluses: List<app.aaps.core.data.model.BS> = try {
+                    val m = persistenceLayer.javaClass.methods.firstOrNull {
+                        it.name.contains("Bolus", ignoreCase = true) &&
+                            it.parameterTypes.size == 3 &&
+                            it.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                            it.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                            it.parameterTypes[2] == Boolean::class.javaPrimitiveType
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    (m?.invoke(persistenceLayer, overviewData.fromTime - 5 * 3600_000L, displayEndTime, false) as? List<app.aaps.core.data.model.BS>) ?: emptyList()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+
                 if (boluses.isNotEmpty()) {
                     fun calcOrefActivity(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
                         if (minsSince <= 0.0 || minsSince >= endMins || bolusAmount <= 0.0) return 0.0
