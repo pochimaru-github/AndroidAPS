@@ -323,7 +323,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
 
                     val nowTs = System.currentTimeMillis()
-                    val bgSaveDisposable = CompositeDisposable()
+                    val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
                             timestamp = nowTs,
@@ -336,12 +336,14 @@ class WizardDialog : DaggerDialogFragment() {
                                 peak = 45 * 60_000L
                             )
                         )
-                        bgSaveDisposable += persistenceLayer.insertOrUpdateBolus(
-                            bolus = bsLyumjev,
-                            action = app.aaps.core.data.ue.Action.BOLUS,
-                            source = app.aaps.core.data.ue.Sources.WizardDialog,
-                            note = "Lyumjev ${decimalFormatter.to1Decimal(lyumjevNow)}U"
-                        ).subscribe({ bgSaveDisposable.dispose() }, { e -> fabricPrivacy.logException(e); bgSaveDisposable.dispose() })
+                        saveList.add(
+                            persistenceLayer.insertOrUpdateBolus(
+                                bolus = bsLyumjev,
+                                action = app.aaps.core.data.ue.Action.BOLUS,
+                                source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                note = "Lyumjev ${decimalFormatter.to1Decimal(lyumjevNow)}U"
+                            ).ignoreElement()
+                        )
                     }
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
@@ -355,17 +357,34 @@ class WizardDialog : DaggerDialogFragment() {
                                 peak = 75 * 60_000L
                             )
                         )
-                        val bgSaveDisposable2 = CompositeDisposable()
-                        bgSaveDisposable2 += persistenceLayer.insertOrUpdateBolus(
-                            bolus = bsNovoRapid,
-                            action = app.aaps.core.data.ue.Action.BOLUS,
-                            source = app.aaps.core.data.ue.Sources.WizardDialog,
-                            note = "NovoRapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
-                        ).subscribe({ bgSaveDisposable2.dispose() }, { e -> fabricPrivacy.logException(e); bgSaveDisposable2.dispose() })
+                        saveList.add(
+                            persistenceLayer.insertOrUpdateBolus(
+                                bolus = bsNovoRapid,
+                                action = app.aaps.core.data.ue.Action.BOLUS,
+                                source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                note = "NovoRapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
+                            ).ignoreElement()
+                        )
                     }
 
-                    aapsLogger.debug(LTag.APS, "Dialog ok pressed: ${this.javaClass.simpleName}")
-                    dismiss()
+                    if (saveList.isNotEmpty()) {
+                        val appSaver = CompositeDisposable()
+                        appSaver += io.reactivex.rxjava3.core.Completable.merge(saveList)
+                            .subscribeOn(aapsSchedulers.io)
+                            .observeOn(aapsSchedulers.main)
+                            .subscribe({
+                                appSaver.dispose()
+                                aapsLogger.debug(LTag.APS, "Dialog ok pressed (MDI saved): ${this.javaClass.simpleName}")
+                                dismiss()
+                            }, { e ->
+                                fabricPrivacy.logException(e)
+                                appSaver.dispose()
+                                dismiss()
+                            })
+                    } else {
+                        aapsLogger.debug(LTag.APS, "Dialog ok pressed: ${this.javaClass.simpleName}")
+                        dismiss()
+                    }
                 }
                 if (hasAlarms && scheduledSplitSteps.size >= 2) {
                     Handler(android.os.Looper.getMainLooper()).postDelayed({ finishOk() }, 1500L)
