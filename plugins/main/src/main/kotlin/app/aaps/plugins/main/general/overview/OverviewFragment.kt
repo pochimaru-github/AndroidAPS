@@ -508,7 +508,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
 
                 // xDrip+ 風インスリン活性カーブ（Activity Curve：45分・75分のピーク山なり曲線）
-                val boluses = persistenceLayer.getBolusesDataFromTimeToTime(overviewData.fromTime - 5 * 3600_000L, displayEndTime, false)
+                val boluses = overviewData.bolusesArray
                 if (boluses.isNotEmpty()) {
                     fun calcOrefActivity(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
                         if (minsSince <= 0.0 || minsSince >= endMins || bolusAmount <= 0.0) return 0.0
