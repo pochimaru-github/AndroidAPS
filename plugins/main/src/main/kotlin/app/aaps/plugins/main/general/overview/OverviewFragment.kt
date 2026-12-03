@@ -428,15 +428,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private fun updateGraph() {
         if (!isAdded || _binding == null) return
         try {
+            val futureMarginMs = 2 * 60 * 60 * 1000L
+            val displayEndTime = overviewData.endTime + futureMarginMs
             val graphData = graphDataProvider.get().with(binding.graphsLayout.bgGraph, overviewData)
-            graphData.formatAxis(overviewData.fromTime, overviewData.endTime)
+            graphData.formatAxis(overviewData.fromTime, displayEndTime)
             
             try {
                 val profile = profileFunction.getProfile()
                 if (profile != null) {
                     val lowTarget = profile.getTargetLowMgdl()
                     val highTarget = profile.getTargetHighMgdl()
-                    graphData.addInRangeArea(overviewData.fromTime, overviewData.endTime, lowTarget, highTarget)
+                    graphData.addInRangeArea(overviewData.fromTime, displayEndTime, lowTarget, highTarget)
                 }
             } catch (_: Exception) {}
 
