@@ -148,6 +148,10 @@ class InsulinDialog : DialogFragmentWithDate() {
                 val c = pickerView.getChildAt(i)
                 if (c is android.widget.EditText) {
                     c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
+                    c.setTextColor(binding.insulinLabel.currentTextColor)
+                    if (c.text.isNullOrBlank()) {
+                        c.setText("0.0")
+                    }
                 } else if (c is ViewGroup) {
                     fixPickerEditText(c)
                 }
