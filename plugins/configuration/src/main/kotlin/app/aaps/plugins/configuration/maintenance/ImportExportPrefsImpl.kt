@@ -351,11 +351,28 @@ class ImportExportPrefsImpl @Inject constructor(
         }
 
         val directoryUri = preferences.getIfExists(StringKey.AapsDirectoryUri)
-        if (directoryUri.isNullOrEmpty()) {
-            ToastUtils.errorToast(activity, rh.gs(R.string.error_accessing_filesystem_select_aaps_directory_properly))
-            return
+        if (!directoryUri.isNullOrEmpty()) {
+            prefFileList.ensureExportDirExists()
+            val newFile = prefFileList.newPreferenceFile()
+            if (newFile != null) {
+                askToConfirmExport(activity, newFile) { password ->
+                    doExportToLocal(activity, newFile, password)
+                }
+                return
+            }
         }
-        exportToLocal(activity)
+        val timeLocal = org.joda.time.LocalDateTime.now().toString(org.joda.time.format.DateTimeFormat.forPattern("yyyy-MM-dd'_'HHmmss"))
+        val fileName = "${timeLocal}_${config.FLAVOR}.json"
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, fileName)
+        }
+        try {
+            activity.startActivity(Intent.createChooser(intent, rh.gs(app.aaps.core.ui.R.string.nav_export)))
+        } catch (_: Exception) {
+            ToastUtils.errorToast(activity, rh.gs(R.string.error_accessing_filesystem_select_aaps_directory_properly))
+        }
     }
     
     private fun exportToBoth(activity: FragmentActivity) {
@@ -654,16 +671,17 @@ class ImportExportPrefsImpl @Inject constructor(
     }
     
     private fun importFromLocal(activity: FragmentActivity) {
-        val directoryUri = preferences.getIfExists(StringKey.AapsDirectoryUri)
-        if (directoryUri.isNullOrEmpty()) {
-            ToastUtils.errorToast(activity, rh.gs(R.string.error_accessing_filesystem_select_aaps_directory_properly))
-            return
-        }
-
         try {
-            if (activity is DaggerAppCompatActivityWithResult)
+            if (activity is DaggerAppCompatActivityWithResult && activity.callForPrefFile != null) {
                 activity.callForPrefFile?.launch(null)
-        } catch (e: IllegalArgumentException) {
+                return
+            }
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            activity.startActivity(intent)
+        } catch (e: Exception) {
             ToastUtils.errorToast(activity, rh.gs(R.string.goto_main_try_again))
             aapsLogger.error(LTag.CORE, "Internal android framework exception", e)
         }
