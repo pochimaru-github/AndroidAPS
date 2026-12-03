@@ -74,7 +74,8 @@ class InsulinDialog : DialogFragmentWithDate() {
     @Inject lateinit var loop: Loop
 
     private var queryingProtection = false
-    private var rapidAmountPicker: app.aaps.core.ui.elements.NumberPicker? = null
+    private var rapidAmountEditText: android.widget.EditText? = null
+    private var rapidAmountValue: Double = 0.0
     private val disposable = CompositeDisposable()
     private var _binding: DialogInsulinBinding? = null
 
@@ -102,18 +103,18 @@ class InsulinDialog : DialogFragmentWithDate() {
             binding.amount.value = 0.0
             ToastUtils.warnToast(context, R.string.bolus_constraint_applied)
         }
-        val rapidVal = rapidAmountPicker?.value ?: 0.0
-        if (rapidVal > maxInsulin) {
-            rapidAmountPicker?.value = 0.0
+        if (rapidAmountValue > maxInsulin) {
+            rapidAmountValue = 0.0
+            rapidAmountEditText?.setText("0.0")
             ToastUtils.warnToast(context, R.string.bolus_constraint_applied)
         }
     }
 
-        override fun onSaveInstanceState(savedInstanceState: Bundle) {
+    override fun onSaveInstanceState(savedInstanceState: Bundle) {
         super.onSaveInstanceState(savedInstanceState)
         savedInstanceState.putDouble("time", binding.time.value)
         savedInstanceState.putDouble("amount", binding.amount.value)
-        savedInstanceState.putDouble("rapidAmount", rapidAmountPicker?.value ?: 0.0)
+        savedInstanceState.putDouble("rapidAmount", rapidAmountValue)
     }
 
     override fun onCreateView(
@@ -186,10 +187,12 @@ class InsulinDialog : DialogFragmentWithDate() {
         }
 
         binding.insulinLabel.text = "超々速効 (ルムジェブ)"
+        rapidAmountValue = savedInstanceState?.getDouble("rapidAmount") ?: 0.0
         val amountRow = binding.amount.parent as? ViewGroup
         val targetParent = amountRow?.parent as? ViewGroup ?: (binding.root as? ViewGroup)
         if (targetParent != null) {
             val density = resources.displayMetrics.density
+            val bolusStep = activePlugin.activePump.pumpDescription.bolusStep
             val rapidRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -205,23 +208,54 @@ class InsulinDialog : DialogFragmentWithDate() {
                 textSize = 15f
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val picker = app.aaps.core.ui.elements.NumberPicker(requireContext()).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            val editRapid = android.widget.EditText(requireContext()).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                gravity = android.view.Gravity.CENTER
+                textSize = 16f
+                setText(decimalFormatter.to1Decimal(rapidAmountValue))
+                layoutParams = android.widget.LinearLayout.LayoutParams((68 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+                setOnFocusChangeListener { v, hasFocus ->
+                    if (hasFocus && v is android.widget.EditText) {
+                        v.post { v.selectAll() }
+                    } else if (!hasFocus) {
+                        rapidAmountValue = max(0.0, SafeParse.stringToDouble(text.toString()))
+                        setText(decimalFormatter.to1Decimal(rapidAmountValue))
+                        validateInputs()
+                    }
+                }
+                addTextChangedListener(object : TextWatcher {
+                    override fun afterTextChanged(s: Editable) {
+                        rapidAmountValue = max(0.0, SafeParse.stringToDouble(s.toString()))
+                    }
+                    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+                })
             }
-            val bolusStep = activePlugin.activePump.pumpDescription.bolusStep
-            picker.setParams(
-                savedInstanceState?.getDouble("rapidAmount") ?: 0.0,
-                0.0,
-                maxInsulin,
-                bolusStep,
-                decimalFormatter.pumpSupportedBolusFormat(bolusStep),
-                false,
-                binding.okcancel.ok,
-                textWatcher
-            )
-            rapidAmountPicker = picker
+            val btnMinus = android.widget.Button(requireContext()).apply {
+                text = "－"
+                textSize = 16f
+                layoutParams = android.widget.LinearLayout.LayoutParams((48 * density).toInt(), (44 * density).toInt())
+                setOnClickListener {
+                    rapidAmountValue = max(0.0, rapidAmountValue - bolusStep)
+                    editRapid.setText(decimalFormatter.to1Decimal(rapidAmountValue))
+                    validateInputs()
+                }
+            }
+            val btnPlus = android.widget.Button(requireContext()).apply {
+                text = "＋"
+                textSize = 16f
+                layoutParams = android.widget.LinearLayout.LayoutParams((48 * density).toInt(), (44 * density).toInt())
+                setOnClickListener {
+                    rapidAmountValue = max(0.0, rapidAmountValue + bolusStep)
+                    editRapid.setText(decimalFormatter.to1Decimal(rapidAmountValue))
+                    validateInputs()
+                }
+            }
+            rapidAmountEditText = editRapid
             rapidRow.addView(rapidLabel)
-            rapidRow.addView(picker)
+            rapidRow.addView(btnMinus)
+            rapidRow.addView(editRapid)
+            rapidRow.addView(btnPlus)
             val insertIdx = if (amountRow != null) (targetParent.indexOfChild(amountRow) + 1) else 1
             targetParent.addView(rapidRow, insertIdx.coerceIn(0, targetParent.childCount))
         }
@@ -233,6 +267,7 @@ class InsulinDialog : DialogFragmentWithDate() {
     override fun onDestroyView() {
         super.onDestroyView()
         disposable.clear()
+        rapidAmountEditText = null
         _binding = null
     }
 
@@ -240,7 +275,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (_binding == null) return false
         val pumpDescription = activePlugin.activePump.pumpDescription
         val ultraRaw = SafeParse.stringToDouble(binding.amount.text)
-        val rapidRaw = SafeParse.stringToDouble(rapidAmountPicker?.text ?: "0")
+        val rapidRaw = SafeParse.stringToDouble(rapidAmountEditText?.text?.toString() ?: "0")
         val ultraUnits = if (ultraRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(ultraRaw, aapsLogger)).value() else 0.0
         val rapidUnits = if (rapidRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(rapidRaw, aapsLogger)).value() else 0.0
         val totalInsulin = ultraUnits + rapidUnits
