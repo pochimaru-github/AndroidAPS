@@ -73,7 +73,6 @@ class InsulinDialog : DialogFragmentWithDate() {
     @Inject lateinit var decimalFormatter: DecimalFormatter
     @Inject lateinit var loop: Loop
     @Inject lateinit var aapsSchedulers: app.aaps.core.interfaces.rx.AapsSchedulers
-    @Inject lateinit var fabricPrivacy: app.aaps.core.interfaces.utils.FabricPrivacy
 
     private var queryingProtection = false
     private val disposable = CompositeDisposable()
@@ -204,7 +203,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                         appSaver += io.reactivex.rxjava3.core.Completable.merge(saveList)
                             .subscribeOn(aapsSchedulers.io)
                             .observeOn(aapsSchedulers.main)
-                            .subscribe({ appSaver.dispose(); automation.removeAutomationEventBolusReminder() }, { e -> fabricPrivacy.logException(e); appSaver.dispose() })
+                            .subscribe({ appSaver.dispose(); automation.removeAutomationEventBolusReminder() }, { e -> aapsLogger.error(LTag.APS, "Error saving insulin", e); appSaver.dispose() })
                     }
                 })
             }
