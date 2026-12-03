@@ -446,7 +446,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             graphData.addTargetLine()
             graphData.addBasals()
             graphData.addIob(false, 0.3)
-            graphData.addCob(false, 0.3)
             graphData.addTreatments(context)
             graphData.addNowLine(dateUtil.now())
             graphData.setNumVerticalLabels()
@@ -456,6 +455,27 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
             graphData.performUpdate()
 
+            val viewport = binding.graphsLayout.bgGraph.viewport
+            val baseMinY = viewport.getMinY(false).let { if (it.isNaN() || it <= 0.0) 40.0 else it }
+            val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
+            val bandHeight = (baseMaxY - baseMinY) * 0.35
+
+            // 1. 基礎インスリン（Basal）の帯を右端（displayEndTime）まで途切れず連続描画
+            try {
+                val basalPoints = arrayOf(
+                    com.jjoe64.graphview.series.DataPoint(overviewData.fromTime.toDouble(), baseMinY + 6.0),
+                    com.jjoe64.graphview.series.DataPoint(displayEndTime.toDouble(), baseMinY + 6.0)
+                )
+                val fullBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints).apply {
+                    color = android.graphics.Color.argb(140, 25, 118, 210)
+                    thickness = 2
+                    isDrawBackground = true
+                    backgroundColor = android.graphics.Color.argb(65, 25, 118, 210)
+                }
+                binding.graphsLayout.bgGraph.addSeries(fullBasalSeries)
+            } catch (_: Exception) {}
+
+            // 2. 目標血糖値ライン（黄緑線）を右端まで延長
             try {
                 val profile = profileFunction.getProfile()
                 if (profile != null) {
@@ -477,16 +497,40 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
             } catch (_: Exception) {}
 
+            // 3. カーボ（糖質）消化カーブをカーボ数値と同じ赤オレンジ色で描画
+            try {
+                val nowMs = dateUtil.now()
+                val cobVal = iobCobCalculator.getCobInfo("OverviewFragment").displayCob ?: 0.0
+                if (cobVal > 0.0) {
+                    val cobDurationMs = (cobVal * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
+                    val cobPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                    val stepMs = 10 * 60 * 1000L
+                    var tCob = nowMs
+                    while (tCob <= nowMs + cobDurationMs) {
+                        val ratio = 1.0 - ((tCob - nowMs).toDouble() / cobDurationMs.toDouble()).coerceIn(0.0, 1.0)
+                        val scaledCobY = baseMinY + ratio * (bandHeight * 0.85)
+                        cobPoints.add(com.jjoe64.graphview.series.DataPoint(tCob.toDouble(), scaledCobY.coerceAtLeast(baseMinY)))
+                        tCob += stepMs
+                    }
+                    if (cobPoints.size >= 2) {
+                        val cobSeries = com.jjoe64.graphview.series.LineGraphSeries(cobPoints.toTypedArray()).apply {
+                            color = android.graphics.Color.parseColor("#FF7043")
+                            thickness = 4
+                            isDrawBackground = true
+                            backgroundColor = android.graphics.Color.argb(65, 255, 112, 67)
+                        }
+                        binding.graphsLayout.bgGraph.addSeries(cobSeries)
+                    }
+                }
+            } catch (_: Exception) {}
+
+            // 4. 未来IOB減衰カーブ（水色）＋ インスリン活性カーブ（白色ピーク山）＋ 同時刻ラベル縦ずらし
             try {
                 val nowMs = dateUtil.now()
                 val baseIob = iobCobCalculator.calculateIobFromBolus().iob
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 10 * 60 * 1000L
-                val viewport = binding.graphsLayout.bgGraph.viewport
-                val baseMinY = viewport.getMinY(false).let { if (it.isNaN() || it <= 0.0) 40.0 else it }
-                val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
                 val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound, baseIob)
-                val bandHeight = (baseMaxY - baseMinY) * 0.35
                 val diaMs = 5.0 * 3600_000.0
                 var t = nowMs
                 while (t <= displayEndTime) {
@@ -507,7 +551,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     binding.graphsLayout.bgGraph.addSeries(futureIobSeries)
                 }
 
-                // xDrip+ 風インスリン活性カーブ（Activity Curve：45分・75分のピーク山なり曲線）
                 val boluses: List<app.aaps.core.data.model.BS> = try {
                     val m = persistenceLayer.javaClass.methods.firstOrNull {
                         it.name.contains("Bolus", ignoreCase = true) &&
@@ -560,10 +603,47 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                     if (actPoints.size >= 2) {
                         val activitySeries = com.jjoe64.graphview.series.LineGraphSeries(actPoints.toTypedArray()).apply {
-                            color = android.graphics.Color.parseColor("#FF9800")
+                            color = android.graphics.Color.WHITE
                             thickness = 5
                         }
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
+                    }
+
+                    // 同時刻（15分以内）の複数ボーラスを縦方向に段差をつけて表示（重なり解消）
+                    val sortedBoluses = boluses.filter { it.timestamp >= overviewData.fromTime && it.amount > 0.0 }.sortedBy { it.timestamp }
+                    val labelPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                    val labelTexts = ArrayList<String>()
+                    var prevTs = -1L
+                    var stackLevel = 0
+                    for (b in sortedBoluses) {
+                        if (prevTs > 0L && kotlin.math.abs(b.timestamp - prevTs) <= 15 * 60_000L) {
+                            stackLevel++
+                        } else {
+                            stackLevel = 0
+                        }
+                        prevTs = b.timestamp
+                        if (stackLevel > 0) {
+                            val yOffset = baseMaxY - 18.0 - (stackLevel * 22.0)
+                            labelPoints.add(com.jjoe64.graphview.series.DataPoint(b.timestamp.toDouble(), yOffset))
+                            val tag = if ((b.icfg?.peak ?: 0L) <= 50 * 60_000L) "ル" else "ノ"
+                            labelTexts.add("${tag}${decimalFormatter.to1Decimal(b.amount)}U")
+                        }
+                    }
+                    if (labelPoints.isNotEmpty()) {
+                        val extraMarkerSeries = com.jjoe64.graphview.series.PointsGraphSeries(labelPoints.toTypedArray()).apply {
+                            color = android.graphics.Color.WHITE
+                            size = 8f
+                            setCustomShape { canvas, paint, x, y, dataPoint ->
+                                val idx = labelPoints.indexOfFirst { it.x == dataPoint.x && it.y == dataPoint.y }
+                                if (idx >= 0) {
+                                    paint.color = android.graphics.Color.WHITE
+                                    paint.textSize = 30f
+                                    paint.isFakeBoldText = true
+                                    canvas.drawText(labelTexts[idx], x - 20f, y, paint)
+                                }
+                            }
+                        }
+                        binding.graphsLayout.bgGraph.addSeries(extraMarkerSeries)
                     }
                 }
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
