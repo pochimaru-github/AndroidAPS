@@ -455,6 +455,34 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             binding.graphsLayout.bgGraph.requestLayout()
 
             graphData.performUpdate()
+
+            try {
+                val nowMs = dateUtil.now()
+                val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                val stepMs = 10 * 60 * 1000L
+                val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound)
+                val graphMaxY = maxOf(
+                    if (overviewData.bgReadingsArray.isEmpty()) 180.0 else overviewData.maxBgValue,
+                    overviewData.maxTreatmentsValue
+                )
+                var t = nowMs
+                while (t <= displayEndTime) {
+                    val iobAtT = iobCobCalculator.calculateIobFromBolus(t).iob
+                    val scaledY = (iobAtT / maxIobScale) * (graphMaxY * 0.3)
+                    futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(0.0)))
+                    t += stepMs
+                }
+                if (futurePoints.size >= 2) {
+                    val futureIobSeries = com.jjoe64.graphview.series.LineGraphSeries(futurePoints.toTypedArray()).apply {
+                        color = android.graphics.Color.parseColor("#4FC3F7")
+                        thickness = 4
+                        isDrawBackground = true
+                        backgroundColor = android.graphics.Color.argb(45, 79, 195, 247)
+                    }
+                    binding.graphsLayout.bgGraph.addSeries(futureIobSeries)
+                    binding.graphsLayout.bgGraph.onDataChanged(false, false)
+                }
+            } catch (_: Exception) {}
         } catch (e: Exception) {
             fabricPrivacy.logException(e)
         }
