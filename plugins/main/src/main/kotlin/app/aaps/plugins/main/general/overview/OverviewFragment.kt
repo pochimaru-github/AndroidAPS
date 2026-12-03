@@ -458,16 +458,20 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
             try {
                 val nowMs = dateUtil.now()
+                val baseIob = iobCobCalculator.calculateIobFromBolus().iob
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 10 * 60 * 1000L
-                val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound)
+                val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound, baseIob)
                 val graphMaxY = maxOf(
                     if (overviewData.bgReadingsArray.isEmpty()) 180.0 else overviewData.maxBgValue,
                     overviewData.maxTreatmentsValue
                 )
+                val diaMs = 5.0 * 3600_000.0
                 var t = nowMs
                 while (t <= displayEndTime) {
-                    val iobAtT = iobCobCalculator.calculateIobFromBolus(t).iob
+                    val elapsedRatio = ((t - nowMs).toDouble() / diaMs).coerceIn(0.0, 1.0)
+                    val remainingRatio = (1.0 - elapsedRatio) * (1.0 - elapsedRatio)
+                    val iobAtT = baseIob * remainingRatio
                     val scaledY = (iobAtT / maxIobScale) * (graphMaxY * 0.3)
                     futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(0.0)))
                     t += stepMs
