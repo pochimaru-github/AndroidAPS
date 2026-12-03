@@ -43,7 +43,7 @@ import app.aaps.core.ui.extensions.toVisibility
 import app.aaps.core.ui.toast.ToastUtils
 import app.aaps.core.utils.HtmlHelper
 import app.aaps.ui.R
-import app.aaps.ui.databinding.DialogInsulinBinding
+import app.aaps.ui.databinding.DialogTreatmentBinding
 import app.aaps.ui.extensions.toSignedString
 import com.google.common.base.Joiner
 import io.reactivex.rxjava3.disposables.CompositeDisposable
@@ -74,12 +74,9 @@ class InsulinDialog : DialogFragmentWithDate() {
     @Inject lateinit var loop: Loop
 
     private var queryingProtection = false
-    private var rapidAmountEditText: android.widget.EditText? = null
-    private var rapidAmountValue: Double = 0.0
     private val disposable = CompositeDisposable()
-    private var _binding: DialogInsulinBinding? = null
+    private var _binding: DialogTreatmentBinding? = null
 
-    // This property is only valid between onCreateView and onDestroyView.
     private val binding get() = _binding!!
 
     private val textWatcher: TextWatcher = object : TextWatcher {
@@ -95,26 +92,20 @@ class InsulinDialog : DialogFragmentWithDate() {
 
     private fun validateInputs() {
         val maxInsulin = constraintChecker.getMaxBolusAllowed().value()
-        if (abs(binding.time.value.toInt()) > 12 * 60) {
-            binding.time.value = 0.0
-            ToastUtils.warnToast(context, app.aaps.core.ui.R.string.constraint_applied)
-        }
-        if (binding.amount.value > maxInsulin) {
-            binding.amount.value = 0.0
+        if (SafeParse.stringToDouble(binding.insulin.text) > maxInsulin) {
+            binding.insulin.value = 0.0
             ToastUtils.warnToast(context, R.string.bolus_constraint_applied)
         }
-        if (rapidAmountValue > maxInsulin) {
-            rapidAmountValue = 0.0
-            rapidAmountEditText?.setText("0.0")
+        if (SafeParse.stringToDouble(binding.carbs.text) > maxInsulin) {
+            binding.carbs.value = 0.0
             ToastUtils.warnToast(context, R.string.bolus_constraint_applied)
         }
     }
 
     override fun onSaveInstanceState(savedInstanceState: Bundle) {
         super.onSaveInstanceState(savedInstanceState)
-        savedInstanceState.putDouble("time", binding.time.value)
-        savedInstanceState.putDouble("amount", binding.amount.value)
-        savedInstanceState.putDouble("rapidAmount", rapidAmountValue)
+        savedInstanceState.putDouble("ultraAmount", binding.insulin.value)
+        savedInstanceState.putDouble("rapidAmount", binding.carbs.value)
     }
 
     override fun onCreateView(
@@ -122,270 +113,105 @@ class InsulinDialog : DialogFragmentWithDate() {
         savedInstanceState: Bundle?
     ): View {
         onCreateViewGeneral()
-        _binding = DialogInsulinBinding.inflate(inflater, container, false)
+        _binding = DialogTreatmentBinding.inflate(inflater, container, false)
         return binding.root
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val pump = activePlugin.activePump
-        if (config.AAPSCLIENT) {
-            binding.recordOnly.isChecked = true
-            binding.recordOnly.isEnabled = false
-        }
         val maxInsulin = constraintChecker.getMaxBolusAllowed().value()
-
-        if (loop.runningMode.isPumpSuspended() || !pump.isInitialized()) {
-            binding.recordOnly.isChecked = true
-            binding.recordOnly.isEnabled = false
-            binding.recordOnly.setTextColor(rh.gac(app.aaps.core.ui.R.attr.warningColor))
-            binding.header.setBackgroundColor(rh.gac(app.aaps.core.ui.R.attr.ribbonWarningColor))
-            binding.headerText.setTextColor(rh.gac(app.aaps.core.ui.R.attr.ribbonTextWarningColor))
-        }
-
         val mdiStep = 0.5
-        binding.time.setParams(
-            savedInstanceState?.getDouble("time")
-                ?: 0.0, -12 * 60.0, 12 * 60.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher
+
+        binding.headerText.text = rh.gs(app.aaps.core.ui.R.string.bolus)
+        binding.insulinLabel.text = "超々速効"
+        binding.carbsLabel.text = "超速効"
+
+        binding.insulin.setParams(
+            savedInstanceState?.getDouble("ultraAmount") ?: 0.0,
+            0.0, maxInsulin, mdiStep, DecimalFormat("0.0"),
+            false, binding.okcancel.ok, textWatcher
         )
-        binding.amount.setParams(
-            savedInstanceState?.getDouble("amount")
-                ?: 0.0, 0.0, maxInsulin, mdiStep, DecimalFormat("0.0"),
+        binding.carbs.setParams(
+            savedInstanceState?.getDouble("rapidAmount") ?: 0.0,
+            0.0, maxInsulin, mdiStep, DecimalFormat("0.0"),
             false, binding.okcancel.ok, textWatcher
         )
 
-        (binding.plus05.parent as? View)?.visibility = View.GONE
-
-        if (!binding.recordOnly.isChecked) {
-            binding.timeLayout.visibility = View.GONE
-        }
-        binding.recordOnly.setOnCheckedChangeListener { _, isChecked: Boolean ->
-            binding.timeLayout.visibility = isChecked.toVisibility()
-        }
-
-        val density = resources.displayMetrics.density
-        binding.insulinLabel.text = "超々速効"
-        binding.insulinLabel.textSize = 14f
-        binding.insulinLabel.maxLines = 1
-
-        rapidAmountValue = savedInstanceState?.getDouble("rapidAmount") ?: 0.0
-        val amountRow = binding.amount.parent as? ViewGroup
-        if (amountRow != null) {
-            for (i in 0 until amountRow.childCount) {
-                val child = amountRow.getChildAt(i)
-                if (child is android.widget.TextView && child.id != binding.insulinLabel.id) {
-                    child.visibility = View.GONE
-                }
-            }
-        }
-        val targetParent = amountRow?.parent as? ViewGroup ?: (binding.root as? ViewGroup)
-        if (targetParent != null) {
-            val rapidRow = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(
-                    amountRow?.paddingLeft ?: 0,
-                    (6 * density).toInt(),
-                    amountRow?.paddingRight ?: 0,
-                    (6 * density).toInt()
-                )
-            }
-            val rapidLabel = android.widget.TextView(requireContext()).apply {
-                text = "超速効"
-                textSize = 14f
-                maxLines = 1
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val editRapid = android.widget.EditText(requireContext()).apply {
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-                gravity = android.view.Gravity.CENTER
-                textSize = 16f
-                setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
-                setText(decimalFormatter.to1Decimal(rapidAmountValue))
-                layoutParams = android.widget.LinearLayout.LayoutParams((72 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-                setOnFocusChangeListener { v, hasFocus ->
-                    if (hasFocus && v is android.widget.EditText) {
-                        v.post { v.selectAll() }
-                    } else if (!hasFocus) {
-                        rapidAmountValue = max(0.0, SafeParse.stringToDouble(text.toString()))
-                        setText(decimalFormatter.to1Decimal(rapidAmountValue))
-                        validateInputs()
-                    }
-                }
-                addTextChangedListener(object : TextWatcher {
-                    override fun afterTextChanged(s: Editable) {
-                        rapidAmountValue = max(0.0, SafeParse.stringToDouble(s.toString()))
-                    }
-                    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-                })
-            }
-            val btnMinus = android.widget.Button(requireContext()).apply {
-                text = "－"
-                textSize = 16f
-                setPadding(0, 0, 0, 0)
-                layoutParams = android.widget.LinearLayout.LayoutParams((48 * density).toInt(), (44 * density).toInt())
-                setOnClickListener {
-                    rapidAmountValue = max(0.0, rapidAmountValue - mdiStep)
-                    editRapid.setText(decimalFormatter.to1Decimal(rapidAmountValue))
-                    validateInputs()
-                }
-            }
-            val btnPlus = android.widget.Button(requireContext()).apply {
-                text = "＋"
-                textSize = 16f
-                setPadding(0, 0, 0, 0)
-                layoutParams = android.widget.LinearLayout.LayoutParams((48 * density).toInt(), (44 * density).toInt())
-                setOnClickListener {
-                    rapidAmountValue = max(0.0, rapidAmountValue + mdiStep)
-                    editRapid.setText(decimalFormatter.to1Decimal(rapidAmountValue))
-                    validateInputs()
-                }
-            }
-            rapidAmountEditText = editRapid
-            rapidRow.addView(rapidLabel)
-            rapidRow.addView(btnMinus)
-            rapidRow.addView(editRapid)
-            rapidRow.addView(btnPlus)
-            val insertIdx = if (amountRow != null) (targetParent.indexOfChild(amountRow) + 1) else 1
-            targetParent.addView(rapidRow, insertIdx.coerceIn(0, targetParent.childCount))
-        }
-
-        binding.insulinLabel.labelFor = binding.amount.editTextId
-        binding.timeLabel.labelFor = binding.time.editTextId
+        binding.recordOnly.isChecked = true
+        binding.recordOnlyLayout.visibility = View.GONE
+        binding.insulinLabel.labelFor = binding.insulin.editTextId
+        binding.carbsLabel.labelFor = binding.carbs.editTextId
     }
-    
+
     override fun onDestroyView() {
         super.onDestroyView()
         disposable.clear()
-        rapidAmountEditText = null
         _binding = null
     }
 
     override fun submit(): Boolean {
         if (_binding == null) return false
-        val pumpDescription = activePlugin.activePump.pumpDescription
-        val ultraRaw = SafeParse.stringToDouble(binding.amount.text)
-        val rapidRaw = SafeParse.stringToDouble(rapidAmountEditText?.text?.toString() ?: "0")
+        val ultraRaw = SafeParse.stringToDouble(binding.insulin.text)
+        val rapidRaw = SafeParse.stringToDouble(binding.carbs.text)
         val ultraUnits = if (ultraRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(ultraRaw, aapsLogger)).value() else 0.0
         val rapidUnits = if (rapidRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(rapidRaw, aapsLogger)).value() else 0.0
         val totalInsulin = ultraUnits + rapidUnits
         val actions: LinkedList<String?> = LinkedList()
-        val units = profileFunction.getUnits()
-        val unitLabel = if (units == GlucoseUnit.MMOL) rh.gs(app.aaps.core.ui.R.string.mmol) else rh.gs(app.aaps.core.ui.R.string.mgdl)
-        val recordOnlyChecked = binding.recordOnly.isChecked
-        val eatingSoonChecked = binding.startEatingSoonTt.isChecked
 
         if (ultraUnits > 0.0) {
-            actions.add(
-                "超々速効 (ルムジェブ): " + decimalFormatter.toPumpSupportedBolus(ultraUnits, pumpDescription.bolusStep)
-                    .formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor)
-            )
+            actions.add("超々速効 (ルムジェブ): " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
         if (rapidUnits > 0.0) {
-            actions.add(
-                "超速効 (ノボラピッド): " + decimalFormatter.toPumpSupportedBolus(rapidUnits, pumpDescription.bolusStep)
-                    .formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor)
-            )
+            actions.add("超速効 (ノボラピッド): " + "${decimalFormatter.to1Decimal(rapidUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
-        if (totalInsulin > 0.0 && recordOnlyChecked) {
+        if (totalInsulin > 0.0) {
             actions.add(rh.gs(app.aaps.core.ui.R.string.bolus_recorded_only).formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor))
         }
-        val eatingSoonTTDuration = preferences.get(IntKey.OverviewEatingSoonDuration)
-        val eatingSoonTT = preferences.get(UnitDoubleKey.OverviewEatingSoonTarget)
-        if (eatingSoonChecked)
-            actions.add(
-                rh.gs(R.string.temp_target_short) + ": " + (decimalFormatter.to1Decimal(eatingSoonTT) + " " + unitLabel + " (" + rh.gs(
-                    app.aaps.core.ui.R.string.format_mins,
-                    eatingSoonTTDuration
-                ) + ")")
-                    .formatColor(context, rh, app.aaps.core.ui.R.attr.tempTargetConfirmation)
-            )
 
-        val timeOffset = binding.time.value.toInt()
-        val time = dateUtil.now() + T.mins(timeOffset.toLong()).msecs()
-        if (timeOffset != 0)
-            actions.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(time))
-
-        val notes = binding.notesLayout.notes.text.toString()
-        if (notes.isNotEmpty())
-            actions.add(rh.gs(app.aaps.core.ui.R.string.notes_label) + ": " + notes)
-
-        if (totalInsulin > 0.0 || eatingSoonChecked) {
+        val time = dateUtil.now()
+        if (totalInsulin > 0.0) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
-                    if (eatingSoonChecked) {
-                        val bgTtSave = CompositeDisposable()
-                        bgTtSave += persistenceLayer.insertAndCancelCurrentTemporaryTarget(
-                            TT(
-                                timestamp = System.currentTimeMillis(),
-                                duration = TimeUnit.MINUTES.toMillis(eatingSoonTTDuration.toLong()),
-                                reason = TT.Reason.EATING_SOON,
-                                lowTarget = profileUtil.convertToMgdl(eatingSoonTT, profileFunction.getUnits()),
-                                highTarget = profileUtil.convertToMgdl(eatingSoonTT, profileFunction.getUnits())
-                            ),
-                            action = Action.TT, source = Sources.InsulinDialog,
-                            note = notes,
-                            listValues = listOf(
-                                ValueWithUnit.TETTReason(TT.Reason.EATING_SOON),
-                                ValueWithUnit.fromGlucoseUnit(eatingSoonTT, units),
-                                ValueWithUnit.Minute(eatingSoonTTDuration)
-                            )
-                        ).subscribe({ bgTtSave.dispose() }, { bgTtSave.dispose() })
-                    }
-
-                    fun saveOneInsulin(amountU: Double, insulinLabel: String, peakMs: Long, tsOffsetMs: Long) {
-                        if (amountU <= 0.0) return
-                        val mergedNotes = if (notes.isNotEmpty()) "$insulinLabel: $notes" else "$insulinLabel (MDI)"
-                        val detailedBolusInfo = DetailedBolusInfo()
-                        detailedBolusInfo.eventType = TE.Type.CORRECTION_BOLUS
-                        detailedBolusInfo.insulin = amountU
-                        detailedBolusInfo.context = context
-                        detailedBolusInfo.notes = mergedNotes
-                        detailedBolusInfo.timestamp = time + tsOffsetMs
-                        if (recordOnlyChecked) {
-                            val bolusToSave = detailedBolusInfo.createBolus().apply {
-                                icfg = app.aaps.core.data.model.ICfg(
-                                    insulinLabel = insulinLabel,
-                                    insulinEndTime = 5 * 3600_000L,
-                                    peak = peakMs
-                                )
-                            }
-                            val bgSave = CompositeDisposable()
-                            bgSave += persistenceLayer.insertOrUpdateBolus(
-                                bolus = bolusToSave,
-                                action = Action.BOLUS,
-                                source = Sources.InsulinDialog,
-                                note = "$insulinLabel ${decimalFormatter.to1Decimal(amountU)}U" + if (notes.isNotEmpty()) " ($notes)" else ""
-                            ).subscribe({ bgSave.dispose() }, { bgSave.dispose() })
-                        } else {
-                            uel.log(
-                                Action.BOLUS, Sources.InsulinDialog,
-                                mergedNotes,
-                                ValueWithUnit.Insulin(amountU)
-                            )
-                            commandQueue.bolus(detailedBolusInfo, object : Callback() {
-                                override fun run() {
-                                    if (!result.success) {
-                                        uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.treatmentdeliveryerror), app.aaps.core.ui.R.raw.boluserror)
-                                    }
-                                }
-                            })
+                    val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
+                    if (ultraUnits > 0.0) {
+                        val bolusUltra = DetailedBolusInfo().apply {
+                            eventType = TE.Type.CORRECTION_BOLUS
+                            insulin = ultraUnits
+                            context = this@InsulinDialog.context
+                            notes = "Lyumjev (MDI)"
+                            timestamp = time
+                        }.createBolus().apply {
+                            icfg = app.aaps.core.data.model.ICfg("Lyumjev", 5 * 3600_000L, 45 * 60_000L)
                         }
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusUltra, Action.BOLUS, Sources.InsulinDialog, "Lyumjev ${decimalFormatter.to1Decimal(ultraUnits)}U").ignoreElement())
                     }
-
-                    saveOneInsulin(ultraUnits, "Lyumjev", 45 * 60_000L, 0L)
-                    saveOneInsulin(rapidUnits, "NovoRapid", 75 * 60_000L, 1L)
-                    if (totalInsulin > 0.0 && timeOffset == 0) {
-                        automation.removeAutomationEventBolusReminder()
+                    if (rapidUnits > 0.0) {
+                        val bolusRapid = DetailedBolusInfo().apply {
+                            eventType = TE.Type.CORRECTION_BOLUS
+                            insulin = rapidUnits
+                            context = this@InsulinDialog.context
+                            notes = "NovoRapid (MDI)"
+                            timestamp = time + 1L
+                        }.createBolus().apply {
+                            icfg = app.aaps.core.data.model.ICfg("NovoRapid", 5 * 3600_000L, 75 * 60_000L)
+                        }
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusRapid, Action.BOLUS, Sources.InsulinDialog, "NovoRapid ${decimalFormatter.to1Decimal(rapidUnits)}U").ignoreElement())
+                    }
+                    if (saveList.isNotEmpty()) {
+                        val appSaver = CompositeDisposable()
+                        appSaver += io.reactivex.rxjava3.core.Completable.merge(saveList)
+                            .subscribeOn(aapsSchedulers.io)
+                            .observeOn(aapsSchedulers.main)
+                            .subscribe({ appSaver.dispose(); automation.removeAutomationEventBolusReminder() }, { e -> fabricPrivacy.logException(e); appSaver.dispose() })
                     }
                 })
             }
-        } else
+        } else {
             activity?.let { activity ->
                 OKDialog.show(activity, rh.gs(app.aaps.core.ui.R.string.bolus), rh.gs(app.aaps.core.ui.R.string.no_action_selected))
             }
+        }
         return true
     }
 
