@@ -457,6 +457,27 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             graphData.performUpdate()
 
             try {
+                val profile = profileFunction.getProfile()
+                if (profile != null) {
+                    val activeTT = persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now())
+                    val targetBg = if (activeTT != null) {
+                        (activeTT.lowTarget + activeTT.highTarget) / 2.0
+                    } else {
+                        (profile.getTargetLowMgdl() + profile.getTargetHighMgdl()) / 2.0
+                    }
+                    val targetLinePoints = arrayOf(
+                        com.jjoe64.graphview.series.DataPoint(overviewData.fromTime.toDouble(), targetBg),
+                        com.jjoe64.graphview.series.DataPoint(displayEndTime.toDouble(), targetBg)
+                    )
+                    val fullTargetSeries = com.jjoe64.graphview.series.LineGraphSeries(targetLinePoints).apply {
+                        color = android.graphics.Color.parseColor("#76FF03")
+                        thickness = 3
+                    }
+                    binding.graphsLayout.bgGraph.addSeries(fullTargetSeries)
+                }
+            } catch (_: Exception) {}
+
+            try {
                 val nowMs = dateUtil.now()
                 val baseIob = iobCobCalculator.calculateIobFromBolus().iob
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
