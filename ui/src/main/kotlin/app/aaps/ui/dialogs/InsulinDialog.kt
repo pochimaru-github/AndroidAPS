@@ -152,6 +152,17 @@ class InsulinDialog : DialogFragmentWithDate() {
                 if (c is android.widget.EditText) {
                     c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
                     c.setTextColor(binding.insulinLabel.currentTextColor)
+                    c.setSelectAllOnFocus(true)
+                    c.setOnFocusChangeListener { v, hasFocus ->
+                        if (hasFocus && v is android.widget.EditText) {
+                            v.post { v.selectAll() }
+                        }
+                    }
+                    c.setOnClickListener { v ->
+                        if (v is android.widget.EditText) {
+                            v.selectAll()
+                        }
+                    }
                     if (c.text.isNullOrBlank()) {
                         c.setText("0.0")
                     }
@@ -160,6 +171,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 }
             }
         }
+
         fixPickerEditText(binding.insulin)
         fixPickerEditText(binding.carbs)
 
