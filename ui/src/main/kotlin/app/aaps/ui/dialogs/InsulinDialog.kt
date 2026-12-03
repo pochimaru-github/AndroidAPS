@@ -127,16 +127,45 @@ class InsulinDialog : DialogFragmentWithDate() {
         binding.insulinLabel.text = "超々速効"
         binding.carbsLabel.text = "超速効"
 
+        val initUltra = savedInstanceState?.getDouble("ultraAmount") ?: 0.0
+        val initRapid = savedInstanceState?.getDouble("rapidAmount") ?: 0.0
+
         binding.insulin.setParams(
-            savedInstanceState?.getDouble("ultraAmount") ?: 0.0,
+            initUltra,
             0.0, maxInsulin, mdiStep, DecimalFormat("0.0"),
             false, binding.okcancel.ok, textWatcher
         )
         binding.carbs.setParams(
-            savedInstanceState?.getDouble("rapidAmount") ?: 0.0,
+            initRapid,
             0.0, maxInsulin, mdiStep, DecimalFormat("0.0"),
             false, binding.okcancel.ok, textWatcher
         )
+        binding.insulin.value = initUltra
+        binding.carbs.value = initRapid
+
+        fun fixPickerEditText(pickerView: ViewGroup) {
+            for (i in 0 until pickerView.childCount) {
+                val c = pickerView.getChildAt(i)
+                if (c is android.widget.EditText) {
+                    c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
+                } else if (c is ViewGroup) {
+                    fixPickerEditText(c)
+                }
+            }
+        }
+        fixPickerEditText(binding.insulin)
+        fixPickerEditText(binding.carbs)
+
+        (binding.carbs.parent as? ViewGroup)?.let { row ->
+            for (i in 0 until row.childCount) {
+                val v = row.getChildAt(i)
+                if (v is android.widget.TextView && v.id != binding.carbsLabel.id) {
+                    if (v.text?.toString()?.trim() == "g") {
+                        v.text = "U"
+                    }
+                }
+            }
+        }
 
         binding.recordOnly.isChecked = true
         binding.recordOnlyLayout.visibility = View.GONE
@@ -164,9 +193,6 @@ class InsulinDialog : DialogFragmentWithDate() {
         }
         if (rapidUnits > 0.0) {
             actions.add("超速効 (ノボラピッド): " + "${decimalFormatter.to1Decimal(rapidUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
-        }
-        if (totalInsulin > 0.0) {
-            actions.add(rh.gs(app.aaps.core.ui.R.string.bolus_recorded_only).formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor))
         }
 
         val time = dateUtil.now()
