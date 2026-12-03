@@ -72,6 +72,8 @@ class InsulinDialog : DialogFragmentWithDate() {
     @Inject lateinit var persistenceLayer: PersistenceLayer
     @Inject lateinit var decimalFormatter: DecimalFormatter
     @Inject lateinit var loop: Loop
+    @Inject lateinit var aapsSchedulers: app.aaps.core.interfaces.rx.AapsSchedulers
+    @Inject lateinit var fabricPrivacy: app.aaps.core.interfaces.utils.FabricPrivacy
 
     private var queryingProtection = false
     private val disposable = CompositeDisposable()
@@ -123,7 +125,6 @@ class InsulinDialog : DialogFragmentWithDate() {
         val maxInsulin = constraintChecker.getMaxBolusAllowed().value()
         val mdiStep = 0.5
 
-        binding.headerText.text = rh.gs(app.aaps.core.ui.R.string.bolus)
         binding.insulinLabel.text = "超々速効"
         binding.carbsLabel.text = "超速効"
 
