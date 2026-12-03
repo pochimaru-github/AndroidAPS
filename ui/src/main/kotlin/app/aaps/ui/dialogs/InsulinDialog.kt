@@ -193,10 +193,10 @@ class InsulinDialog : DialogFragmentWithDate() {
         val actions: LinkedList<String?> = LinkedList()
 
         if (ultraUnits > 0.0) {
-            actions.add("超々速効 (ルムジェブ): " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+            actions.add("超々速効 : " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
         if (rapidUnits > 0.0) {
-            actions.add("超速効 (ノボラピッド): " + "${decimalFormatter.to1Decimal(rapidUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+            actions.add("超速効 : " + "${decimalFormatter.to1Decimal(rapidUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
 
         val time = dateUtil.now()
