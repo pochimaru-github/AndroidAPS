@@ -749,6 +749,7 @@ class NSClientV3Plugin @Inject constructor(
             // Wait for end and start new cycle
             while (workIsRunning()) Thread.sleep(5000)
         }
+        
         rxBus.send(EventNSClientNewLog("● RUN", "Starting next round $origin"))
         synchronized(fullSyncSemaphore) {
             if (fullSyncRequested) {
@@ -758,12 +759,13 @@ class NSClientV3Plugin @Inject constructor(
             }
         }
         rxBus.send(EventNSClientUpdateGuiStatus())
-        WorkManager.getInstance(context)
-            .beginUniqueWork(
-                JOB_NAME,
-                ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequest.Builder(LoadStatusWorker::class.java).build()
-            )
+        val wm = WorkManager.getInstance(context)
+        wm.pruneWork()
+        wm.beginUniqueWork(
+            JOB_NAME,
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequest.Builder(LoadStatusWorker::class.java).build()
+        )
             .then(OneTimeWorkRequest.Builder(LoadLastModificationWorker::class.java).build())
             .then(OneTimeWorkRequest.Builder(LoadBgWorker::class.java).build())
             .then(OneTimeWorkRequest.Builder(LoadTreatmentsWorker::class.java).build())
@@ -772,6 +774,21 @@ class NSClientV3Plugin @Inject constructor(
             .then(OneTimeWorkRequest.Builder(LoadDeviceStatusWorker::class.java).build())
             .then(OneTimeWorkRequest.Builder(DataSyncWorker::class.java).build())
             .enqueue()
+
+        Thread {
+            try {
+                val client = nsAndroidClient
+                if (client == null) {
+                    rxBus.send(EventNSClientNewLog("◄ ERROR", "nsAndroidClient is null"))
+                } else {
+                    val statusResult = client.getStatus()
+                    rxBus.send(EventNSClientUpdateGuiStatus())
+                    rxBus.send(EventNSClientNewLog("◄ STATUS", "Connected: ${statusResult != null}"))
+                }
+            } catch (e: Exception) {
+                rxBus.send(EventNSClientNewLog("◄ ERROR", "Status check failed: ${e.message}"))
+            }
+        }.start()
     }
 
     fun endFullSync() {
