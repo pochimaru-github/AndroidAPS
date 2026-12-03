@@ -759,10 +759,10 @@ class NSClientV3Plugin @Inject constructor(
         }
         rxBus.send(EventNSClientUpdateGuiStatus())
         WorkManager.getInstance(context)
-            .beginUniqueWork(
-                JOB_NAME,
+            .enqueueUniqueWork(
+                "${JOB_NAME}_UPLOAD",
                 ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequest.Builder(LoadStatusWorker::class.java).build()
+                OneTimeWorkRequest.Builder(DataSyncWorker::class.java).build()
             )
             .then(OneTimeWorkRequest.Builder(LoadLastModificationWorker::class.java).build())
             .then(OneTimeWorkRequest.Builder(LoadBgWorker::class.java).build())
