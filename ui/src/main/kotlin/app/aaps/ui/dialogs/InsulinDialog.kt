@@ -144,40 +144,18 @@ class InsulinDialog : DialogFragmentWithDate() {
             binding.headerText.setTextColor(rh.gac(app.aaps.core.ui.R.attr.ribbonTextWarningColor))
         }
 
+        val mdiStep = 0.5
         binding.time.setParams(
             savedInstanceState?.getDouble("time")
                 ?: 0.0, -12 * 60.0, 12 * 60.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher
         )
         binding.amount.setParams(
             savedInstanceState?.getDouble("amount")
-                ?: 0.0, 0.0, maxInsulin, activePlugin.activePump.pumpDescription.bolusStep, decimalFormatter.pumpSupportedBolusFormat(activePlugin.activePump.pumpDescription.bolusStep),
+                ?: 0.0, 0.0, maxInsulin, mdiStep, DecimalFormat("0.0"),
             false, binding.okcancel.ok, textWatcher
         )
 
-        val plus05Text = preferences.get(DoubleKey.OverviewInsulinButtonIncrement1).toSignedString(activePlugin.activePump, decimalFormatter)
-        binding.plus05.text = plus05Text
-        binding.plus05.contentDescription = rh.gs(app.aaps.core.ui.R.string.overview_insulin_label) + " " + plus05Text
-        binding.plus05.setOnClickListener {
-            binding.amount.value = max(0.0, binding.amount.value + preferences.get(DoubleKey.OverviewInsulinButtonIncrement1))
-            validateInputs()
-            binding.amount.announceValue()
-        }
-        val plus10Text = preferences.get(DoubleKey.OverviewInsulinButtonIncrement2).toSignedString(activePlugin.activePump, decimalFormatter)
-        binding.plus10.text = plus10Text
-        binding.plus10.contentDescription = rh.gs(app.aaps.core.ui.R.string.overview_insulin_label) + " " + plus10Text
-        binding.plus10.setOnClickListener {
-            binding.amount.value = max(0.0, binding.amount.value + preferences.get(DoubleKey.OverviewInsulinButtonIncrement2))
-            validateInputs()
-            binding.amount.announceValue()
-        }
-        val plus20Text = preferences.get(DoubleKey.OverviewInsulinButtonIncrement3).toSignedString(activePlugin.activePump, decimalFormatter)
-        binding.plus20.text = plus20Text
-        binding.plus20.contentDescription = rh.gs(app.aaps.core.ui.R.string.overview_insulin_label) + " " + plus20Text
-        binding.plus20.setOnClickListener {
-            binding.amount.value = max(0.0, binding.amount.value + preferences.get(DoubleKey.OverviewInsulinButtonIncrement3))
-            validateInputs()
-            binding.amount.announceValue()
-        }
+        (binding.plus05.parent as? View)?.visibility = View.GONE
 
         if (!binding.recordOnly.isChecked) {
             binding.timeLayout.visibility = View.GONE
@@ -186,13 +164,23 @@ class InsulinDialog : DialogFragmentWithDate() {
             binding.timeLayout.visibility = isChecked.toVisibility()
         }
 
-        binding.insulinLabel.text = "超々速効 (ルムジェブ)"
+        val density = resources.displayMetrics.density
+        binding.insulinLabel.text = "超々速効"
+        binding.insulinLabel.textSize = 14f
+        binding.insulinLabel.maxLines = 1
+
         rapidAmountValue = savedInstanceState?.getDouble("rapidAmount") ?: 0.0
         val amountRow = binding.amount.parent as? ViewGroup
+        if (amountRow != null) {
+            for (i in 0 until amountRow.childCount) {
+                val child = amountRow.getChildAt(i)
+                if (child is android.widget.TextView && child.id != binding.insulinLabel.id) {
+                    child.visibility = View.GONE
+                }
+            }
+        }
         val targetParent = amountRow?.parent as? ViewGroup ?: (binding.root as? ViewGroup)
         if (targetParent != null) {
-            val density = resources.displayMetrics.density
-            val bolusStep = activePlugin.activePump.pumpDescription.bolusStep
             val rapidRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -204,16 +192,18 @@ class InsulinDialog : DialogFragmentWithDate() {
                 )
             }
             val rapidLabel = android.widget.TextView(requireContext()).apply {
-                text = "超速効 (ノボラピッド)"
-                textSize = 15f
+                text = "超速効"
+                textSize = 14f
+                maxLines = 1
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
             val editRapid = android.widget.EditText(requireContext()).apply {
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
                 gravity = android.view.Gravity.CENTER
                 textSize = 16f
+                setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
                 setText(decimalFormatter.to1Decimal(rapidAmountValue))
-                layoutParams = android.widget.LinearLayout.LayoutParams((68 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+                layoutParams = android.widget.LinearLayout.LayoutParams((72 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
                 setOnFocusChangeListener { v, hasFocus ->
                     if (hasFocus && v is android.widget.EditText) {
                         v.post { v.selectAll() }
@@ -234,9 +224,10 @@ class InsulinDialog : DialogFragmentWithDate() {
             val btnMinus = android.widget.Button(requireContext()).apply {
                 text = "－"
                 textSize = 16f
+                setPadding(0, 0, 0, 0)
                 layoutParams = android.widget.LinearLayout.LayoutParams((48 * density).toInt(), (44 * density).toInt())
                 setOnClickListener {
-                    rapidAmountValue = max(0.0, rapidAmountValue - bolusStep)
+                    rapidAmountValue = max(0.0, rapidAmountValue - mdiStep)
                     editRapid.setText(decimalFormatter.to1Decimal(rapidAmountValue))
                     validateInputs()
                 }
@@ -244,9 +235,10 @@ class InsulinDialog : DialogFragmentWithDate() {
             val btnPlus = android.widget.Button(requireContext()).apply {
                 text = "＋"
                 textSize = 16f
+                setPadding(0, 0, 0, 0)
                 layoutParams = android.widget.LinearLayout.LayoutParams((48 * density).toInt(), (44 * density).toInt())
                 setOnClickListener {
-                    rapidAmountValue = max(0.0, rapidAmountValue + bolusStep)
+                    rapidAmountValue = max(0.0, rapidAmountValue + mdiStep)
                     editRapid.setText(decimalFormatter.to1Decimal(rapidAmountValue))
                     validateInputs()
                 }
