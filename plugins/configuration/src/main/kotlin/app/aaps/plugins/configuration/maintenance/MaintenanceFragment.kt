@@ -167,17 +167,11 @@ class MaintenanceFragment : DaggerFragment() {
         }
         binding.navExport.setOnClickListener {
             uel.log(Action.EXPORT_SETTINGS, Sources.Maintenance)
-            // start activity for checking permissions...
-            importExportPrefs.verifyStoragePermissions(this) {
-                importExportPrefs.exportSharedPreferences(this)
-            }
+            importExportPrefs.exportSharedPreferences(this)
         }
         binding.navImport.setOnClickListener {
             uel.log(Action.IMPORT_SETTINGS, Sources.Maintenance)
-            // start activity for checking permissions...
-            importExportPrefs.verifyStoragePermissions(this) {
-                importExportPrefs.importSharedPreferences(activity as FragmentActivity)
-            }
+            importExportPrefs.importSharedPreferences(activity as FragmentActivity)
         }
         // Local directory: only used for selecting AAPS base folder
         binding.directory.setOnClickListener {
