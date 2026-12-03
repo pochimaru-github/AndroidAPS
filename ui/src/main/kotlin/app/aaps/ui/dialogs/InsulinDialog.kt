@@ -74,7 +74,7 @@ class InsulinDialog : DialogFragmentWithDate() {
     @Inject lateinit var loop: Loop
 
     private var queryingProtection = false
-    private var isUltraRapidSelected = true
+    private var rapidAmountPicker: app.aaps.core.ui.elements.NumberPicker? = null
     private val disposable = CompositeDisposable()
     private var _binding: DialogInsulinBinding? = null
 
@@ -102,12 +102,18 @@ class InsulinDialog : DialogFragmentWithDate() {
             binding.amount.value = 0.0
             ToastUtils.warnToast(context, R.string.bolus_constraint_applied)
         }
+        val rapidVal = rapidAmountPicker?.value ?: 0.0
+        if (rapidVal > maxInsulin) {
+            rapidAmountPicker?.value = 0.0
+            ToastUtils.warnToast(context, R.string.bolus_constraint_applied)
+        }
     }
 
-    override fun onSaveInstanceState(savedInstanceState: Bundle) {
+        override fun onSaveInstanceState(savedInstanceState: Bundle) {
         super.onSaveInstanceState(savedInstanceState)
         savedInstanceState.putDouble("time", binding.time.value)
         savedInstanceState.putDouble("amount", binding.amount.value)
+        savedInstanceState.putDouble("rapidAmount", rapidAmountPicker?.value ?: 0.0)
     }
 
     override fun onCreateView(
@@ -175,49 +181,55 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (!binding.recordOnly.isChecked) {
             binding.timeLayout.visibility = View.GONE
         }
-               binding.recordOnly.setOnCheckedChangeListener { _, isChecked: Boolean ->
+        binding.recordOnly.setOnCheckedChangeListener { _, isChecked: Boolean ->
             binding.timeLayout.visibility = isChecked.toVisibility()
         }
 
-        val rootGroup = binding.root as? ViewGroup
-        val targetParent = (binding.amount.parent as? ViewGroup)?.parent as? ViewGroup ?: rootGroup
+        binding.insulinLabel.text = "超々速効 (ルムジェブ)"
+        val amountRow = binding.amount.parent as? ViewGroup
+        val targetParent = amountRow?.parent as? ViewGroup ?: (binding.root as? ViewGroup)
         if (targetParent != null) {
             val density = resources.displayMetrics.density
-            val row = android.widget.LinearLayout(requireContext()).apply {
+            val rapidRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER
-                setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(
+                    amountRow?.paddingLeft ?: 0,
+                    (6 * density).toInt(),
+                    amountRow?.paddingRight ?: 0,
+                    (6 * density).toInt()
+                )
             }
-            val btnUltra = android.widget.Button(requireContext()).apply {
-                text = "超々速効 (ルムジェブ)"
-                textSize = 13f
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = (4 * density).toInt()
-                }
-            }
-            val btnRapid = android.widget.Button(requireContext()).apply {
+            val rapidLabel = android.widget.TextView(requireContext()).apply {
                 text = "超速効 (ノボラピッド)"
-                textSize = 13f
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = (4 * density).toInt()
-                }
+                textSize = 15f
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-            fun updateTypeButtons() {
-                btnUltra.alpha = if (isUltraRapidSelected) 1.0f else 0.45f
-                btnRapid.alpha = if (!isUltraRapidSelected) 1.0f else 0.45f
+            val picker = app.aaps.core.ui.elements.NumberPicker(requireContext()).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-            btnUltra.setOnClickListener { isUltraRapidSelected = true; updateTypeButtons() }
-            btnRapid.setOnClickListener { isUltraRapidSelected = false; updateTypeButtons() }
-            updateTypeButtons()
-            row.addView(btnUltra)
-            row.addView(btnRapid)
-            targetParent.addView(row, 1.coerceAtMost(targetParent.childCount))
+            val bolusStep = activePlugin.activePump.pumpDescription.bolusStep
+            picker.setParams(
+                savedInstanceState?.getDouble("rapidAmount") ?: 0.0,
+                0.0,
+                maxInsulin,
+                bolusStep,
+                decimalFormatter.pumpSupportedBolusFormat(bolusStep),
+                false,
+                binding.okcancel.ok,
+                textWatcher
+            )
+            rapidAmountPicker = picker
+            rapidRow.addView(rapidLabel)
+            rapidRow.addView(picker)
+            val insertIdx = if (amountRow != null) (targetParent.indexOfChild(amountRow) + 1) else 1
+            targetParent.addView(rapidRow, insertIdx.coerceIn(0, targetParent.childCount))
         }
 
         binding.insulinLabel.labelFor = binding.amount.editTextId
         binding.timeLabel.labelFor = binding.time.editTextId
     }
-
+    
     override fun onDestroyView() {
         super.onDestroyView()
         disposable.clear()
@@ -227,25 +239,31 @@ class InsulinDialog : DialogFragmentWithDate() {
     override fun submit(): Boolean {
         if (_binding == null) return false
         val pumpDescription = activePlugin.activePump.pumpDescription
-        val insulin = SafeParse.stringToDouble(binding.amount.text)
-        val insulinAfterConstraints = constraintChecker.applyBolusConstraints(ConstraintObject(insulin, aapsLogger)).value()
+        val ultraRaw = SafeParse.stringToDouble(binding.amount.text)
+        val rapidRaw = SafeParse.stringToDouble(rapidAmountPicker?.text ?: "0")
+        val ultraUnits = if (ultraRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(ultraRaw, aapsLogger)).value() else 0.0
+        val rapidUnits = if (rapidRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(rapidRaw, aapsLogger)).value() else 0.0
+        val totalInsulin = ultraUnits + rapidUnits
         val actions: LinkedList<String?> = LinkedList()
         val units = profileFunction.getUnits()
         val unitLabel = if (units == GlucoseUnit.MMOL) rh.gs(app.aaps.core.ui.R.string.mmol) else rh.gs(app.aaps.core.ui.R.string.mgdl)
         val recordOnlyChecked = binding.recordOnly.isChecked
         val eatingSoonChecked = binding.startEatingSoonTt.isChecked
 
-        if (insulinAfterConstraints > 0) {
+        if (ultraUnits > 0.0) {
             actions.add(
-                rh.gs(app.aaps.core.ui.R.string.bolus) + ": " + decimalFormatter.toPumpSupportedBolus(insulinAfterConstraints, activePlugin.activePump.pumpDescription.bolusStep)
+                "超々速効 (ルムジェブ): " + decimalFormatter.toPumpSupportedBolus(ultraUnits, pumpDescription.bolusStep)
                     .formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor)
             )
-            if (recordOnlyChecked)
-                actions.add(rh.gs(app.aaps.core.ui.R.string.bolus_recorded_only).formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor))
-            if (abs(insulinAfterConstraints - insulin) > pumpDescription.pumpType.determineCorrectBolusStepSize(insulinAfterConstraints))
-                actions.add(
-                    rh.gs(app.aaps.core.ui.R.string.bolus_constraint_applied_warn, insulin, insulinAfterConstraints).formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor)
-                )
+        }
+        if (rapidUnits > 0.0) {
+            actions.add(
+                "超速効 (ノボラピッド): " + decimalFormatter.toPumpSupportedBolus(rapidUnits, pumpDescription.bolusStep)
+                    .formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor)
+            )
+        }
+        if (totalInsulin > 0.0 && recordOnlyChecked) {
+            actions.add(rh.gs(app.aaps.core.ui.R.string.bolus_recorded_only).formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor))
         }
         val eatingSoonTTDuration = preferences.get(IntKey.OverviewEatingSoonDuration)
         val eatingSoonTT = preferences.get(UnitDoubleKey.OverviewEatingSoonTarget)
@@ -267,11 +285,12 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (notes.isNotEmpty())
             actions.add(rh.gs(app.aaps.core.ui.R.string.notes_label) + ": " + notes)
 
-        if (insulinAfterConstraints > 0 || eatingSoonChecked) {
+        if (totalInsulin > 0.0 || eatingSoonChecked) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
                     if (eatingSoonChecked) {
-                        disposable += persistenceLayer.insertAndCancelCurrentTemporaryTarget(
+                        val bgTtSave = CompositeDisposable()
+                        bgTtSave += persistenceLayer.insertAndCancelCurrentTemporaryTarget(
                             TT(
                                 timestamp = System.currentTimeMillis(),
                                 duration = TimeUnit.MINUTES.toMillis(eatingSoonTTDuration.toLong()),
@@ -286,18 +305,18 @@ class InsulinDialog : DialogFragmentWithDate() {
                                 ValueWithUnit.fromGlucoseUnit(eatingSoonTT, units),
                                 ValueWithUnit.Minute(eatingSoonTTDuration)
                             )
-                        ).subscribe()
+                        ).subscribe({ bgTtSave.dispose() }, { bgTtSave.dispose() })
                     }
-                    if (insulinAfterConstraints > 0) {
-                        val insulinLabel = if (isUltraRapidSelected) "Lyumjev" else "NovoRapid"
-                        val peakMs = if (isUltraRapidSelected) 45 * 60_000L else 75 * 60_000L
+
+                    fun saveOneInsulin(amountU: Double, insulinLabel: String, peakMs: Long, tsOffsetMs: Long) {
+                        if (amountU <= 0.0) return
                         val mergedNotes = if (notes.isNotEmpty()) "$insulinLabel: $notes" else "$insulinLabel (MDI)"
                         val detailedBolusInfo = DetailedBolusInfo()
                         detailedBolusInfo.eventType = TE.Type.CORRECTION_BOLUS
-                        detailedBolusInfo.insulin = insulinAfterConstraints
+                        detailedBolusInfo.insulin = amountU
                         detailedBolusInfo.context = context
                         detailedBolusInfo.notes = mergedNotes
-                        detailedBolusInfo.timestamp = time
+                        detailedBolusInfo.timestamp = time + tsOffsetMs
                         if (recordOnlyChecked) {
                             val bolusToSave = detailedBolusInfo.createBolus().apply {
                                 icfg = app.aaps.core.data.model.ICfg(
@@ -311,26 +330,28 @@ class InsulinDialog : DialogFragmentWithDate() {
                                 bolus = bolusToSave,
                                 action = Action.BOLUS,
                                 source = Sources.InsulinDialog,
-                                note = "$insulinLabel ${decimalFormatter.to1Decimal(insulinAfterConstraints)}U" + if (notes.isNotEmpty()) " ($notes)" else ""
+                                note = "$insulinLabel ${decimalFormatter.to1Decimal(amountU)}U" + if (notes.isNotEmpty()) " ($notes)" else ""
                             ).subscribe({ bgSave.dispose() }, { bgSave.dispose() })
-                            if (timeOffset == 0)
-                                automation.removeAutomationEventBolusReminder()
                         } else {
                             uel.log(
                                 Action.BOLUS, Sources.InsulinDialog,
-                                notes,
-                                ValueWithUnit.Insulin(insulinAfterConstraints)
+                                mergedNotes,
+                                ValueWithUnit.Insulin(amountU)
                             )
                             commandQueue.bolus(detailedBolusInfo, object : Callback() {
                                 override fun run() {
                                     if (!result.success) {
                                         uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.treatmentdeliveryerror), app.aaps.core.ui.R.raw.boluserror)
-                                    } else {
-                                        automation.removeAutomationEventBolusReminder()
                                     }
                                 }
                             })
                         }
+                    }
+
+                    saveOneInsulin(ultraUnits, "Lyumjev", 45 * 60_000L, 0L)
+                    saveOneInsulin(rapidUnits, "NovoRapid", 75 * 60_000L, 1L)
+                    if (totalInsulin > 0.0 && timeOffset == 0) {
+                        automation.removeAutomationEventBolusReminder()
                     }
                 })
             }
