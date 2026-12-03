@@ -759,10 +759,10 @@ class NSClientV3Plugin @Inject constructor(
         }
         rxBus.send(EventNSClientUpdateGuiStatus())
         WorkManager.getInstance(context)
-            .enqueueUniqueWork(
-                "${JOB_NAME}_UPLOAD",
+            .beginUniqueWork(
+                JOB_NAME,
                 ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequest.Builder(DataSyncWorker::class.java).build()
+                OneTimeWorkRequest.Builder(LoadStatusWorker::class.java).build()
             )
             .then(OneTimeWorkRequest.Builder(LoadLastModificationWorker::class.java).build())
             .then(OneTimeWorkRequest.Builder(LoadBgWorker::class.java).build())
@@ -798,7 +798,7 @@ class NSClientV3Plugin @Inject constructor(
         rxBus.send(EventNSClientNewLog("● RUN", "Starting upload $origin"))
         WorkManager.getInstance(context)
             .enqueueUniqueWork(
-                JOB_NAME,
+                "${JOB_NAME}_UPLOAD",
                 ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequest.Builder(DataSyncWorker::class.java).build()
             )
