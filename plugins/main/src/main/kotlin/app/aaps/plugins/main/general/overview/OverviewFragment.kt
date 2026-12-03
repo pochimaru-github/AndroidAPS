@@ -428,7 +428,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private fun updateGraph() {
         if (!isAdded || _binding == null) return
         try {
-            val futureMarginMs = 2 * 60 * 60 * 1000L
+            val futureMarginMs = 5 * 60 * 60 * 1000L
             val displayEndTime = overviewData.endTime + futureMarginMs
             val graphData = graphDataProvider.get().with(binding.graphsLayout.bgGraph, overviewData)
             graphData.formatAxis(overviewData.fromTime, displayEndTime)
@@ -550,10 +550,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         curT += actStepMs
                     }
 
+                    val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: overviewData.fromTime
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                     for ((ts, actVal) in rawActList) {
-                        val scaledActY = baseMinY + (actVal / maxAct) * bandHeight
-                        actPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), scaledActY.coerceAtLeast(baseMinY)))
+                        if (ts >= firstBolusTs - 5 * 60 * 1000L) {
+                            val scaledActY = baseMinY + (actVal / maxAct) * bandHeight
+                            actPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), scaledActY.coerceAtLeast(baseMinY)))
+                        }
                     }
                     if (actPoints.size >= 2) {
                         val activitySeries = com.jjoe64.graphview.series.LineGraphSeries(actPoints.toTypedArray()).apply {
