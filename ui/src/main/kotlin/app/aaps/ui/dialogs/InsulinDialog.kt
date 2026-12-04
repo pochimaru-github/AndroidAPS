@@ -297,8 +297,8 @@ class InsulinDialog : DialogFragmentWithDate() {
             basalPicker = basP
             rowsParent.addView(createXmlMatchedRow(basalContainer, basP, "U"), insertIdx + 1)
 
-            // 5行目：Time Offset（min・5分刻み・直接入力＋タップ全選択対応）
-            val initMinsAgo = savedInstanceState?.getDouble("minutesAgo") ?: 0.0
+            // 5行目：Time Offset（-360〜+360 min・5分刻み・CarbsDialogと同一仕様）
+            val initMinsOffset = savedInstanceState?.getDouble("minutesAgo") ?: 0.0
             val minsLabel = TextView(requireContext()).apply {
                 text = "Time Offset"
                 setTextColor(labelTextColor)
@@ -306,17 +306,12 @@ class InsulinDialog : DialogFragmentWithDate() {
                 typeface = refLabelTypeface
                 setPadding(pad10, pad10, pad10, pad10)
             }
-
-            val minsWatcher = object : TextWatcher {
-                override fun afterTextChanged(s: Editable) {
-                    if (s.isEmpty()) s.append("0")
-                }
-                override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-            }
             val minsP = NumberPicker(requireContext()).apply {
-                setParams(initMinsAgo, 0.0, 360.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, minsWatcher)
-                value = initMinsAgo
+                setParams(initMinsOffset, -360.0, 360.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher)
+                setOnValueChangedListener { timeOffset: Double ->
+                    val newTime = eventTimeOriginal + timeOffset.toLong() * 1000 * 60
+                    updateDateTime(newTime)
+                }
             }
             fixPickerEditText(minsP, minsP, "0")
             minutesAgoPicker = minsP
@@ -368,15 +363,21 @@ class InsulinDialog : DialogFragmentWithDate() {
             actions.add("$basalName : " + "${decimalFormatter.to1Decimal(basalUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
 
-        val minsAgo = SafeParse.stringToDouble(minutesAgoPicker?.text ?: "0").toInt().coerceIn(0, 360)
-        if (minsAgo > 0) {
-            actions.add("Time Offset : -${minsAgo} min")
+        val timeOffset = (minutesAgoPicker?.value ?: 0.0).toInt().coerceIn(-360, 360)
+        if (timeOffset > 0) {
+            actions.add(rh.gs(app.aaps.core.ui.R.string.alarminxmin, timeOffset).formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+        }
+        if (eventTimeChanged || timeOffset != 0) {
+            actions.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(eventTime))
         }
 
-        val time = dateUtil.now() - minsAgo * 60_000L
+        val time = if (eventTimeChanged || timeOffset != 0) eventTime else dateUtil.now()
         if (totalSelected > 0.0) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
+                    if (timeOffset > 0) {
+                        automation.scheduleTimeToEatReminder(app.aaps.core.data.time.T.mins(timeOffset.toLong()).secs().toInt())
+                    }
                     val saveList = mutableListOf<Completable>()
                     if (ultraUnits > 0.0) {
                         val bolusUltra = DetailedBolusInfo().apply {
