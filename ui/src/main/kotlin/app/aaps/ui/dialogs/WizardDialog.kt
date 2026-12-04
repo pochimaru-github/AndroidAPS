@@ -353,9 +353,10 @@ class WizardDialog : DaggerDialogFragment() {
                             ).ignoreElement()
                         )
                     }
+                    
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
-                            timestamp = nowTs + 1 * 60_000L,
+                            timestamp = nowTs - 1 * 60_000L,
                             amount = novoRapidNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "NovoRapid (MDI)",
@@ -376,7 +377,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                     if (humulinRNow > 0.0) {
                         val bsHumulinR = app.aaps.core.data.model.BS(
-                            timestamp = nowTs + 2 * 60_000L,
+                            timestamp = nowTs - 2 * 60_000L,
                             amount = humulinRNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "HumulinR (MDI)",
