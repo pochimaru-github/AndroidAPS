@@ -376,7 +376,27 @@ class InsulinDialog : DialogFragmentWithDate() {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
                     if (timeOffset > 0) {
-                        automation.scheduleTimeToEatReminder(app.aaps.core.data.time.T.mins(timeOffset.toLong()).secs().toInt())
+                        try {
+                            val cal = java.util.Calendar.getInstance()
+                            cal.add(java.util.Calendar.MINUTE, timeOffset)
+                            val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                            val minute = cal.get(java.util.Calendar.MINUTE)
+                            val parts = mutableListOf<String>()
+                            if (ultraUnits > 0.0) parts.add("Ultra-Rapid ${decimalFormatter.to1Decimal(ultraUnits)}U")
+                            if (rapidUnits > 0.0) parts.add("Rapid ${decimalFormatter.to1Decimal(rapidUnits)}U")
+                            if (regUnits > 0.0) parts.add("Regular ${decimalFormatter.to1Decimal(regUnits)}U")
+                            if (basalUnits > 0.0) parts.add("${if (isTresiba) "Tresiba" else "Lantus"} ${decimalFormatter.to1Decimal(basalUnits)}U")
+                            val alarmMsg = "Insulin: ${parts.joinToString(" + ")}"
+                            val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+                                putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                                putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                                putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, alarmMsg)
+                                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                            }
+                            activity.startActivity(intent)
+                        } catch (e: Exception) {
+                            aapsLogger.error(LTag.APS, "Failed to set insulin alarm", e)
+                        }
                     }
                     val saveList = mutableListOf<Completable>()
                     if (ultraUnits > 0.0) {
