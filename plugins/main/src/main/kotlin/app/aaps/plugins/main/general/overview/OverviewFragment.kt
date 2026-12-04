@@ -460,26 +460,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
             val bandHeight = (baseMaxY - baseMinY) * 0.35
 
-            // 1. 基礎インスリン（Basal）の帯を標準シリーズと同じ高さで右端（displayEndTime）まで連続描画
-            try {
-                val basalSeries = overviewData.baseBasalGraphSeries
-                val rawHigh = basalSeries.highestValueY
-                val scaledBasalY = if (rawHigh > 0.0) rawHigh * overviewData.basalScale.multiplier else 0.0
-                if (scaledBasalY > 0.0) {
-                    val basalPoints = arrayOf(
-                        com.jjoe64.graphview.series.DataPoint(overviewData.fromTime.toDouble(), scaledBasalY),
-                        com.jjoe64.graphview.series.DataPoint(displayEndTime.toDouble(), scaledBasalY)
-                    )
-                    val fullBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints).apply {
-                        color = android.graphics.Color.argb(140, 25, 118, 210)
-                        thickness = 2
-                        isDrawBackground = true
-                        backgroundColor = android.graphics.Color.argb(65, 25, 118, 210)
-                    }
-                    binding.graphsLayout.bgGraph.addSeries(fullBasalSeries)
-                }
-            } catch (_: Exception) {}
-
             // 2. 目標血糖値ライン（黄緑線）を右端まで延長
             try {
                 val profile = profileFunction.getProfile()
