@@ -98,22 +98,35 @@ class GraphData @Inject constructor(
         maxY = maxOf(maxY, overviewData.maxTreatmentsValue)
         val tsSeries = overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
         try {
-            val ptsField = tsSeries.javaClass.superclass?.getDeclaredField("mData")
-                ?: tsSeries.javaClass.getDeclaredField("mData")
-            ptsField.isAccessible = true
-            val pts = ptsField.get(tsSeries) as? MutableList<DataPointWithLabelInterface>
+            var mDataField: java.lang.reflect.Field? = null
+            var cls: Class<*>? = tsSeries.javaClass
+            while (cls != null && mDataField == null) {
+                try {
+                    mDataField = cls.getDeclaredField("mData")
+                } catch (_: NoSuchFieldException) {
+                    cls = cls.superclass
+                }
+            }
+            mDataField?.isAccessible = true
+            val pts = mDataField?.get(tsSeries) as? MutableList<DataPointWithLabelInterface>
             if (pts != null) {
                 var prevX = -1.0
                 var stack = 0
                 for (p in pts) {
                     if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
                         stack++
-                        try {
-                            val yField = p.javaClass.getDeclaredField("y")
-                            yField.isAccessible = true
-                            val curY = (yField.get(p) as? Double) ?: p.y
-                            yField.set(p, curY + stack * 18.0)
-                        } catch (_: Exception) {}
+                        val newY = p.y + stack * 22.0
+                        var pCls: Class<*>? = p.javaClass
+                        while (pCls != null) {
+                            for (fname in listOf("unscaledY", "y")) {
+                                try {
+                                    val yf = pCls.getDeclaredField(fname)
+                                    yf.isAccessible = true
+                                    yf.set(p, newY)
+                                } catch (_: Exception) {}
+                            }
+                            pCls = pCls.superclass
+                        }
                     } else {
                         stack = 0
                     }
@@ -164,9 +177,6 @@ class GraphData @Inject constructor(
             minY = -overviewData.maxIobValueFound
         }
         overviewData.iobScale.multiplier = maxY * scale / overviewData.maxIobValueFound
-        addSeries(overviewData.iobSeries as FixedLineGraphSeries<ScaledDataPoint>)
-        addSeries(overviewData.iobPredictions1Series as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
-        //addSeries(overviewData.iobPredictions2Series)
     }
 
     // scale in % of vertical size (like 0.3)
