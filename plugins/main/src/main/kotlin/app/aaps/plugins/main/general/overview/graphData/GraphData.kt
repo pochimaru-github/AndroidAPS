@@ -177,6 +177,9 @@ class GraphData @Inject constructor(
             minY = -overviewData.maxIobValueFound
         }
         overviewData.iobScale.multiplier = maxY * scale / overviewData.maxIobValueFound
+        addSeries(overviewData.iobSeries as FixedLineGraphSeries<ScaledDataPoint>)
+        addSeries(overviewData.iobPredictions1Series as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
+        //addSeries(overviewData.iobPredictions2Series)
     }
 
     // scale in % of vertical size (like 0.3)
