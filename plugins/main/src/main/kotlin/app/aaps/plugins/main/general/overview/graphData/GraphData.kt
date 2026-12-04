@@ -81,18 +81,33 @@ class GraphData @Inject constructor(
 
     fun addBasals() {
         overviewData.basalScale.multiplier = 1.0 // get unscaled Y-values for max calculation
-        var maxBasalValue =
-            maxOf(0.1, (overviewData.baseBasalGraphSeries as LineGraphSeries<ScaledDataPoint>).highestValueY, (overviewData.tempBasalGraphSeries as LineGraphSeries<ScaledDataPoint>).highestValueY)
-        maxBasalValue =
-            maxOf(
-                maxBasalValue,
-                (overviewData.basalLineGraphSeries as LineGraphSeries<ScaledDataPoint>).highestValueY,
-                (overviewData.absoluteBasalGraphSeries as LineGraphSeries<ScaledDataPoint>).highestValueY
-            )
-        addSeries(overviewData.baseBasalGraphSeries as LineGraphSeries<ScaledDataPoint>)
-        addSeries(overviewData.tempBasalGraphSeries as LineGraphSeries<ScaledDataPoint>)
-        addSeries(overviewData.basalLineGraphSeries as LineGraphSeries<ScaledDataPoint>)
-        addSeries(overviewData.absoluteBasalGraphSeries as LineGraphSeries<ScaledDataPoint>)
+        val baseSeries = overviewData.baseBasalGraphSeries as LineGraphSeries<ScaledDataPoint>
+        val tempSeries = overviewData.tempBasalGraphSeries as LineGraphSeries<ScaledDataPoint>
+        val lineSeries = overviewData.basalLineGraphSeries as LineGraphSeries<ScaledDataPoint>
+        val absSeries = overviewData.absoluteBasalGraphSeries as LineGraphSeries<ScaledDataPoint>
+        var maxBasalValue = maxOf(0.1, baseSeries.highestValueY, tempSeries.highestValueY)
+        maxBasalValue = maxOf(maxBasalValue, lineSeries.highestValueY, absSeries.highestValueY)
+
+        // 元の1つだけの濃い青色Basal帯の右端をグラフの右端（displayEndTime）までそのまま延長
+        try {
+            val endX = graph.viewport.getMaxX(false)
+            if (!endX.isNaN() && endX > 0.0) {
+                for (s in listOf(baseSeries, lineSeries, absSeries)) {
+                    val f = s.javaClass.superclass?.getDeclaredField("mData") ?: s.javaClass.getDeclaredField("mData")
+                    f.isAccessible = true
+                    val list = f.get(s) as? MutableList<ScaledDataPoint>
+                    if (!list.isNullOrEmpty() && list.last().x < endX) {
+                        val lastPt = list.last()
+                        list.add(ScaledDataPoint(endX, lastPt.unscaledY, lastPt.scale))
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        addSeries(baseSeries)
+        addSeries(tempSeries)
+        addSeries(lineSeries)
+        addSeries(absSeries)
         maxY = max(maxY, preferences.get(UnitDoubleKey.OverviewHighMark))
         val scale = preferences.get(UnitDoubleKey.OverviewLowMark) / maxY / 1.2
         overviewData.basalScale.multiplier = maxY * scale / maxBasalValue
