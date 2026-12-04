@@ -613,7 +613,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         }
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
                     }
-　               }
+                }
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
             } catch (_: Exception) {}
         } catch (e: Exception) {
