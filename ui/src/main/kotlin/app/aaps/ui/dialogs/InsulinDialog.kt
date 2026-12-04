@@ -320,7 +320,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             fixPickerEditText(minsP, minsP, "0")
             minutesAgoPicker = minsP
-            rowsParent.addView(createAlignedRow(minsLabel, minsP, "min"), insertIdx + 2)
+            rowsParent.addView(createXmlMatchedRow(minsLabel, minsP, "min"), insertIdx + 2)
         }
 
         binding.recordOnly.isChecked = true
