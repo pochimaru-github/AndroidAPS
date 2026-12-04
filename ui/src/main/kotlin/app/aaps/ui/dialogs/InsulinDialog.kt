@@ -427,7 +427,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             timestamp = time - 3 * 60_000L,
                             type = TE.Type.NOTE,
                             note = noteTag,
-                            glucoseUnit = app.aaps.core.interfaces.db.GlucoseUnit.MGDL
+                            glucoseUnit = profileUtil.units
                         )
                         saveList.add(persistenceLayer.insertOrUpdateTherapyEvent(teBasal).ignoreElement())
                     }
