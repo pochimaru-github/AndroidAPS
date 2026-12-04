@@ -466,18 +466,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val rightEdgeMs = maxOf(displayEndTime, graphMaxX.toLong())
                 val maxDurMs = 42 * 3600_000L
 
-                val events: List<app.aaps.core.data.model.TE> = try {
-                    val m = persistenceLayer.javaClass.methods.firstOrNull {
-                        it.name.contains("TherapyEvent", ignoreCase = true) &&
-                            it.parameterTypes.size == 3 &&
-                            it.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                            it.parameterTypes[1] == Long::class.javaPrimitiveType &&
-                            it.parameterTypes[2] == Boolean::class.javaPrimitiveType
+                val events = ArrayList<app.aaps.core.data.model.TE>()
+                for (m in persistenceLayer.javaClass.methods) {
+                    if (m.parameterTypes.size == 3 &&
+                        m.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                        m.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                        m.parameterTypes[2] == Boolean::class.javaPrimitiveType &&
+                        List::class.java.isAssignableFrom(m.returnType)
+                    ) {
+                        try {
+                            val res = m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false) as? List<*>
+                            if (!res.isNullOrEmpty() && res.firstOrNull() is app.aaps.core.data.model.TE) {
+                                @Suppress("UNCHECKED_CAST")
+                                events.addAll(res as List<app.aaps.core.data.model.TE>)
+                                break
+                            }
+                        } catch (_: Exception) {}
                     }
-                    @Suppress("UNCHECKED_CAST")
-                    (m?.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false) as? List<app.aaps.core.data.model.TE>) ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
                 }
 
                 data class LongActingDose(val startMs: Long, val endMs: Long, val ratePerHour: Double)
@@ -670,6 +675,22 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             thickness = 5
                         }
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
+                    }
+
+                    // 同時刻・近接時刻の複数ボーラスラベルが重ならないよう縦方向にずらして描画
+                    val sortedBoluses = boluses.filter { it.timestamp in overviewData.fromTime..displayEndTime }.sortedBy { it.timestamp }
+                    val placedXs = ArrayList<Pair<Long, Int>>()
+                    for (b in sortedBoluses) {
+                        val nearCount = placedXs.count { kotlin.math.abs(it.first - b.timestamp) < 20 * 60_000L }
+                        placedXs.add(Pair(b.timestamp, nearCount))
+                        val labelY = (baseMinY + bandHeight * 0.45 + nearCount * ((baseMaxY - baseMinY) * 0.08)).coerceAtMost(baseMaxY - 15.0)
+                        val ptSeries = com.jjoe64.graphview.series.PointsGraphSeries(
+                            arrayOf(com.jjoe64.graphview.series.DataPoint(b.timestamp.toDouble(), labelY))
+                        ).apply {
+                            color = android.graphics.Color.parseColor("#4FC3F7")
+                            size = 6f
+                        }
+                        binding.graphsLayout.bgGraph.addSeries(ptSeries)
                     }
                 }
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
