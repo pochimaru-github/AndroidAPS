@@ -96,18 +96,22 @@ class WizardDialog : DaggerDialogFragment() {
     private var disposable: CompositeDisposable = CompositeDisposable()
     private var bolusStep = 0.0
     private var isSplitMode = false
-    private var singleSpeedMode = 1
+    private var singleSpeedMode = 1 // 0:超々100%, 1:混合, 2:超速100%, 3:速効(R)100%
     private var singleManualEdited = false
     private var singleUltraUnits = 0.0
+    private var singleRegularUnits = 0.0
+    private var speedRegularBtn: android.widget.Button? = null
+    private var singleRegularRow: android.widget.LinearLayout? = null
+    private var singleRegularPicker: app.aaps.core.ui.elements.NumberPicker? = null
     private var splitCount = 2
     private var splitManualUnitsEdited = false
     private var lastCalculatedTotalPen = -1.0
     private var splitUnits1 = 0.0
     private var splitUnits2 = 0.0
     private var splitUnits3 = 0.0
-    private var split1IsUltra = true
-    private var split2IsUltra = false
-    private var split3IsUltra = false
+    private var split1Type = 0 // 0:超々速効, 1:超速効, 2:速効(R)
+    private var split2Type = 1
+    private var split3Type = 1
     private var split2DelayMinutes = 60
     private var split3DelayMinutes = 120
     private data class SplitStep(val stepNumber: Int, val delayMinutes: Int, val insulinType: String, val units: Double)
@@ -254,13 +258,14 @@ class WizardDialog : DaggerDialogFragment() {
                 
                 val capturedSplitMode = isSplitMode
                 val capturedSingleUltra = singleUltraUnits
+                val capturedSingleRegular = singleRegularUnits
                 val capturedTotalPen = floorToHalf(wizard?.calculatedTotalInsulin ?: 0.0)
                 val capturedU1 = splitUnits1
                 val capturedU2 = splitUnits2
                 val capturedU3 = splitUnits3
-                val captured1Ultra = split1IsUltra
-                val captured2Ultra = split2IsUltra
-                val captured3Ultra = split3IsUltra
+                val captured1Type = split1Type
+                val captured2Type = split2Type
+                val captured3Type = split3Type
                 val capturedT2 = split2DelayMinutes
                 val capturedT3 = split3DelayMinutes
                 val capturedCount = splitCount
@@ -272,19 +277,23 @@ class WizardDialog : DaggerDialogFragment() {
                 val finishOk = {
                     var lyumjevNow = 0.0
                     var novoRapidNow = 0.0
+                    var humulinRNow = 0.0
+                    fun addSplitNow(t: Int, u: Double) {
+                        when (t) {
+                            0 -> lyumjevNow += u
+                            1 -> novoRapidNow += u
+                            2 -> humulinRNow += u
+                        }
+                    }
                     if (!capturedSplitMode) {
                         lyumjevNow = floorToHalf(capturedSingleUltra.coerceIn(0.0, capturedTotalPen))
-                        novoRapidNow = floorToHalf((capturedTotalPen - lyumjevNow).coerceAtLeast(0.0))
+                        val remAfterUltra = (capturedTotalPen - lyumjevNow).coerceAtLeast(0.0)
+                        humulinRNow = floorToHalf(capturedSingleRegular.coerceIn(0.0, remAfterUltra))
+                        novoRapidNow = floorToHalf((remAfterUltra - humulinRNow).coerceAtLeast(0.0))
                     } else {
-                        if (capturedU1 > 0.0) {
-                            if (captured1Ultra) lyumjevNow += capturedU1 else novoRapidNow += capturedU1
-                        }
-                        if (capturedU2 > 0.0 && capturedT2 == 0) {
-                            if (captured2Ultra) lyumjevNow += capturedU2 else novoRapidNow += capturedU2
-                        }
-                        if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) {
-                            if (captured3Ultra) lyumjevNow += capturedU3 else novoRapidNow += capturedU3
-                        }
+                        if (capturedU1 > 0.0) addSplitNow(captured1Type, capturedU1)
+                        if (capturedU2 > 0.0 && capturedT2 == 0) addSplitNow(captured2Type, capturedU2)
+                        if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) addSplitNow(captured3Type, capturedU3)
                     }
 
                     val carbsToRecord = SafeParse.stringToInt(binding.carbsInput.text)
@@ -344,6 +353,49 @@ class WizardDialog : DaggerDialogFragment() {
                             ).ignoreElement()
                         )
                     }
+                    if (novoRapidNow > 0.0) {
+                        val bsNovoRapid = app.aaps.core.data.model.BS(
+                            timestamp = nowTs + 1 * 60_000L,
+                            amount = novoRapidNow,
+                            type = app.aaps.core.data.model.BS.Type.NORMAL,
+                            notes = "NovoRapid (MDI)",
+                            icfg = app.aaps.core.data.model.ICfg(
+                                insulinLabel = "NovoRapid",
+                                insulinEndTime = 5 * 3600_000L,
+                                peak = 75 * 60_000L
+                            )
+                        )
+                        saveList.add(
+                            persistenceLayer.insertOrUpdateBolus(
+                                bolus = bsNovoRapid,
+                                action = app.aaps.core.data.ue.Action.BOLUS,
+                                source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                note = "NovoRapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
+                            ).ignoreElement()
+                        )
+                    }
+                    if (humulinRNow > 0.0) {
+                        val bsHumulinR = app.aaps.core.data.model.BS(
+                            timestamp = nowTs + 2 * 60_000L,
+                            amount = humulinRNow,
+                            type = app.aaps.core.data.model.BS.Type.NORMAL,
+                            notes = "HumulinR (MDI)",
+                            icfg = app.aaps.core.data.model.ICfg(
+                                insulinLabel = "HumulinR",
+                                insulinEndTime = 7 * 3600_000L,
+                                peak = 120 * 60_000L
+                            )
+                        )
+                        saveList.add(
+                            persistenceLayer.insertOrUpdateBolus(
+                                bolus = bsHumulinR,
+                                action = app.aaps.core.data.ue.Action.BOLUS,
+                                source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                note = "HumulinR ${decimalFormatter.to1Decimal(humulinRNow)}U"
+                            ).ignoreElement()
+                        )
+                    }
+
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
                             timestamp = nowTs + 3 * 60_000L,
@@ -499,6 +551,75 @@ class WizardDialog : DaggerDialogFragment() {
             calculateInsulin()
         }
 
+        val speedBtnParent = binding.speedSlowBtn.parent as? ViewGroup
+        if (speedBtnParent != null && speedRegularBtn == null) {
+            val regBtn = android.widget.Button(requireContext()).apply {
+                text = "速効(R)"
+                textSize = 13f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(rh.dpToPx(8), rh.dpToPx(4), rh.dpToPx(8), rh.dpToPx(4))
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1.0f
+                ).apply { marginStart = rh.dpToPx(4) }
+                setOnClickListener {
+                    singleSpeedMode = 3
+                    singleManualEdited = false
+                    calculateInsulin()
+                }
+            }
+            val slowIdx = speedBtnParent.indexOfChild(binding.speedSlowBtn)
+            speedBtnParent.addView(regBtn, slowIdx + 1)
+            speedRegularBtn = regBtn
+        }
+
+        if (singleRegularPicker == null) {
+            val regPicker = app.aaps.core.ui.elements.NumberPicker(requireContext())
+            val singleRegWatcher = object : TextWatcher {
+                override fun afterTextChanged(s: Editable) {}
+                override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                    if (isUpdatingPickers) return
+                    val raw = s.toString().trim()
+                    if (raw.isEmpty() || raw == "." || raw == "-") return
+                    val total = getTotalPenSafe()
+                    val maxReg = floorToHalf((total - singleUltraUnits).coerceAtLeast(0.0))
+                    val parsed = SafeParse.stringToDouble(raw)
+                    singleManualEdited = true
+                    singleRegularUnits = floorToHalf(parsed.coerceIn(0.0, maxReg))
+                    if (parsed > maxReg) {
+                        isUpdatingPickers = true
+                        regPicker.value = singleRegularUnits
+                        isUpdatingPickers = false
+                    }
+                    calculateInsulin()
+                }
+            }
+            regPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, singleRegWatcher)
+
+            val rowLayout = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = rh.dpToPx(4) }
+                val lbl = android.widget.TextView(requireContext()).apply {
+                    text = "速効(R):"
+                    setTextColor(binding.singleResultText.currentTextColor)
+                    textSize = 15f
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+                }
+                addView(lbl)
+                addView(regPicker)
+            }
+            binding.singleRatioControls.addView(rowLayout)
+            singleRegularRow = rowLayout
+            singleRegularPicker = regPicker
+        }
+
         binding.btnSplitTimesToggle.setOnClickListener {
             val total = getTotalPenSafe()
             if (splitCount == 2) {
@@ -519,16 +640,16 @@ class WizardDialog : DaggerDialogFragment() {
         }
 
         binding.btnSplitType1.setOnClickListener {
-            split1IsUltra = !split1IsUltra
+            split1Type = (split1Type + 1) % 3
             calculateInsulin()
         }
         binding.btnSplitType2.setOnClickListener {
-            split2IsUltra = !split2IsUltra
+            split2Type = (split2Type + 1) % 3
             calculateInsulin()
         }
         binding.btnSplitType3.setOnClickListener {
             if (splitCount == 3) {
-                split3IsUltra = !split3IsUltra
+                split3Type = (split3Type + 1) % 3
                 calculateInsulin()
             }
         }
@@ -732,8 +853,9 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-        listOf(
+        listOfNotNull(
             binding.singleUltraPicker,
+            singleRegularPicker,
             binding.splitU1Picker,
             binding.splitU2Picker,
             binding.splitU3Picker,
@@ -773,6 +895,9 @@ class WizardDialog : DaggerDialogFragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        speedRegularBtn = null
+        singleRegularRow = null
+        singleRegularPicker = null
         _binding = null
     }
 
@@ -1047,16 +1172,20 @@ class WizardDialog : DaggerDialogFragment() {
                 binding.speedFastBtn.alpha = if (singleSpeedMode == 0) 1.0f else 0.45f
                 binding.speedNormalBtn.alpha = if (singleSpeedMode == 1) 1.0f else 0.45f
                 binding.speedSlowBtn.alpha = if (singleSpeedMode == 2) 1.0f else 0.45f
+                speedRegularBtn?.alpha = if (singleSpeedMode == 3) 1.0f else 0.45f
 
                 binding.singleRatioControls.visibility = if (singleSpeedMode == 1) View.VISIBLE else View.GONE
 
                 if (totalPen <= 0.0) {
                     singleUltraUnits = 0.0
+                    singleRegularUnits = 0.0
                     setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
+                    singleRegularPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
                     binding.singleResultText.text = when (singleSpeedMode) {
                         0 -> "目安：超々速効 100%"
-                        1 -> "目安：超々速効 ＋ 超速効（半分ずつ）"
-                        else -> "目安：超速効 100%"
+                        1 -> "目安：混合（超々速効・超速効・速効R）"
+                        2 -> "目安：超速効 100%"
+                        else -> "目安：速効(R) 100%"
                     }
                     scheduledSplitSteps = emptyList()
                     return
@@ -1065,33 +1194,56 @@ class WizardDialog : DaggerDialogFragment() {
                 when (singleSpeedMode) {
                     0 -> {
                         singleUltraUnits = totalPen
+                        singleRegularUnits = 0.0
                         setPickerValueIfNotFocused(binding.singleUltraPicker, totalPen)
+                        singleRegularPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
                         binding.singleResultText.text = "【1回打ち・早い】超々速効 ${decimalFormatter.to1Decimal(totalPen)}U"
                     }
                     1 -> {
                         if (!singleManualEdited) {
                             singleUltraUnits = floorToHalf(totalPen * 0.5).coerceIn(0.0, totalPen)
+                            singleRegularUnits = 0.0
                         } else {
                             singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, totalPen))
+                            val maxReg = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
+                            singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, maxReg))
                         }
                         setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
-                        val rapidU = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
-                        binding.singleResultText.text =
-                            "【1回打ち・混合】超々 ${decimalFormatter.to1Decimal(singleUltraUnits)}U ＋ 超速 ${decimalFormatter.to1Decimal(rapidU)}U"
+                        singleRegularPicker?.let { setPickerValueIfNotFocused(it, singleRegularUnits) }
+                        val rapidU = floorToHalf((totalPen - singleUltraUnits - singleRegularUnits).coerceAtLeast(0.0))
+                        val parts = mutableListOf<String>()
+                        if (singleUltraUnits > 0.0) parts.add("超々 ${decimalFormatter.to1Decimal(singleUltraUnits)}U")
+                        if (rapidU > 0.0) parts.add("超速 ${decimalFormatter.to1Decimal(rapidU)}U")
+                        if (singleRegularUnits > 0.0) parts.add("速効R ${decimalFormatter.to1Decimal(singleRegularUnits)}U")
+                        binding.singleResultText.text = "【1回打ち・混合】${if (parts.isEmpty()) "0.0U" else parts.joinToString(" ＋ ")}"
+                    }
+                    2 -> {
+                        singleUltraUnits = 0.0
+                        singleRegularUnits = 0.0
+                        setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
+                        singleRegularPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
+                        binding.singleResultText.text = "【1回打ち・遅い】超速効 ${decimalFormatter.to1Decimal(totalPen)}U"
                     }
                     else -> {
                         singleUltraUnits = 0.0
+                        singleRegularUnits = totalPen
                         setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
-                        binding.singleResultText.text = "【1回打ち・遅い】超速効 ${decimalFormatter.to1Decimal(totalPen)}U"
+                        singleRegularPicker?.let { setPickerValueIfNotFocused(it, totalPen) }
+                        binding.singleResultText.text = "【1回打ち・速効R】速効(R) ${decimalFormatter.to1Decimal(totalPen)}U"
                     }
                 }
                 scheduledSplitSteps = emptyList()
             } else {
+                fun typeLabel(t: Int): String = when (t) {
+                    0 -> "超々速効"
+                    1 -> "超速効"
+                    else -> "速効(R)"
+                }
                 val is3 = (splitCount == 3)
                 binding.btnSplitTimesToggle.text = "回数: ${splitCount}回分割"
-                binding.btnSplitType1.text = "1:${if (split1IsUltra) "超々速効" else "超速効"}"
-                binding.btnSplitType2.text = "2:${if (split2IsUltra) "超々速効" else "超速効"}"
-                binding.btnSplitType3.text = if (is3) "3:${if (split3IsUltra) "超々速効" else "超速効"}" else "3:(なし)"
+                binding.btnSplitType1.text = "1:${typeLabel(split1Type)}"
+                binding.btnSplitType2.text = "2:${typeLabel(split2Type)}"
+                binding.btnSplitType3.text = if (is3) "3:${typeLabel(split3Type)}" else "3:(なし)"
 
                 binding.btnSplitType3.isEnabled = is3
                 binding.btnSplitType3.alpha = if (is3) 1.0f else 0.35f
@@ -1129,10 +1281,10 @@ class WizardDialog : DaggerDialogFragment() {
 
                 val steps = mutableListOf<SplitStep>()
                 if (splitUnits2 > 0.0 && split2DelayMinutes > 0) {
-                    steps.add(SplitStep(2, split2DelayMinutes, if (split2IsUltra) "超々速効" else "超速効", splitUnits2))
+                    steps.add(SplitStep(2, split2DelayMinutes, typeLabel(split2Type), splitUnits2))
                 }
                 if (is3 && splitUnits3 > 0.0 && split3DelayMinutes > 0) {
-                    steps.add(SplitStep(3, split3DelayMinutes, if (split3IsUltra) "超々速効" else "超速効", splitUnits3))
+                    steps.add(SplitStep(3, split3DelayMinutes, typeLabel(split3Type), splitUnits3))
                 }
                 scheduledSplitSteps = steps
             }
