@@ -97,45 +97,37 @@ class GraphData @Inject constructor(
     fun addTreatments(context: Context?) {
         maxY = maxOf(maxY, overviewData.maxTreatmentsValue)
         val tsSeries = overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
-        try {
-            var mDataField: java.lang.reflect.Field? = null
-            var cls: Class<*>? = tsSeries.javaClass
-            while (cls != null && mDataField == null) {
-                try {
-                    mDataField = cls.getDeclaredField("mData")
-                } catch (_: NoSuchFieldException) {
-                    cls = cls.superclass
+        val origValues = tsSeries.getValues(0.0, Double.MAX_VALUE)
+        val newList = ArrayList<DataPointWithLabelInterface>()
+        var prevX = -1.0
+        var stack = 0
+        while (origValues.hasNext()) {
+            val p = origValues.next()
+            if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
+                stack++
+                val shiftedY = p.y + stack * 26.0
+                val wrapped = object : DataPointWithLabelInterface by p {
+                    override fun getY(): Double = shiftedY
                 }
+                newList.add(wrapped)
+                maxY = maxOf(maxY, shiftedY + 15.0)
+            } else {
+                stack = 0
+                newList.add(p)
             }
-            mDataField?.isAccessible = true
-            val pts = mDataField?.get(tsSeries) as? MutableList<DataPointWithLabelInterface>
-            if (pts != null) {
-                var prevX = -1.0
-                var stack = 0
-                for (p in pts) {
-                    if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
-                        stack++
-                        val newY = p.y + stack * 24.0
-                        var pCls: Class<*>? = p.javaClass
-                        while (pCls != null) {
-                            for (fname in listOf("unscaledY", "y")) {
-                                try {
-                                    val yf = pCls.getDeclaredField(fname)
-                                    yf.isAccessible = true
-                                    yf.set(p, newY)
-                                } catch (_: Exception) {}
-                            }
-                            pCls = pCls.superclass
-                        }
-                    } else {
-                        stack = 0
-                    }
-                    prevX = p.x
-                }
+            prevX = p.x
+        }
+        val shiftedSeries = if (newList.isNotEmpty()) {
+            PointsWithLabelGraphSeries(newList.toTypedArray()).also { s ->
+                s.color = tsSeries.color
+                s.size = tsSeries.size
+                s.shape = tsSeries.shape
             }
-        } catch (_: Exception) {}
-        addSeries(tsSeries)
-        tsSeries.setOnDataPointTapListener { _, dataPoint ->
+        } else {
+            tsSeries
+        }
+        addSeries(shiftedSeries)
+        shiftedSeries.setOnDataPointTapListener { _, dataPoint ->
             if (dataPoint is BolusDataPoint) ToastUtils.infoToast(context, dataPoint.label)
         }
     }
