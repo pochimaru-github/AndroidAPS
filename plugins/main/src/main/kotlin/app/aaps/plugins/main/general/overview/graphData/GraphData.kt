@@ -117,17 +117,11 @@ class GraphData @Inject constructor(
             }
             prevX = p.x
         }
-        val shiftedSeries = if (newList.isNotEmpty()) {
-            PointsWithLabelGraphSeries(newList.toTypedArray()).also { s ->
-                s.color = tsSeries.color
-                s.size = tsSeries.size
-                s.shape = tsSeries.shape
-            }
-        } else {
-            tsSeries
+        if (newList.isNotEmpty()) {
+            tsSeries.resetData(newList.toTypedArray())
         }
-        addSeries(shiftedSeries)
-        shiftedSeries.setOnDataPointTapListener { _, dataPoint ->
+        addSeries(tsSeries)
+        tsSeries.setOnDataPointTapListener { _, dataPoint ->
             if (dataPoint is BolusDataPoint) ToastUtils.infoToast(context, dataPoint.label)
         }
     }
