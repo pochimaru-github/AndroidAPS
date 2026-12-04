@@ -469,18 +469,29 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 val events = ArrayList<app.aaps.core.data.model.TE>()
                 for (m in persistenceLayer.javaClass.methods) {
-                    if (m.parameterTypes.size == 3 &&
+                    if (m.name.contains("TherapyEvent", ignoreCase = true) &&
+                        m.parameterTypes.size >= 2 &&
                         m.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                        m.parameterTypes[1] == Long::class.javaPrimitiveType &&
-                        m.parameterTypes[2] == Boolean::class.javaPrimitiveType &&
-                        List::class.java.isAssignableFrom(m.returnType)
+                        m.parameterTypes[1] == Long::class.javaPrimitiveType
                     ) {
                         try {
-                            val res = m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false) as? List<*>
-                            if (!res.isNullOrEmpty() && res.firstOrNull() is app.aaps.core.data.model.TE) {
+                            val rawRes = when (m.parameterTypes.size) {
+                                2 -> m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs)
+                                3 -> if (m.parameterTypes[2] == Boolean::class.javaPrimitiveType)
+                                    m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false)
+                                else null
+                                else -> null
+                            }
+                            val listRes = when (rawRes) {
+                                is List<*> -> rawRes
+                                is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                                is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                                else -> null
+                            }
+                            if (listRes != null) {
                                 @Suppress("UNCHECKED_CAST")
-                                events.addAll(res as List<app.aaps.core.data.model.TE>)
-                                break
+                                events.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
+                                if (events.isNotEmpty()) break
                             }
                         } catch (_: Exception) {}
                     }
@@ -699,22 +710,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             thickness = 5
                         }
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
-                    }
-
-                    // 同時刻・近接時刻の複数ボーラスラベルが重ならないよう縦方向にずらして描画
-                    val sortedBoluses = boluses.filter { it.timestamp in overviewData.fromTime..displayEndTime }.sortedBy { it.timestamp }
-                    val placedXs = ArrayList<Pair<Long, Int>>()
-                    for (b in sortedBoluses) {
-                        val nearCount = placedXs.count { kotlin.math.abs(it.first - b.timestamp) < 20 * 60_000L }
-                        placedXs.add(Pair(b.timestamp, nearCount))
-                        val labelY = (baseMinY + bandHeight * 0.45 + nearCount * ((baseMaxY - baseMinY) * 0.08)).coerceAtMost(baseMaxY - 15.0)
-                        val ptSeries = com.jjoe64.graphview.series.PointsGraphSeries(
-                            arrayOf(com.jjoe64.graphview.series.DataPoint(b.timestamp.toDouble(), labelY))
-                        ).apply {
-                            color = android.graphics.Color.parseColor("#4FC3F7")
-                            size = 6f
-                        }
-                        binding.graphsLayout.bgGraph.addSeries(ptSeries)
                     }
                 }
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
