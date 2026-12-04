@@ -142,8 +142,8 @@ class InsulinDialog : DialogFragmentWithDate() {
         val sp = requireContext().getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         isTresiba = sp.getBoolean(keyIsTresiba, false)
 
-        binding.insulinLabel.text = "超々速効"
-        binding.carbsLabel.text = "超速効"
+        binding.insulinLabel.text = "Ultra-Rapid"
+        binding.carbsLabel.text = "Rapid"
 
         val initUltra = savedInstanceState?.getDouble("ultraAmount") ?: 0.0
         val initRapid = savedInstanceState?.getDouble("rapidAmount") ?: 0.0
@@ -155,12 +155,18 @@ class InsulinDialog : DialogFragmentWithDate() {
         binding.insulin.value = initUltra
         binding.carbs.value = initRapid
 
-        fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup) {
+        val labelTextColor = binding.insulinLabel.currentTextColor.let {
+            if (it == android.graphics.Color.BLACK || it == 0) android.graphics.Color.WHITE else it
+        }
+        binding.insulinLabel.setTextColor(labelTextColor)
+        binding.carbsLabel.setTextColor(labelTextColor)
+
+        fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup, defaultStr: String = "0.0") {
             for (i in 0 until pickerView.childCount) {
                 val c = pickerView.getChildAt(i)
                 if (c is EditText) {
                     c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
-                    c.setTextColor(binding.insulinLabel.currentTextColor)
+                    c.setTextColor(labelTextColor)
                     c.setSelectAllOnFocus(true)
                     c.setOnFocusChangeListener { v, hasFocus ->
                         if (hasFocus && v is EditText) v.post { v.selectAll() }
@@ -176,9 +182,9 @@ class InsulinDialog : DialogFragmentWithDate() {
                         override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
                         override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
                     })
-                    if (c.text.isNullOrBlank()) c.setText("0.0")
+                    if (c.text.isNullOrBlank()) c.setText(defaultStr)
                 } else if (c is ViewGroup) {
-                    fixPickerEditText(picker, c)
+                    fixPickerEditText(picker, c, defaultStr)
                 }
             }
         }
@@ -186,46 +192,79 @@ class InsulinDialog : DialogFragmentWithDate() {
         fixPickerEditText(binding.insulin, binding.insulin)
         fixPickerEditText(binding.carbs, binding.carbs)
 
-        (binding.carbs.parent as? ViewGroup)?.let { row ->
+        // 上2行のLayoutParams・余白・単位幅をそのままコピーして下3行が枠内に綺麗に収まるよう統一
+        val carbsRow = binding.carbs.parent as? ViewGroup
+        var refUnitTextView: TextView? = null
+        carbsRow?.let { row ->
             for (i in 0 until row.childCount) {
                 val v = row.getChildAt(i)
-                if (v is TextView && v.id != binding.carbsLabel.id && v.text?.toString()?.trim() == "g") {
-                    v.text = "U"
+                if (v is TextView && v.id != binding.carbsLabel.id) {
+                    if (v.text?.toString()?.trim() == "g") v.text = "U"
+                    refUnitTextView = v
                 }
             }
         }
 
-        // 速効（ヒューマリンR）と 持効型（ランタス / トレシーバ切替固定）の行を動的追加
-        val carbsRow = binding.carbs.parent as? ViewGroup
         val rowsParent = carbsRow?.parent as? ViewGroup
-        if (rowsParent != null) {
+        if (rowsParent != null && carbsRow != null) {
             val insertIdx = rowsParent.indexOfChild(carbsRow) + 1
-            val textColor = binding.insulinLabel.currentTextColor
+            val refLabelLp = binding.carbsLabel.layoutParams as? LinearLayout.LayoutParams
+            val refPickerLp = binding.carbs.layoutParams as? LinearLayout.LayoutParams
+            val refUnitLp = refUnitTextView?.layoutParams as? LinearLayout.LayoutParams
+            val unitWidth = maxOf(rh.dpToPx(34), refUnitTextView?.width ?: 0)
 
-            fun createDynamicRow(labelView: View, picker: NumberPicker): LinearLayout {
-                return LinearLayout(requireContext()).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = rh.dpToPx(6) }
-
-                    addView(labelView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f))
-                    addView(picker, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    val unitTv = TextView(requireContext()).apply {
-                        text = "U"
-                        setTextColor(textColor)
-                        setPadding(rh.dpToPx(6), 0, 0, 0)
+            refUnitTextView?.let { uTv ->
+                uTv.minWidth = unitWidth
+                uTv.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            }
+            (binding.insulin.parent as? ViewGroup)?.let { uRow ->
+                for (i in 0 until uRow.childCount) {
+                    val v = uRow.getChildAt(i)
+                    if (v is TextView && v.id != binding.insulinLabel.id) {
+                        v.minWidth = unitWidth
+                        v.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     }
-                    addView(unitTv)
                 }
             }
 
-            // 3行目：速効（ヒューマリンR）
+            fun copyLp(src: LinearLayout.LayoutParams?, fallbackW: Int, fallbackWeight: Float = 0f): LinearLayout.LayoutParams {
+                return if (src != null) {
+                    LinearLayout.LayoutParams(src.width, src.height, src.weight).apply {
+                        leftMargin = src.leftMargin
+                        topMargin = src.topMargin
+                        rightMargin = src.rightMargin
+                        bottomMargin = src.bottomMargin
+                        gravity = src.gravity
+                    }
+                } else {
+                    LinearLayout.LayoutParams(fallbackW, ViewGroup.LayoutParams.WRAP_CONTENT, fallbackWeight)
+                }
+            }
+
+            fun createAlignedRow(labelView: View, picker: NumberPicker, unitStr: String): LinearLayout {
+                return LinearLayout(requireContext()).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = copyLp(carbsRow.layoutParams as? LinearLayout.LayoutParams, ViewGroup.LayoutParams.MATCH_PARENT)
+
+                    addView(labelView, copyLp(refLabelLp, 0, 1.0f))
+                    addView(picker, copyLp(refPickerLp, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    val unitTv = TextView(requireContext()).apply {
+                        text = unitStr
+                        setTextColor(labelTextColor)
+                        textSize = 14f
+                        minWidth = unitWidth
+                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                        setPadding(rh.dpToPx(4), 0, 0, 0)
+                    }
+                    addView(unitTv, copyLp(refUnitLp, unitWidth))
+                }
+            }
+
+            // 3行目：Regular（ヒューマリンR）
             val regLabel = TextView(requireContext()).apply {
-                text = "速効(R)"
-                setTextColor(textColor)
+                text = "Regular"
+                setTextColor(labelTextColor)
                 textSize = 15f
             }
             val regP = NumberPicker(requireContext()).apply {
@@ -234,27 +273,27 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             fixPickerEditText(regP, regP)
             regularPicker = regP
-            rowsParent.addView(createDynamicRow(regLabel, regP), insertIdx)
+            rowsParent.addView(createAlignedRow(regLabel, regP, "U"), insertIdx)
 
-            // 4行目：持効型（ランタス 24h / トレシーバ 42h 固定切替ボタン付き）
+            // 4行目：Basal（Lantus 24h / Tresiba 42h 固定切替ボタン付き）
             val basalContainer = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.VERTICAL
             }
             val basalTitle = TextView(requireContext()).apply {
-                text = "持効型"
-                setTextColor(textColor)
+                text = "Basal"
+                setTextColor(labelTextColor)
                 textSize = 15f
             }
             val typeBtn = Button(requireContext()).apply {
-                text = if (isTresiba) "トレシーバ(42h)" else "ランタス(24h)"
+                text = if (isTresiba) "Tresiba (42h)" else "Lantus (24h)"
                 textSize = 11f
                 minHeight = 0
                 minimumHeight = 0
-                setPadding(rh.dpToPx(8), rh.dpToPx(2), rh.dpToPx(8), rh.dpToPx(2))
+                setPadding(rh.dpToPx(6), rh.dpToPx(2), rh.dpToPx(6), rh.dpToPx(2))
                 setOnClickListener {
                     isTresiba = !isTresiba
                     sp.edit().putBoolean(keyIsTresiba, isTresiba).apply()
-                    text = if (isTresiba) "トレシーバ(42h)" else "ランタス(24h)"
+                    text = if (isTresiba) "Tresiba (42h)" else "Lantus (24h)"
                 }
             }
             basalTypeBtn = typeBtn
@@ -267,13 +306,13 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             fixPickerEditText(basP, basP)
             basalPicker = basP
-            rowsParent.addView(createDynamicRow(basalContainer, basP), insertIdx + 1)
+            rowsParent.addView(createAlignedRow(basalContainer, basP, "U"), insertIdx + 1)
 
-            // 5行目：打った時間（◯分前・5分刻み・直接入力＋タップ全選択対応）
+            // 5行目：Time Offset（min・5分刻み・直接入力＋タップ全選択対応）
             val initMinsAgo = savedInstanceState?.getDouble("minutesAgo") ?: 0.0
             val minsLabel = TextView(requireContext()).apply {
-                text = "打った時間"
-                setTextColor(textColor)
+                text = "Time Offset"
+                setTextColor(labelTextColor)
                 textSize = 15f
             }
             val minsWatcher = object : TextWatcher {
@@ -287,47 +326,9 @@ class InsulinDialog : DialogFragmentWithDate() {
                 setParams(initMinsAgo, 0.0, 360.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, minsWatcher)
                 value = initMinsAgo
             }
-            for (i in 0 until minsP.childCount) {
-                val c = minsP.getChildAt(i)
-                if (c is EditText) {
-                    c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
-                    c.setTextColor(textColor)
-                    c.setSelectAllOnFocus(true)
-                    c.setOnFocusChangeListener { v, hasFocus ->
-                        if (hasFocus && v is EditText) v.post { v.selectAll() }
-                    }
-                    c.setOnClickListener { v ->
-                        if (v is EditText) v.selectAll()
-                    }
-                    c.addTextChangedListener(object : TextWatcher {
-                        override fun afterTextChanged(s: Editable) {
-                            val typed = SafeParse.stringToDouble(s.toString()).coerceIn(0.0, 360.0)
-                            if (abs(minsP.value - typed) > 0.001) minsP.value = typed
-                        }
-                        override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-                        override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-                    })
-                    if (c.text.isNullOrBlank()) c.setText("0")
-                }
-            }
+            fixPickerEditText(minsP, minsP, "0")
             minutesAgoPicker = minsP
-            val minsRow = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = rh.dpToPx(6) }
-                addView(minsLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f))
-                addView(minsP, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                val unitTv = TextView(requireContext()).apply {
-                    text = "分前"
-                    setTextColor(textColor)
-                    setPadding(rh.dpToPx(6), 0, 0, 0)
-                }
-                addView(unitTv)
-            }
-            rowsParent.addView(minsRow, insertIdx + 2)
+            rowsParent.addView(createAlignedRow(minsLabel, minsP, "min"), insertIdx + 2)
         }
 
         binding.recordOnly.isChecked = true
@@ -362,22 +363,22 @@ class InsulinDialog : DialogFragmentWithDate() {
         val actions: LinkedList<String?> = LinkedList()
 
         if (ultraUnits > 0.0) {
-            actions.add("超々速効(ルムジェブ) : " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+            actions.add("Ultra-Rapid (Lyumjev) : " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
         if (rapidUnits > 0.0) {
-            actions.add("超速効(ノボラピッド) : " + "${decimalFormatter.to1Decimal(rapidUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+            actions.add("Rapid (NovoRapid) : " + "${decimalFormatter.to1Decimal(rapidUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
         if (regUnits > 0.0) {
-            actions.add("速効(ヒューマリンR) : " + "${decimalFormatter.to1Decimal(regUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+            actions.add("Regular (HumulinR) : " + "${decimalFormatter.to1Decimal(regUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
         if (basalUnits > 0.0) {
-            val basalName = if (isTresiba) "持効型(トレシーバ42h)" else "持効型(ランタス24h)"
+            val basalName = if (isTresiba) "Basal (Tresiba 42h)" else "Basal (Lantus 24h)"
             actions.add("$basalName : " + "${decimalFormatter.to1Decimal(basalUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
 
         val minsAgo = SafeParse.stringToDouble(minutesAgoPicker?.text ?: "0").toInt().coerceIn(0, 360)
         if (minsAgo > 0) {
-            actions.add("打った時間 : ${minsAgo}分前")
+            actions.add("Time Offset : -${minsAgo} min")
         }
 
         val time = dateUtil.now() - minsAgo * 60_000L
