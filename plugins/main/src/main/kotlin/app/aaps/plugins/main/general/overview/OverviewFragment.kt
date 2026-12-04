@@ -460,9 +460,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
             val bandHeight = (baseMaxY - baseMinY) * 0.35
 
-            // 1. 持効型インスリン（ランタス24h / トレシーバ42h）の青いBasal帯を動的に計算して右端まで描画
+            // 1. 持効型インスリン（Lantus 24h / Tresiba 42h）の青いBasal帯を動的に計算しグラフ完全右端まで描画
             try {
+                val graphMaxX = viewport.getMaxX(false).let { if (it.isNaN() || it <= 0.0) displayEndTime.toDouble() else it }
+                val rightEdgeMs = maxOf(displayEndTime, graphMaxX.toLong())
                 val maxDurMs = 42 * 3600_000L
+
                 val events: List<app.aaps.core.data.model.TE> = try {
                     val m = persistenceLayer.javaClass.methods.firstOrNull {
                         it.name.contains("TherapyEvent", ignoreCase = true) &&
@@ -472,7 +475,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             it.parameterTypes[2] == Boolean::class.javaPrimitiveType
                     }
                     @Suppress("UNCHECKED_CAST")
-                    (m?.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, displayEndTime, false) as? List<app.aaps.core.data.model.TE>) ?: emptyList()
+                    (m?.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false) as? List<app.aaps.core.data.model.TE>) ?: emptyList()
                 } catch (_: Exception) {
                     emptyList()
                 }
@@ -496,19 +499,25 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 if (doses.isNotEmpty()) {
                     val stepMs = 15 * 60 * 1000L
+                    val timePoints = ArrayList<Long>()
+                    var curT = overviewData.fromTime
+                    while (curT < rightEdgeMs) {
+                        timePoints.add(curT)
+                        curT += stepMs
+                    }
+                    timePoints.add(rightEdgeMs)
+
                     val rateList = ArrayList<Pair<Long, Double>>()
                     var maxRate = 0.05
-                    var curT = overviewData.fromTime
-                    while (curT <= displayEndTime) {
+                    for (ts in timePoints) {
                         var sumRate = 0.0
                         for (d in doses) {
-                            if (curT >= d.startMs && curT < d.endMs) {
+                            if (ts >= d.startMs && ts <= d.endMs) {
                                 sumRate += d.ratePerHour
                             }
                         }
                         if (sumRate > maxRate) maxRate = sumRate
-                        rateList.add(Pair(curT, sumRate))
-                        curT += stepMs
+                        rateList.add(Pair(ts, sumRate))
                     }
 
                     val basalBandMaxHeight = (baseMaxY - baseMinY) * 0.22
@@ -522,7 +531,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             color = android.graphics.Color.parseColor("#1565C0")
                             thickness = 3
                             isDrawBackground = true
-                            backgroundColor = android.graphics.Color.argb(135, 21, 101, 192)
+                            backgroundColor = android.graphics.Color.argb(145, 21, 101, 192)
                         }
                         binding.graphsLayout.bgGraph.addSeries(longBasalSeries)
                     }
