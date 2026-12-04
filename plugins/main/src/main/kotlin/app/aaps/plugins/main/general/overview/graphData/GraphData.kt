@@ -9,7 +9,7 @@ import app.aaps.core.graph.data.BarGraphSeries
 import app.aaps.core.graph.data.BolusDataPoint
 import app.aaps.core.graph.data.DataPointWithLabelInterface
 import app.aaps.core.graph.data.DeviationDataPoint
-import app.aaps.cor // 元の1つだけの濃い青色Basal帯の右端をグラフの右端（displayEndTime）までそe.graph.data.DoubleDataPoint
+import app.aaps.core.graph.data.DoubleDataPoint
 import app.aaps.core.graph.data.EffectiveProfileSwitchDataPoint
 import app.aaps.core.graph.data.FixedLineGraphSeries
 import app.aaps.core.graph.data.GlucoseValueDataPoint
@@ -98,7 +98,7 @@ class GraphData @Inject constructor(
                     val list = f.get(s) as? MutableList<ScaledDataPoint>
                     if (!list.isNullOrEmpty() && list.last().x < endX) {
                         val lastPt = list.last()
-                        list.add(ScaledDataPoint(endX, lastPt.unscaledY, overviewData.basalScale))
+                        list.add(ScaledDataPoint(endX, lastPt.y, overviewData.basalScale))
                     }
                 }
             }
