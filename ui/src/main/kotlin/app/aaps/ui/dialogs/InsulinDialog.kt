@@ -309,7 +309,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         }
         if (basalUnits > 0.0) {
             val basalName = if (isTresiba) "持効型(トレシーバ42h)" else "持効型(ランタス24h)"
-            actions.add("$basalName : " + "${decimalFormatter.to1Decimal(basalUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.basalColor))
+            actions.add("$basalName : " + "${decimalFormatter.to1Decimal(basalUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
 
         val time = dateUtil.now()
@@ -335,7 +335,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
                             notes = "NovoRapid (MDI)"
-                            timestamp = time + 1L
+                            timestamp = time + 1 * 60_000L
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("NovoRapid", 5 * 3600_000L, 75 * 60_000L)
                         }
@@ -347,7 +347,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = regUnits
                             context = this@InsulinDialog.context
                             notes = "HumulinR (MDI)"
-                            timestamp = time + 2L
+                            timestamp = time + 2 * 60_000L
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("HumulinR", 7 * 3600_000L, 120 * 60_000L)
                         }
@@ -356,9 +356,10 @@ class InsulinDialog : DialogFragmentWithDate() {
                     if (basalUnits > 0.0) {
                         val noteTag = if (isTresiba) "Tresiba: ${decimalFormatter.to1Decimal(basalUnits)}U" else "Lantus: ${decimalFormatter.to1Decimal(basalUnits)}U"
                         val teBasal = TE(
-                            timestamp = time + 3L,
+                            timestamp = time + 3 * 60_000L,
                             type = TE.Type.NOTE,
-                            note = noteTag
+                            note = noteTag,
+                            glucoseUnit = app.aaps.core.interfaces.db.GlucoseUnit.MGDL
                         )
                         saveList.add(persistenceLayer.insertOrUpdateTherapyEvent(teBasal).ignoreElement())
                     }
@@ -370,7 +371,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             .subscribe({
                                 appSaver.dispose()
                                 automation.removeAutomationEventBolusReminder()
-                                rxBus.send(EventRefreshOverview(now = true))
+                                rxBus.send(EventRefreshOverview("InsulinDialog", now = true))
                             }, { e ->
                                 aapsLogger.error(LTag.APS, "Error saving insulin", e)
                                 appSaver.dispose()
