@@ -108,8 +108,33 @@ class GraphData @Inject constructor(
 
     fun addTreatments(context: Context?) {
         maxY = maxOf(maxY, overviewData.maxTreatmentsValue)
-        addSeries(overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
-        (overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>).setOnDataPointTapListener { _, dataPoint ->
+        val tsSeries = overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
+        try {
+            val ptsField = tsSeries.javaClass.superclass?.getDeclaredField("mData")
+                ?: tsSeries.javaClass.getDeclaredField("mData")
+            ptsField.isAccessible = true
+            val pts = ptsField.get(tsSeries) as? MutableList<DataPointWithLabelInterface>
+            if (pts != null) {
+                var prevX = -1.0
+                var stack = 0
+                for (p in pts) {
+                    if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
+                        stack++
+                        try {
+                            val yField = p.javaClass.getDeclaredField("y")
+                            yField.isAccessible = true
+                            val curY = (yField.get(p) as? Double) ?: p.y
+                            yField.set(p, curY + stack * 18.0)
+                        } catch (_: Exception) {}
+                    } else {
+                        stack = 0
+                    }
+                    prevX = p.x
+                }
+            }
+        } catch (_: Exception) {}
+        addSeries(tsSeries)
+        tsSeries.setOnDataPointTapListener { _, dataPoint ->
             if (dataPoint is BolusDataPoint) ToastUtils.infoToast(context, dataPoint.label)
         }
     }
