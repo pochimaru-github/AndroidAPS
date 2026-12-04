@@ -460,19 +460,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
             val bandHeight = (baseMaxY - baseMinY) * 0.35
 
-            // 1. 基礎インスリン（Basal）の帯を右端（displayEndTime）まで途切れず連続描画
+            // 1. 基礎インスリン（Basal）の帯を標準シリーズと同じ高さで右端（displayEndTime）まで連続描画
             try {
-                val basalPoints = arrayOf(
-                    com.jjoe64.graphview.series.DataPoint(overviewData.fromTime.toDouble(), baseMinY + 6.0),
-                    com.jjoe64.graphview.series.DataPoint(displayEndTime.toDouble(), baseMinY + 6.0)
-                )
-                val fullBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints).apply {
-                    color = android.graphics.Color.argb(140, 25, 118, 210)
-                    thickness = 2
-                    isDrawBackground = true
-                    backgroundColor = android.graphics.Color.argb(65, 25, 118, 210)
+                val basalSeries = overviewData.baseBasalGraphSeries
+                val rawHigh = basalSeries.highestValueY
+                val scaledBasalY = if (rawHigh > 0.0) rawHigh * overviewData.basalScale.multiplier else 0.0
+                if (scaledBasalY > 0.0) {
+                    val basalPoints = arrayOf(
+                        com.jjoe64.graphview.series.DataPoint(overviewData.fromTime.toDouble(), scaledBasalY),
+                        com.jjoe64.graphview.series.DataPoint(displayEndTime.toDouble(), scaledBasalY)
+                    )
+                    val fullBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints).apply {
+                        color = android.graphics.Color.argb(140, 25, 118, 210)
+                        thickness = 2
+                        isDrawBackground = true
+                        backgroundColor = android.graphics.Color.argb(65, 25, 118, 210)
+                    }
+                    binding.graphsLayout.bgGraph.addSeries(fullBasalSeries)
                 }
-                binding.graphsLayout.bgGraph.addSeries(fullBasalSeries)
             } catch (_: Exception) {}
 
             // 2. 目標血糖値ライン（黄緑線）を右端まで延長
@@ -608,44 +613,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         }
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
                     }
-
-                    // 同時刻（15分以内）の複数ボーラスを縦方向に段差をつけて表示（重なり解消）
-                    val sortedBoluses = boluses.filter { it.timestamp >= overviewData.fromTime && it.amount > 0.0 }.sortedBy { it.timestamp }
-                    val labelPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
-                    val labelTexts = ArrayList<String>()
-                    var prevTs = -1L
-                    var stackLevel = 0
-                    for (b in sortedBoluses) {
-                        if (prevTs > 0L && kotlin.math.abs(b.timestamp - prevTs) <= 15 * 60_000L) {
-                            stackLevel++
-                        } else {
-                            stackLevel = 0
-                        }
-                        prevTs = b.timestamp
-                        if (stackLevel > 0) {
-                            val yOffset = baseMaxY - 18.0 - (stackLevel * 22.0)
-                            labelPoints.add(com.jjoe64.graphview.series.DataPoint(b.timestamp.toDouble(), yOffset))
-                            val tag = if ((b.icfg?.peak ?: 0L) <= 50 * 60_000L) "ル" else "ノ"
-                            labelTexts.add("${tag}${decimalFormatter.to1Decimal(b.amount)}U")
-                        }
-                    }
-                    if (labelPoints.isNotEmpty()) {
-                        val extraMarkerSeries = com.jjoe64.graphview.series.PointsGraphSeries(labelPoints.toTypedArray()).apply {
-                            color = android.graphics.Color.WHITE
-                            size = 8f
-                            setCustomShape { canvas, paint, x, y, dataPoint ->
-                                val idx = labelPoints.indexOfFirst { it.x == dataPoint.x && it.y == dataPoint.y }
-                                if (idx >= 0) {
-                                    paint.color = android.graphics.Color.WHITE
-                                    paint.textSize = 30f
-                                    paint.isFakeBoldText = true
-                                    canvas.drawText(labelTexts[idx], x - 20f, y, paint)
-                                }
-                            }
-                        }
-                        binding.graphsLayout.bgGraph.addSeries(extraMarkerSeries)
-                    }
-                }
+　               }
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
             } catch (_: Exception) {}
         } catch (e: Exception) {
