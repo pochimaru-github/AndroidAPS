@@ -146,7 +146,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         binding.insulin.value = initUltra
         binding.carbs.value = initRapid
 
-        fun fixPickerEditText(pickerView: ViewGroup) {
+        fun fixPickerEditText(picker: app.aaps.core.ui.elements.NumberPicker, pickerView: ViewGroup) {
             for (i in 0 until pickerView.childCount) {
                 val c = pickerView.getChildAt(i)
                 if (c is android.widget.EditText) {
@@ -163,17 +163,27 @@ class InsulinDialog : DialogFragmentWithDate() {
                             v.selectAll()
                         }
                     }
+                    c.addTextChangedListener(object : TextWatcher {
+                        override fun afterTextChanged(s: Editable) {
+                            val typed = SafeParse.stringToDouble(s.toString())
+                            if (abs(picker.value - typed) > 0.001) {
+                                picker.value = typed
+                            }
+                        }
+                        override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+                    })
                     if (c.text.isNullOrBlank()) {
                         c.setText("0.0")
                     }
                 } else if (c is ViewGroup) {
-                    fixPickerEditText(c)
+                    fixPickerEditText(picker, c)
                 }
             }
         }
 
-        fixPickerEditText(binding.insulin)
-        fixPickerEditText(binding.carbs)
+        fixPickerEditText(binding.insulin, binding.insulin)
+        fixPickerEditText(binding.carbs, binding.carbs)
 
         (binding.carbs.parent as? ViewGroup)?.let { row ->
             for (i in 0 until row.childCount) {
