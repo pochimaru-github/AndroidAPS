@@ -781,7 +781,7 @@ class NSClientV3Plugin @Inject constructor(
                 if (client == null) {
                     rxBus.send(EventNSClientNewLog("◄ ERROR", "nsAndroidClient is null"))
                 } else {
-                    val statusResult = client.getStatus()
+                    val statusResult = kotlinx.coroutines.runBlocking { client.getStatus() }
                     rxBus.send(EventNSClientUpdateGuiStatus())
                     rxBus.send(EventNSClientNewLog("◄ STATUS", "Connected: ${statusResult != null}"))
                 }
