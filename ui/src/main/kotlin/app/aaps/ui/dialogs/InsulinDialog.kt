@@ -79,6 +79,7 @@ class InsulinDialog : DialogFragmentWithDate() {
     private var regularPicker: NumberPicker? = null
     private var basalPicker: NumberPicker? = null
     private var basalTypeBtn: Button? = null
+    private var minutesAgoPicker: NumberPicker? = null
     private var isTresiba = false
 
     private val prefsName = "mdi_custom_insulin_prefs"
@@ -124,6 +125,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         savedInstanceState.putDouble("rapidAmount", binding.carbs.value)
         savedInstanceState.putDouble("regularAmount", regularPicker?.value ?: 0.0)
         savedInstanceState.putDouble("basalAmount", basalPicker?.value ?: 0.0)
+        savedInstanceState.putDouble("minutesAgo", minutesAgoPicker?.value ?: 0.0)
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -266,6 +268,66 @@ class InsulinDialog : DialogFragmentWithDate() {
             fixPickerEditText(basP, basP)
             basalPicker = basP
             rowsParent.addView(createDynamicRow(basalContainer, basP), insertIdx + 1)
+
+            // 5行目：打った時間（◯分前・5分刻み・直接入力＋タップ全選択対応）
+            val initMinsAgo = savedInstanceState?.getDouble("minutesAgo") ?: 0.0
+            val minsLabel = TextView(requireContext()).apply {
+                text = "打った時間"
+                setTextColor(textColor)
+                textSize = 15f
+            }
+            val minsWatcher = object : TextWatcher {
+                override fun afterTextChanged(s: Editable) {
+                    if (s.isEmpty()) s.append("0")
+                }
+                override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+            }
+            val minsP = NumberPicker(requireContext()).apply {
+                setParams(initMinsAgo, 0.0, 360.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, minsWatcher)
+                value = initMinsAgo
+            }
+            for (i in 0 until minsP.childCount) {
+                val c = minsP.getChildAt(i)
+                if (c is EditText) {
+                    c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
+                    c.setTextColor(textColor)
+                    c.setSelectAllOnFocus(true)
+                    c.setOnFocusChangeListener { v, hasFocus ->
+                        if (hasFocus && v is EditText) v.post { v.selectAll() }
+                    }
+                    c.setOnClickListener { v ->
+                        if (v is EditText) v.selectAll()
+                    }
+                    c.addTextChangedListener(object : TextWatcher {
+                        override fun afterTextChanged(s: Editable) {
+                            val typed = SafeParse.stringToDouble(s.toString()).coerceIn(0.0, 360.0)
+                            if (abs(minsP.value - typed) > 0.001) minsP.value = typed
+                        }
+                        override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+                    })
+                    if (c.text.isNullOrBlank()) c.setText("0")
+                }
+            }
+            minutesAgoPicker = minsP
+            val minsRow = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = rh.dpToPx(6) }
+                addView(minsLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f))
+                addView(minsP, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                val unitTv = TextView(requireContext()).apply {
+                    text = "分前"
+                    setTextColor(textColor)
+                    setPadding(rh.dpToPx(6), 0, 0, 0)
+                }
+                addView(unitTv)
+            }
+            rowsParent.addView(minsRow, insertIdx + 2)
         }
 
         binding.recordOnly.isChecked = true
@@ -280,6 +342,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         regularPicker = null
         basalPicker = null
         basalTypeBtn = null
+        minutesAgoPicker = null
         _binding = null
     }
 
@@ -312,7 +375,12 @@ class InsulinDialog : DialogFragmentWithDate() {
             actions.add("$basalName : " + "${decimalFormatter.to1Decimal(basalUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
 
-        val time = dateUtil.now()
+        val minsAgo = SafeParse.stringToDouble(minutesAgoPicker?.text ?: "0").toInt().coerceIn(0, 360)
+        if (minsAgo > 0) {
+            actions.add("打った時間 : ${minsAgo}分前")
+        }
+
+        val time = dateUtil.now() - minsAgo * 60_000L
         if (totalSelected > 0.0) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
