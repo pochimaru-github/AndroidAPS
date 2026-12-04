@@ -460,6 +460,75 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
             val bandHeight = (baseMaxY - baseMinY) * 0.35
 
+            // 1. 持効型インスリン（ランタス24h / トレシーバ42h）の青いBasal帯を動的に計算して右端まで描画
+            try {
+                val maxDurMs = 42 * 3600_000L
+                val events: List<app.aaps.core.data.model.TE> = try {
+                    val m = persistenceLayer.javaClass.methods.firstOrNull {
+                        it.name.contains("TherapyEvent", ignoreCase = true) &&
+                            it.parameterTypes.size == 3 &&
+                            it.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                            it.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                            it.parameterTypes[2] == Boolean::class.javaPrimitiveType
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    (m?.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, displayEndTime, false) as? List<app.aaps.core.data.model.TE>) ?: emptyList()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+
+                data class LongActingDose(val startMs: Long, val endMs: Long, val ratePerHour: Double)
+                val doses = ArrayList<LongActingDose>()
+                for (ev in events) {
+                    val noteStr = ev.note ?: continue
+                    val isLantus = noteStr.startsWith("Lantus:", ignoreCase = true)
+                    val isTresiba = noteStr.startsWith("Tresiba:", ignoreCase = true)
+                    if (isLantus || isTresiba) {
+                        val numStr = noteStr.substringAfter(":").replace("U", "", ignoreCase = true).trim()
+                        val units = numStr.toDoubleOrNull() ?: 0.0
+                        if (units > 0.0) {
+                            val durHours = if (isTresiba) 42.0 else 24.0
+                            val durMs = (durHours * 3600_000L).toLong()
+                            doses.add(LongActingDose(ev.timestamp, ev.timestamp + durMs, units / durHours))
+                        }
+                    }
+                }
+
+                if (doses.isNotEmpty()) {
+                    val stepMs = 15 * 60 * 1000L
+                    val rateList = ArrayList<Pair<Long, Double>>()
+                    var maxRate = 0.05
+                    var curT = overviewData.fromTime
+                    while (curT <= displayEndTime) {
+                        var sumRate = 0.0
+                        for (d in doses) {
+                            if (curT >= d.startMs && curT < d.endMs) {
+                                sumRate += d.ratePerHour
+                            }
+                        }
+                        if (sumRate > maxRate) maxRate = sumRate
+                        rateList.add(Pair(curT, sumRate))
+                        curT += stepMs
+                    }
+
+                    val basalBandMaxHeight = (baseMaxY - baseMinY) * 0.22
+                    val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                    for ((ts, r) in rateList) {
+                        val yVal = baseMinY + (r / maxRate) * basalBandMaxHeight
+                        basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal.coerceAtLeast(baseMinY)))
+                    }
+                    if (basalPoints.size >= 2) {
+                        val longBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints.toTypedArray()).apply {
+                            color = android.graphics.Color.parseColor("#1565C0")
+                            thickness = 3
+                            isDrawBackground = true
+                            backgroundColor = android.graphics.Color.argb(135, 21, 101, 192)
+                        }
+                        binding.graphsLayout.bgGraph.addSeries(longBasalSeries)
+                    }
+                }
+            } catch (_: Exception) {}
+
             // 2. 目標血糖値ライン（黄緑線）を右端まで延長
             try {
                 val profile = profileFunction.getProfile()
