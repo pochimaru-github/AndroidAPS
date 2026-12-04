@@ -103,6 +103,8 @@ class WizardDialog : DaggerDialogFragment() {
     private var speedRegularBtn: android.widget.Button? = null
     private var singleRegularRow: android.widget.LinearLayout? = null
     private var singleRegularPicker: app.aaps.core.ui.elements.NumberPicker? = null
+    private var wizardMinutesAgo = 0
+    private var wizardMinutesAgoPicker: app.aaps.core.ui.elements.NumberPicker? = null
     private var splitCount = 2
     private var splitManualUnitsEdited = false
     private var lastCalculatedTotalPen = -1.0
@@ -269,6 +271,7 @@ class WizardDialog : DaggerDialogFragment() {
                 val capturedT2 = split2DelayMinutes
                 val capturedT3 = split3DelayMinutes
                 val capturedCount = splitCount
+                val capturedMinsAgo = wizardMinutesAgo.coerceIn(0, 360)
 
                 val hasAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
                 if (hasAlarms) {
@@ -330,7 +333,7 @@ class WizardDialog : DaggerDialogFragment() {
                         }
                     }
 
-                    val nowTs = System.currentTimeMillis()
+                    val nowTs = System.currentTimeMillis() - capturedMinsAgo * 60_000L
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
@@ -353,7 +356,6 @@ class WizardDialog : DaggerDialogFragment() {
                             ).ignoreElement()
                         )
                     }
-                    
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
                             timestamp = nowTs - 1 * 60_000L,
@@ -393,28 +395,6 @@ class WizardDialog : DaggerDialogFragment() {
                                 action = app.aaps.core.data.ue.Action.BOLUS,
                                 source = app.aaps.core.data.ue.Sources.WizardDialog,
                                 note = "HumulinR ${decimalFormatter.to1Decimal(humulinRNow)}U"
-                            ).ignoreElement()
-                        )
-                    }
-
-                    if (novoRapidNow > 0.0) {
-                        val bsNovoRapid = app.aaps.core.data.model.BS(
-                            timestamp = nowTs + 3 * 60_000L,
-                            amount = novoRapidNow,
-                            type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "NovoRapid (MDI)",
-                            icfg = app.aaps.core.data.model.ICfg(
-                                insulinLabel = "NovoRapid",
-                                insulinEndTime = 5 * 3600_000L,
-                                peak = 75 * 60_000L
-                            )
-                        )
-                        saveList.add(
-                            persistenceLayer.insertOrUpdateBolus(
-                                bolus = bsNovoRapid,
-                                action = app.aaps.core.data.ue.Action.BOLUS,
-                                source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "NovoRapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
                             ).ignoreElement()
                         )
                     }
@@ -854,6 +834,47 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
+        if (wizardMinutesAgoPicker == null) {
+            val minsPicker = app.aaps.core.ui.elements.NumberPicker(requireContext())
+            val wizMinsWatcher = object : TextWatcher {
+                override fun afterTextChanged(s: Editable) {}
+                override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                    if (isUpdatingPickers) return
+                    val raw = s.toString().trim()
+                    if (raw.isEmpty()) return
+                    val parsed = SafeParse.stringToDouble(raw).toInt()
+                    if (parsed < 0) return
+                    wizardMinutesAgo = parsed.coerceIn(0, 360)
+                    if (parsed > 360) {
+                        isUpdatingPickers = true
+                        minsPicker.value = wizardMinutesAgo.toDouble()
+                        isUpdatingPickers = false
+                    }
+                }
+            }
+            minsPicker.setParams(0.0, 0.0, 360.0, 5.0, DecimalFormat("0"), true, binding.okcancel.ok, wizMinsWatcher)
+
+            val minsRow = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = rh.dpToPx(6) }
+                val lbl = android.widget.TextView(requireContext()).apply {
+                    text = "打った時間（分前）:"
+                    setTextColor(binding.singleResultText.currentTextColor)
+                    textSize = 16f
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+                }
+                addView(lbl)
+                addView(minsPicker)
+            }
+            binding.mdiHybridPanel.addView(minsRow)
+            wizardMinutesAgoPicker = minsPicker
+        }
+
         listOfNotNull(
             binding.singleUltraPicker,
             singleRegularPicker,
@@ -861,7 +882,8 @@ class WizardDialog : DaggerDialogFragment() {
             binding.splitU2Picker,
             binding.splitU3Picker,
             binding.splitT2Picker,
-            binding.splitT3Picker
+            binding.splitT3Picker,
+            wizardMinutesAgoPicker
         ).forEach { enableDirectInput(it) }
 
         fun applyMdiTextSize(v: View) {
@@ -874,6 +896,7 @@ class WizardDialog : DaggerDialogFragment() {
 
         setA11yLabels()
     }
+
 
     private fun setA11yLabels() {
         binding.bgInputLabel.labelFor = binding.bgInput.editTextId
@@ -899,6 +922,7 @@ class WizardDialog : DaggerDialogFragment() {
         speedRegularBtn = null
         singleRegularRow = null
         singleRegularPicker = null
+        wizardMinutesAgoPicker = null
         _binding = null
     }
 
