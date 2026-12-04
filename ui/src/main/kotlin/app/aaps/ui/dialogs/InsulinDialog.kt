@@ -160,8 +160,6 @@ class InsulinDialog : DialogFragmentWithDate() {
         }
         binding.insulinLabel.setTextColor(labelTextColor)
         binding.carbsLabel.setTextColor(labelTextColor)
-        binding.insulinLabel.textSize = 16f
-        binding.carbsLabel.textSize = 16f
 
         fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup, defaultStr: String = "0.0") {
             for (i in 0 until pickerView.childCount) {
@@ -207,42 +205,44 @@ class InsulinDialog : DialogFragmentWithDate() {
         val rowsParent = carbsRow?.parent as? ViewGroup
         if (rowsParent != null && carbsRow != null) {
             val insertIdx = rowsParent.indexOfChild(carbsRow) + 1
-            val unitWidth = rh.dpToPx(34)
+            val labelWidthPx = rh.dpToPx(120)
+            val pickerWidthPx = rh.dpToPx(130)
+            val pickerHeightPx = rh.dpToPx(40)
+            val unitMinWidthPx = rh.dpToPx(45)
+            val pad10 = rh.dpToPx(10)
+            val pad5 = rh.dpToPx(5)
 
-            // 上2行の左右余白・単位幅を統一し、全5行が同じ列位置に揃うようにする
-            listOfNotNull(binding.insulin.parent as? ViewGroup, carbsRow).forEach { r ->
-                r.setPadding(rh.dpToPx(12), r.paddingTop, rh.dpToPx(12), r.paddingBottom)
-                for (i in 0 until r.childCount) {
-                    val v = r.getChildAt(i)
-                    if (v is TextView && v.id != binding.insulinLabel.id && v.id != binding.carbsLabel.id) {
-                        v.minWidth = unitWidth
-                        v.textSize = 15f
-                        v.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    }
+            val refLabelTextSizePx = binding.insulinLabel.textSize
+            val refLabelTypeface = binding.insulinLabel.typeface
+            var refUnitTextSizePx = refLabelTextSizePx
+            for (i in 0 until carbsRow.childCount) {
+                val v = carbsRow.getChildAt(i)
+                if (v is TextView && v.id != binding.carbsLabel.id) {
+                    refUnitTextSizePx = v.textSize
+                    break
                 }
             }
 
-            fun createAlignedRow(labelView: View, picker: NumberPicker, unitStr: String): LinearLayout {
+            fun createXmlMatchedRow(labelView: View, picker: NumberPicker, unitStr: String): LinearLayout {
                 return LinearLayout(requireContext()).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(rh.dpToPx(12), rh.dpToPx(4), rh.dpToPx(12), rh.dpToPx(4))
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
+                    ).apply { topMargin = rh.dpToPx(2) }
 
-                    addView(labelView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f))
-                    addView(picker, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(labelView, LinearLayout.LayoutParams(labelWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(picker, LinearLayout.LayoutParams(pickerWidthPx, pickerHeightPx))
                     val unitTv = TextView(requireContext()).apply {
                         text = unitStr
                         setTextColor(labelTextColor)
-                        textSize = 15f
-                        minWidth = unitWidth
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refUnitTextSizePx)
+                        minWidth = unitMinWidthPx
                         gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                        setPadding(rh.dpToPx(6), 0, 0, 0)
+                        setPadding(pad5, 0, pad5, 0)
                     }
-                    addView(unitTv, LinearLayout.LayoutParams(unitWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(unitTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
             }
 
@@ -250,7 +250,9 @@ class InsulinDialog : DialogFragmentWithDate() {
             val regLabel = TextView(requireContext()).apply {
                 text = "Regular"
                 setTextColor(labelTextColor)
-                textSize = 16f
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refLabelTextSizePx)
+                typeface = refLabelTypeface
+                setPadding(pad10, pad10, pad10, pad10)
             }
             val regP = NumberPicker(requireContext()).apply {
                 setParams(initRegular, 0.0, maxInsulin, mdiStep, DecimalFormat("0.0"), false, binding.okcancel.ok, textWatcher)
@@ -258,16 +260,18 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             fixPickerEditText(regP, regP)
             regularPicker = regP
-            rowsParent.addView(createAlignedRow(regLabel, regP, "U"), insertIdx)
+            rowsParent.addView(createXmlMatchedRow(regLabel, regP, "U"), insertIdx)
 
             // 4行目：Basal（Lantus 24h / Tresiba 42h 固定切替ボタン付き）
             val basalContainer = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.VERTICAL
+                setPadding(pad10, rh.dpToPx(4), pad10, rh.dpToPx(4))
             }
             val basalTitle = TextView(requireContext()).apply {
                 text = "Basal"
                 setTextColor(labelTextColor)
-                textSize = 16f
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refLabelTextSizePx)
+                typeface = refLabelTypeface
             }
             val typeBtn = Button(requireContext()).apply {
                 text = if (isTresiba) "Tresiba (42h)" else "Lantus (24h)"
@@ -291,15 +295,18 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             fixPickerEditText(basP, basP)
             basalPicker = basP
-            rowsParent.addView(createAlignedRow(basalContainer, basP, "U"), insertIdx + 1)
+            rowsParent.addView(createXmlMatchedRow(basalContainer, basP, "U"), insertIdx + 1)
 
             // 5行目：Time Offset（min・5分刻み・直接入力＋タップ全選択対応）
             val initMinsAgo = savedInstanceState?.getDouble("minutesAgo") ?: 0.0
             val minsLabel = TextView(requireContext()).apply {
                 text = "Time Offset"
                 setTextColor(labelTextColor)
-                textSize = 16f
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refLabelTextSizePx)
+                typeface = refLabelTypeface
+                setPadding(pad10, pad10, pad10, pad10)
             }
+
             val minsWatcher = object : TextWatcher {
                 override fun afterTextChanged(s: Editable) {
                     if (s.isEmpty()) s.append("0")
