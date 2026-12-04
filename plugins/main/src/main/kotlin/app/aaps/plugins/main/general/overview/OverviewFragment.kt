@@ -137,6 +137,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
     private var carbAnimation: AnimationDrawable? = null
     private var lastUserAction = ""
+    @Volatile private var currentMdiBasalRate: Double = 0.0
 
     private var _binding: OverviewFragmentBinding? = null
 
@@ -460,7 +461,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
             val bandHeight = (baseMaxY - baseMinY) * 0.35
 
-            // 1. 持効型インスリン（Lantus 24h / Tresiba 42h）の青いBasal帯を動的に計算しグラフ完全右端まで描画
+            // 1. 持効型インスリン（Lantus 24h / Tresiba 42h）の薬物動態カーブを動的に計算しグラフ完全右端まで描画
             try {
                 val graphMaxX = viewport.getMaxX(false).let { if (it.isNaN() || it <= 0.0) displayEndTime.toDouble() else it }
                 val rightEdgeMs = maxOf(displayEndTime, graphMaxX.toLong())
@@ -485,7 +486,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                 }
 
-                data class LongActingDose(val startMs: Long, val endMs: Long, val ratePerHour: Double)
+                data class LongActingDose(val startMs: Long, val units: Double, val durHours: Double, val peakHours: Double)
                 val doses = ArrayList<LongActingDose>()
                 for (ev in events) {
                     val noteStr = ev.note ?: continue
@@ -495,12 +496,37 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val numStr = noteStr.substringAfter(":").replace("U", "", ignoreCase = true).trim()
                         val units = numStr.toDoubleOrNull() ?: 0.0
                         if (units > 0.0) {
-                            val durHours = if (isTresiba) 42.0 else 24.0
-                            val durMs = (durHours * 3600_000L).toLong()
-                            doses.add(LongActingDose(ev.timestamp, ev.timestamp + durMs, units / durHours))
+                            if (isTresiba) {
+                                doses.add(LongActingDose(ev.timestamp, units, 42.0, 12.0))
+                            } else {
+                                doses.add(LongActingDose(ev.timestamp, units, 24.0, 8.0))
+                            }
                         }
                     }
                 }
+
+                // 立ち上がり・ゆるやかなピーク・減衰を表す薬物動態レート関数（面積＝units になるよう正規化）
+                fun calcLongActingRate(d: LongActingDose, elapsedHours: Double): Double {
+                    if (elapsedHours < 0.0 || elapsedHours > d.durHours) return 0.0
+                    val shape = if (elapsedHours <= d.peakHours) {
+                        val r = elapsedHours / d.peakHours
+                        0.35 + 0.65 * kotlin.math.sin(r * Math.PI / 2.0)
+                    } else {
+                        val r = (elapsedHours - d.peakHours) / (d.durHours - d.peakHours)
+                        kotlin.math.cos(r * Math.PI / 2.0).coerceAtLeast(0.0)
+                    }
+                    // 平均高さ係数（sin前半 + cos後半の積分平均は 0.35*(peak/dur) + (2/PI)*(1 - 0.35*(peak/dur)) 近似）
+                    val avgFactor = 0.6366 + 0.35 * (d.peakHours / d.durHours) * 0.3634
+                    return (d.units / (d.durHours * avgFactor)) * shape
+                }
+
+                val nowMs = dateUtil.now()
+                var nowSumRate = 0.0
+                for (d in doses) {
+                    nowSumRate += calcLongActingRate(d, (nowMs - d.startMs) / 3600_000.0)
+                }
+                currentMdiBasalRate = nowSumRate
+                binding.infoLayout.baseBasal.text = "${decimalFormatter.to2Decimal(nowSumRate)} U/h"
 
                 if (doses.isNotEmpty()) {
                     val stepMs = 15 * 60 * 1000L
@@ -517,9 +543,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     for (ts in timePoints) {
                         var sumRate = 0.0
                         for (d in doses) {
-                            if (ts >= d.startMs && ts <= d.endMs) {
-                                sumRate += d.ratePerHour
-                            }
+                            sumRate += calcLongActingRate(d, (ts - d.startMs) / 3600_000.0)
                         }
                         if (sumRate > maxRate) maxRate = sumRate
                         rateList.add(Pair(ts, sumRate))
@@ -753,7 +777,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private fun updateTemporaryBasal() {
         runOnUiThread {
             _binding?.let { b ->
-                b.infoLayout.baseBasal.text = overviewData.temporaryBasalText()
+                b.infoLayout.baseBasal.text = "${decimalFormatter.to2Decimal(currentMdiBasalRate)} U/h"
             }
         }
     }
