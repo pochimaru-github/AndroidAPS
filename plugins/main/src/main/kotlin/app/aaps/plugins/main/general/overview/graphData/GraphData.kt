@@ -115,7 +115,7 @@ class GraphData @Inject constructor(
                 for (p in pts) {
                     if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
                         stack++
-                        val newY = p.y + stack * 22.0
+                        val newY = p.y + stack * 24.0
                         var pCls: Class<*>? = p.javaClass
                         while (pCls != null) {
                             for (fname in listOf("unscaledY", "y")) {
@@ -177,8 +177,13 @@ class GraphData @Inject constructor(
             minY = -overviewData.maxIobValueFound
         }
         overviewData.iobScale.multiplier = maxY * scale / overviewData.maxIobValueFound
-        addSeries(overviewData.iobSeries as FixedLineGraphSeries<ScaledDataPoint>)
-        addSeries(overviewData.iobPredictions1Series as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
+        val iobS = overviewData.iobSeries as FixedLineGraphSeries<ScaledDataPoint>
+        iobS.color = android.graphics.Color.parseColor("#FFB300")
+        iobS.backgroundColor = android.graphics.Color.argb(95, 255, 179, 0)
+        addSeries(iobS)
+        val iobPred1 = overviewData.iobPredictions1Series as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
+        iobPred1.color = android.graphics.Color.parseColor("#FFB300")
+        addSeries(iobPred1)
         //addSeries(overviewData.iobPredictions2Series)
     }
 
