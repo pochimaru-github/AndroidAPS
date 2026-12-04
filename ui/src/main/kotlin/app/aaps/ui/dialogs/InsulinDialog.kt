@@ -160,6 +160,8 @@ class InsulinDialog : DialogFragmentWithDate() {
         }
         binding.insulinLabel.setTextColor(labelTextColor)
         binding.carbsLabel.setTextColor(labelTextColor)
+        binding.insulinLabel.textSize = 16f
+        binding.carbsLabel.textSize = 16f
 
         fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup, defaultStr: String = "0.0") {
             for (i in 0 until pickerView.childCount) {
@@ -192,15 +194,12 @@ class InsulinDialog : DialogFragmentWithDate() {
         fixPickerEditText(binding.insulin, binding.insulin)
         fixPickerEditText(binding.carbs, binding.carbs)
 
-        // 上2行のLayoutParams・余白・単位幅をそのままコピーして下3行が枠内に綺麗に収まるよう統一
         val carbsRow = binding.carbs.parent as? ViewGroup
-        var refUnitTextView: TextView? = null
         carbsRow?.let { row ->
             for (i in 0 until row.childCount) {
                 val v = row.getChildAt(i)
-                if (v is TextView && v.id != binding.carbsLabel.id) {
-                    if (v.text?.toString()?.trim() == "g") v.text = "U"
-                    refUnitTextView = v
+                if (v is TextView && v.id != binding.carbsLabel.id && v.text?.toString()?.trim() == "g") {
+                    v.text = "U"
                 }
             }
         }
@@ -208,36 +207,18 @@ class InsulinDialog : DialogFragmentWithDate() {
         val rowsParent = carbsRow?.parent as? ViewGroup
         if (rowsParent != null && carbsRow != null) {
             val insertIdx = rowsParent.indexOfChild(carbsRow) + 1
-            val refLabelLp = binding.carbsLabel.layoutParams as? LinearLayout.LayoutParams
-            val refPickerLp = binding.carbs.layoutParams as? LinearLayout.LayoutParams
-            val refUnitLp = refUnitTextView?.layoutParams as? LinearLayout.LayoutParams
-            val unitWidth = maxOf(rh.dpToPx(34), refUnitTextView?.width ?: 0)
+            val unitWidth = rh.dpToPx(34)
 
-            refUnitTextView?.let { uTv ->
-                uTv.minWidth = unitWidth
-                uTv.gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            }
-            (binding.insulin.parent as? ViewGroup)?.let { uRow ->
-                for (i in 0 until uRow.childCount) {
-                    val v = uRow.getChildAt(i)
-                    if (v is TextView && v.id != binding.insulinLabel.id) {
+            // 上2行の左右余白・単位幅を統一し、全5行が同じ列位置に揃うようにする
+            listOfNotNull(binding.insulin.parent as? ViewGroup, carbsRow).forEach { r ->
+                r.setPadding(rh.dpToPx(12), r.paddingTop, rh.dpToPx(12), r.paddingBottom)
+                for (i in 0 until r.childCount) {
+                    val v = r.getChildAt(i)
+                    if (v is TextView && v.id != binding.insulinLabel.id && v.id != binding.carbsLabel.id) {
                         v.minWidth = unitWidth
+                        v.textSize = 15f
                         v.gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     }
-                }
-            }
-
-            fun copyLp(src: LinearLayout.LayoutParams?, fallbackW: Int, fallbackWeight: Float = 0f): LinearLayout.LayoutParams {
-                return if (src != null) {
-                    LinearLayout.LayoutParams(src.width, src.height, src.weight).apply {
-                        leftMargin = src.leftMargin
-                        topMargin = src.topMargin
-                        rightMargin = src.rightMargin
-                        bottomMargin = src.bottomMargin
-                        gravity = src.gravity
-                    }
-                } else {
-                    LinearLayout.LayoutParams(fallbackW, ViewGroup.LayoutParams.WRAP_CONTENT, fallbackWeight)
                 }
             }
 
@@ -245,19 +226,23 @@ class InsulinDialog : DialogFragmentWithDate() {
                 return LinearLayout(requireContext()).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = copyLp(carbsRow.layoutParams as? LinearLayout.LayoutParams, ViewGroup.LayoutParams.MATCH_PARENT)
+                    setPadding(rh.dpToPx(12), rh.dpToPx(4), rh.dpToPx(12), rh.dpToPx(4))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
 
-                    addView(labelView, copyLp(refLabelLp, 0, 1.0f))
-                    addView(picker, copyLp(refPickerLp, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(labelView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f))
+                    addView(picker, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                     val unitTv = TextView(requireContext()).apply {
                         text = unitStr
                         setTextColor(labelTextColor)
-                        textSize = 14f
+                        textSize = 15f
                         minWidth = unitWidth
                         gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                        setPadding(rh.dpToPx(4), 0, 0, 0)
+                        setPadding(rh.dpToPx(6), 0, 0, 0)
                     }
-                    addView(unitTv, copyLp(refUnitLp, unitWidth))
+                    addView(unitTv, LinearLayout.LayoutParams(unitWidth, ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
             }
 
@@ -265,7 +250,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             val regLabel = TextView(requireContext()).apply {
                 text = "Regular"
                 setTextColor(labelTextColor)
-                textSize = 15f
+                textSize = 16f
             }
             val regP = NumberPicker(requireContext()).apply {
                 setParams(initRegular, 0.0, maxInsulin, mdiStep, DecimalFormat("0.0"), false, binding.okcancel.ok, textWatcher)
@@ -282,7 +267,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             val basalTitle = TextView(requireContext()).apply {
                 text = "Basal"
                 setTextColor(labelTextColor)
-                textSize = 15f
+                textSize = 16f
             }
             val typeBtn = Button(requireContext()).apply {
                 text = if (isTresiba) "Tresiba (42h)" else "Lantus (24h)"
@@ -313,7 +298,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             val minsLabel = TextView(requireContext()).apply {
                 text = "Time Offset"
                 setTextColor(labelTextColor)
-                textSize = 15f
+                textSize = 16f
             }
             val minsWatcher = object : TextWatcher {
                 override fun afterTextChanged(s: Editable) {
@@ -404,7 +389,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
                             notes = "NovoRapid (MDI)"
-                            timestamp = time - 1 * 60_000L
+                            timestamp = time
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("NovoRapid", 5 * 3600_000L, 75 * 60_000L)
                         }
@@ -416,7 +401,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = regUnits
                             context = this@InsulinDialog.context
                             notes = "HumulinR (MDI)"
-                            timestamp = time - 2 * 60_000L
+                            timestamp = time
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("HumulinR", 7 * 3600_000L, 120 * 60_000L)
                         }
@@ -425,7 +410,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                     if (basalUnits > 0.0) {
                         val noteTag = if (isTresiba) "Tresiba: ${decimalFormatter.to1Decimal(basalUnits)}U" else "Lantus: ${decimalFormatter.to1Decimal(basalUnits)}U"
                         val teBasal = TE(
-                            timestamp = time - 3 * 60_000L,
+                            timestamp = time,
                             type = TE.Type.NOTE,
                             note = noteTag,
                             glucoseUnit = profileUtil.units
