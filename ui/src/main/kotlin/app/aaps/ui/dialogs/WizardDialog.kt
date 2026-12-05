@@ -335,18 +335,22 @@ class WizardDialog : DaggerDialogFragment() {
                     if (carbsToRecord > 0) {
                         val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
                         val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
-                        val csCarbs = app.aaps.core.data.model.CS(
-                            timestamp = carbTs,
-                            amount = carbsToRecord.toDouble(),
-                            duration = 0L,
+                        val carbInfo = app.aaps.core.objects.bolus.DetailedBolusInfo().apply {
+                            eventType = app.aaps.core.data.model.TE.Type.MEAL_BOLUS
+                            carbs = carbsToRecord.toDouble()
+                            insulin = 0.0
+                            context = this@WizardDialog.context
                             notes = binding.notesLayout.notes.text.toString()
-                        )
-                        persistenceLayer.insertOrUpdateCarbs(
-                            carbs = csCarbs,
-                            action = app.aaps.core.data.ue.Action.CARBS,
-                            source = app.aaps.core.data.ue.Sources.WizardDialog,
-                            note = "${carbsToRecord}g"
-                        ).subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
+                            timestamp = carbTs
+                        }
+                        carbInfo.createCarbs()?.let { carbsObj ->
+                            persistenceLayer.insertOrUpdateCarbs(
+                                carbs = carbsObj,
+                                action = app.aaps.core.data.ue.Action.CARBS,
+                                source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                note = "${carbsToRecord}g"
+                            ).subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
+                        }
                     }
 
                     // Time Offset がプラス（未来予定）のときはDBへ自動登録せず、設定内容入り時計アラームのみ起動
