@@ -540,40 +540,44 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 binding.infoLayout.baseBasal.text = "${decimalFormatter.to2Decimal(nowSumRate)} U/h"
 
                 if (doses.isNotEmpty()) {
-                    val stepMs = 15 * 60 * 1000L
-                    val timePoints = ArrayList<Long>()
-                    var curT = overviewData.fromTime
-                    while (curT < rightEdgeMs) {
-                        timePoints.add(curT)
-                        curT += stepMs
-                    }
-                    timePoints.add(rightEdgeMs)
-
-                    val rateList = ArrayList<Pair<Long, Double>>()
-                    var maxRate = 0.05
-                    for (ts in timePoints) {
-                        var sumRate = 0.0
-                        for (d in doses) {
-                            sumRate += calcLongActingRate(d, (ts - d.startMs) / 3600_000.0)
+                    val firstStartMs = doses.minOf { it.startMs }
+                    val plotStartMs = maxOf(overviewData.fromTime, firstStartMs)
+                    if (plotStartMs < rightEdgeMs) {
+                        val stepMs = 15 * 60 * 1000L
+                        val timePoints = ArrayList<Long>()
+                        var curT = plotStartMs
+                        while (curT < rightEdgeMs) {
+                            timePoints.add(curT)
+                            curT += stepMs
                         }
-                        if (sumRate > maxRate) maxRate = sumRate
-                        rateList.add(Pair(ts, sumRate))
-                    }
+                        timePoints.add(rightEdgeMs)
 
-                    val basalBandMaxHeight = (baseMaxY - baseMinY) * 0.22
-                    val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
-                    for ((ts, r) in rateList) {
-                        val yVal = baseMinY + (r / maxRate) * basalBandMaxHeight
-                        basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal.coerceAtLeast(baseMinY)))
-                    }
-                    if (basalPoints.size >= 2) {
-                        val longBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints.toTypedArray()).apply {
-                            color = android.graphics.Color.parseColor("#1565C0")
-                            thickness = 3
-                            isDrawBackground = true
-                            backgroundColor = android.graphics.Color.argb(145, 21, 101, 192)
+                        val rateList = ArrayList<Pair<Long, Double>>()
+                        var maxRate = 0.05
+                        for (ts in timePoints) {
+                            var sumRate = 0.0
+                            for (d in doses) {
+                                sumRate += calcLongActingRate(d, (ts - d.startMs) / 3600_000.0)
+                            }
+                            if (sumRate > maxRate) maxRate = sumRate
+                            rateList.add(Pair(ts, sumRate))
                         }
-                        binding.graphsLayout.bgGraph.addSeries(longBasalSeries)
+
+                        val basalBandMaxHeight = (baseMaxY - baseMinY) * 0.22
+                        val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                        for ((ts, r) in rateList) {
+                            val yVal = if (r <= 0.0) 0.0 else baseMinY + (r / maxRate) * basalBandMaxHeight
+                            basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
+                        }
+                        if (basalPoints.size >= 2) {
+                            val longBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints.toTypedArray()).apply {
+                                color = android.graphics.Color.parseColor("#1565C0")
+                                thickness = 3
+                                isDrawBackground = true
+                                backgroundColor = android.graphics.Color.argb(145, 21, 101, 192)
+                            }
+                            binding.graphsLayout.bgGraph.addSeries(longBasalSeries)
+                        }
                     }
                 }
             } catch (_: Exception) {}
