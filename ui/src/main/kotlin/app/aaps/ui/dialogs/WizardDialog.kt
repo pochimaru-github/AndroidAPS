@@ -278,10 +278,10 @@ class WizardDialog : DaggerDialogFragment() {
                 val timeOffsetVal = wizardTimeOffsetMins.coerceIn(-360, 360)
 
                 val hasAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
-                if (hasAlarms) {
-                    setSplitBolusAlarms(scheduledSplitSteps, timeOffsetVal)
-                }
                 val finishOk = {
+                    if (hasAlarms) {
+                        setSplitBolusAlarms(scheduledSplitSteps, timeOffsetVal)
+                    }
                     var lyumjevNow = 0.0
                     var novoRapidNow = 0.0
                     var humulinRNow = 0.0
@@ -955,15 +955,17 @@ class WizardDialog : DaggerDialogFragment() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = rh.dpToPx(6) }
                 val lbl = android.widget.TextView(requireContext()).apply {
-                    text = "Time Offset (min):"
+                    text = "Time Offset (min)"
                     setTextColor(binding.singleResultText.currentTextColor)
                     textSize = 15f
                     val clockDrawable = androidx.core.content.ContextCompat.getDrawable(requireContext(), android.R.drawable.ic_lock_idle_alarm)?.mutate()
                     clockDrawable?.setTint(binding.singleResultText.currentTextColor)
                     clockDrawable?.setBounds(0, 0, rh.dpToPx(18), rh.dpToPx(18))
-                    setCompoundDrawables(null, null, clockDrawable, null)
-                    compoundDrawablePadding = rh.dpToPx(4)
-                    layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+                    setCompoundDrawables(clockDrawable, null, null, null)
+                    compoundDrawablePadding = rh.dpToPx(6)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f).apply {
+                        marginEnd = rh.dpToPx(8)
+                    }
                 }
                 addView(lbl)
                 addView(offsetPicker)
@@ -988,11 +990,12 @@ class WizardDialog : DaggerDialogFragment() {
         // Splitモード内の日本語ラベルをすべて英語に統一（ⓘヘルプダイアログは日本語のまま保持）
         fun localizeSplitLabelsToEnglish(v: View) {
             if (v is android.widget.TextView) {
-                when (v.text?.toString()?.trim()) {
-                    "種類" -> v.text = "Type"
-                    "単位" -> v.text = "Units"
-                    "時間", "時間(分)", "時間（分）", "時間(分後)" -> v.text = "Delay (min)"
-                    "今", "0分" -> v.text = "Now"
+                val txt = v.text?.toString()?.trim() ?: ""
+                when {
+                    txt == "種類" || txt.startsWith("種類") -> v.text = "Type"
+                    txt == "単位" || txt.startsWith("単位") -> v.text = "Units"
+                    txt.startsWith("時間") -> v.text = "Delay (min)"
+                    txt == "今" || txt == "0分" -> v.text = "Now"
                 }
                 if (v.parent !is app.aaps.core.ui.elements.NumberPicker) {
                     v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -1373,11 +1376,8 @@ class WizardDialog : DaggerDialogFragment() {
                         setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
                         singleRapidPicker?.let { setPickerValueIfNotFocused(it, singleRapidUnits) }
                         singleRegularPicker?.let { setPickerValueIfNotFocused(it, singleRegularUnits) }
-                        val parts = mutableListOf<String>()
-                        if (singleUltraUnits > 0.0) parts.add("Ultra ${decimalFormatter.to1Decimal(singleUltraUnits)}U")
-                        if (singleRapidUnits > 0.0) parts.add("Rapid ${decimalFormatter.to1Decimal(singleRapidUnits)}U")
-                        if (singleRegularUnits > 0.0) parts.add("Regular ${decimalFormatter.to1Decimal(singleRegularUnits)}U")
-                        binding.singleResultText.text = "Mix: ${if (parts.isEmpty()) "0.0U" else parts.joinToString(" + ")}"
+                        binding.singleResultText.text =
+                            "Mix: Ultra-Rapid ${decimalFormatter.to1Decimal(singleUltraUnits)}U + Rapid ${decimalFormatter.to1Decimal(singleRapidUnits)}U + Regular ${decimalFormatter.to1Decimal(singleRegularUnits)}U"
                     }
                 }
                 scheduledSplitSteps = emptyList()
