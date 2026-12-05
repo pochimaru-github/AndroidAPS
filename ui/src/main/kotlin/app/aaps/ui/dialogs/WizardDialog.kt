@@ -335,9 +335,9 @@ class WizardDialog : DaggerDialogFragment() {
                     if (carbsToRecord > 0) {
                         val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
                         val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
-                        val carbInfo = app.aaps.core.objects.bolus.DetailedBolusInfo().apply {
+                        val carbInfo = app.aaps.core.interfaces.objects.bolus.DetailedBolusInfo().apply {
                             eventType = app.aaps.core.data.model.TE.Type.MEAL_BOLUS
-                            carbs = carbsToRecord.toDouble()
+                            carbs = carbsToRecord
                             insulin = 0.0
                             context = this@WizardDialog.context
                             notes = binding.notesLayout.notes.text.toString()
