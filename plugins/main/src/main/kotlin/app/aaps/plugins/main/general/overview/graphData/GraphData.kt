@@ -101,11 +101,13 @@ class GraphData @Inject constructor(
         val tsSeries = overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
         val origValues = tsSeries.getValues(0.0, Double.MAX_VALUE)
         val newList = ArrayList<DataPointWithLabelInterface>()
+        val origBolusList = ArrayList<BolusDataPoint>()
         var prevX = -1.0
         var stack = 0
         val stepY = maxY * 0.075
         while (origValues.hasNext()) {
             val p = origValues.next()
+            if (p is BolusDataPoint) origBolusList.add(p)
             if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
                 stack++
                 val shiftedY = (p.y + stack * stepY).coerceAtMost(maxY - stepY)
@@ -124,44 +126,36 @@ class GraphData @Inject constructor(
         }
         addSeries(tsSeries)
         tsSeries.setOnDataPointTapListener { _, dataPoint ->
-            if (dataPoint is BolusDataPoint) {
-                fun extractBolusInfo(bp: BolusDataPoint): String {
-                    val orig = bp.label
-                    val category = try {
-                        val dataField = bp.javaClass.getDeclaredField("data").apply { isAccessible = true }
-                        val bolusObj = dataField.get(bp)
-                        val icfgField = bolusObj?.javaClass?.getDeclaredField("icfg")?.apply { isAccessible = true }
-                        val icfgObj = icfgField?.get(bolusObj)
-                        val peakField = icfgObj?.javaClass?.getDeclaredField("peak")?.apply { isAccessible = true }
-                        val peakMs = (peakField?.get(icfgObj) as? Long) ?: 0L
-                        val notesField = bolusObj?.javaClass?.getDeclaredField("notes")?.apply { isAccessible = true }
-                        val notesStr = (notesField?.get(bolusObj) as? String) ?: ""
-                        when {
-                            peakMs in 1L..(55 * 60_000L) || notesStr.contains("Lyumjev", true) || notesStr.contains("Fiasp", true) -> "Ultra-Rapid"
-                            peakMs >= 100 * 60_000L || notesStr.contains("Humulin", true) || notesStr.contains("Novolin", true) -> "Regular"
-                            peakMs > 0L || notesStr.contains("NovoRapid", true) || notesStr.contains("Humalog", true) -> "Rapid"
-                            else -> ""
-                        }
-                    } catch (_: Exception) {
-                        ""
+            val targetX = dataPoint.x
+            fun extractBolusInfo(bp: BolusDataPoint): String {
+                val orig = bp.label
+                val category = try {
+                    val dataField = bp.javaClass.getDeclaredField("data").apply { isAccessible = true }
+                    val bolusObj = dataField.get(bp)
+                    val icfgField = bolusObj?.javaClass?.getDeclaredField("icfg")?.apply { isAccessible = true }
+                    val icfgObj = icfgField?.get(bolusObj)
+                    val peakField = icfgObj?.javaClass?.getDeclaredField("peak")?.apply { isAccessible = true }
+                    val peakMs = (peakField?.get(icfgObj) as? Long) ?: 0L
+                    val notesField = bolusObj?.javaClass?.getDeclaredField("notes")?.apply { isAccessible = true }
+                    val notesStr = (notesField?.get(bolusObj) as? String) ?: ""
+                    when {
+                        peakMs in 1L..(55 * 60_000L) || notesStr.contains("Ultra-Rapid", true) || notesStr.contains("Lyumjev", true) || notesStr.contains("Fiasp", true) -> "Ultra-Rapid"
+                        peakMs >= 100 * 60_000L || notesStr.contains("Regular", true) || notesStr.contains("Humulin", true) || notesStr.contains("Novolin", true) -> "Regular"
+                        peakMs > 0L || notesStr.contains("Rapid", true) || notesStr.contains("NovoRapid", true) || notesStr.contains("Humalog", true) -> "Rapid"
+                        else -> ""
                     }
-                    return if (category.isNotEmpty() && !orig.contains(category)) "$category $orig" else orig
+                } catch (_: Exception) {
+                    ""
                 }
+                return if (category.isNotEmpty() && !orig.contains(category)) "$category $orig" else orig
+            }
 
-                val iter = tsSeries.getValues(dataPoint.x - 15 * 60_000.0, dataPoint.x + 15 * 60_000.0)
-                val sameGroup = ArrayList<BolusDataPoint>()
-                while (iter.hasNext()) {
-                    val item = iter.next()
-                    if (item is BolusDataPoint && abs(item.x - dataPoint.x) <= 15 * 60_000.0) {
-                        sameGroup.add(item)
-                    }
-                }
-                val displayMsg = if (sameGroup.size >= 2) {
-                    sameGroup.joinToString("\n") { extractBolusInfo(it) }
-                } else {
-                    extractBolusInfo(dataPoint)
-                }
+            val sameGroup = origBolusList.filter { abs(it.x - targetX) <= 15 * 60_000.0 }
+            if (sameGroup.isNotEmpty()) {
+                val displayMsg = sameGroup.joinToString("\n") { extractBolusInfo(it) }
                 ToastUtils.infoToast(context, displayMsg)
+            } else if (dataPoint is BolusDataPoint) {
+                ToastUtils.infoToast(context, extractBolusInfo(dataPoint))
             }
         }
     }
