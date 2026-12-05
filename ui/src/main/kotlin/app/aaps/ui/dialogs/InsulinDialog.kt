@@ -355,13 +355,13 @@ class InsulinDialog : DialogFragmentWithDate() {
         val actions: LinkedList<String?> = LinkedList()
 
         if (ultraUnits > 0.0) {
-            actions.add("Ultra-Rapid (Lyumjev) : " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+            actions.add("Ultra-Rapid : " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
         if (rapidUnits > 0.0) {
-            actions.add("Rapid (NovoRapid) : " + "${decimalFormatter.to1Decimal(rapidUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+            actions.add("Rapid : " + "${decimalFormatter.to1Decimal(rapidUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
         if (regUnits > 0.0) {
-            actions.add("Regular (HumulinR) : " + "${decimalFormatter.to1Decimal(regUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+            actions.add("Regular : " + "${decimalFormatter.to1Decimal(regUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
         if (basalUnits > 0.0) {
             val basalName = if (isTresiba) "Basal (Tresiba 42h)" else "Basal (Lantus 24h)"
@@ -413,36 +413,36 @@ class InsulinDialog : DialogFragmentWithDate() {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = ultraUnits
                             context = this@InsulinDialog.context
-                            notes = "Lyumjev (MDI)"
+                            notes = "Ultra-Rapid (MDI)"
                             timestamp = time
                         }.createBolus().apply {
-                            icfg = app.aaps.core.data.model.ICfg("Lyumjev", 5 * 3600_000L, 45 * 60_000L)
+                            icfg = app.aaps.core.data.model.ICfg("Ultra-Rapid", 5 * 3600_000L, 45 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusUltra, Action.BOLUS, Sources.InsulinDialog, "Lyumjev ${decimalFormatter.to1Decimal(ultraUnits)}U").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusUltra, Action.BOLUS, Sources.InsulinDialog, "Ultra-Rapid ${decimalFormatter.to1Decimal(ultraUnits)}U").ignoreElement())
                     }
                     if (rapidUnits > 0.0) {
                         val bolusRapid = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
-                            notes = "NovoRapid (MDI)"
+                            notes = "Rapid (MDI)"
                             timestamp = time
                         }.createBolus().apply {
-                            icfg = app.aaps.core.data.model.ICfg("NovoRapid", 5 * 3600_000L, 75 * 60_000L)
+                            icfg = app.aaps.core.data.model.ICfg("Rapid", 5 * 3600_000L, 75 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusRapid, Action.BOLUS, Sources.InsulinDialog, "NovoRapid ${decimalFormatter.to1Decimal(rapidUnits)}U").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusRapid, Action.BOLUS, Sources.InsulinDialog, "Rapid ${decimalFormatter.to1Decimal(rapidUnits)}U").ignoreElement())
                     }
                     if (regUnits > 0.0) {
                         val bolusReg = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = regUnits
                             context = this@InsulinDialog.context
-                            notes = "HumulinR (MDI)"
+                            notes = "Regular (MDI)"
                             timestamp = time
                         }.createBolus().apply {
-                            icfg = app.aaps.core.data.model.ICfg("HumulinR", 7 * 3600_000L, 120 * 60_000L)
+                            icfg = app.aaps.core.data.model.ICfg("Regular", 7 * 3600_000L, 120 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusReg, Action.BOLUS, Sources.InsulinDialog, "HumulinR ${decimalFormatter.to1Decimal(regUnits)}U").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusReg, Action.BOLUS, Sources.InsulinDialog, "Regular ${decimalFormatter.to1Decimal(regUnits)}U").ignoreElement())
                     }
                     if (basalUnits > 0.0) {
                         val noteTag = if (isTresiba) "Tresiba: ${decimalFormatter.to1Decimal(basalUnits)}U" else "Lantus: ${decimalFormatter.to1Decimal(basalUnits)}U"
