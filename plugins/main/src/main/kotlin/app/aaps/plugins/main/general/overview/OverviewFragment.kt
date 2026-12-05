@@ -271,9 +271,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .observeOn(aapsSchedulers.main)
             .subscribe({
                            overviewData.rangeToDisplay = it.hours
+                           val nowMs = dateUtil.now()
+                           overviewData.endTime = nowMs
+                           overviewData.fromTime = nowMs - it.hours * 3600_000L
                            preferences.put(IntNonKey.RangeToDisplay, it.hours)
+                           _binding?.graphsLayout?.scaleButton?.text = overviewMenus.scaleString(it.hours)
                            rxBus.send(EventPreferenceChange(IntNonKey.RangeToDisplay.key))
                            preferences.put(BooleanNonKey.ObjectivesScaleUsed, true)
+                           refreshAll()
                        }, fabricPrivacy::logException)
         disposable += rxBus
             .toObservable(EventBucketedDataCreated::class.java)
@@ -451,10 +456,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
             } catch (_: Exception) {}
 
+            val hours = overviewData.rangeToDisplay.coerceIn(1, 24)
+            val nowForRange = dateUtil.now()
+            if (overviewData.endTime <= 0L || kotlin.math.abs((overviewData.endTime - overviewData.fromTime) - hours * 3600_000L) > 10 * 60_000L) {
+                overviewData.endTime = nowForRange
+                overviewData.fromTime = nowForRange - hours * 3600_000L
+            }
+            binding.graphsLayout.scaleButton.text = overviewMenus.scaleString(hours)
+
             graphData.addBgReadings(true, context)
             graphData.addTargetLine()
             graphData.addBasals()
-            graphData.addIob(false, 0.3)
             graphData.addTreatments(context)
             graphData.addNowLine(dateUtil.now())
             graphData.setNumVerticalLabels()
@@ -464,9 +476,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
             graphData.performUpdate()
 
+            val spGraph = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
+            val savedMaxMgdl = spGraph.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
+            val configuredMaxY = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) savedMaxMgdl else savedMaxMgdl * Constants.MGDL_TO_MMOLL
+
             val viewport = binding.graphsLayout.bgGraph.viewport
-            val baseMinY = viewport.getMinY(false).let { if (it.isNaN() || it <= 0.0) 40.0 else it }
-            val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) 200.0 else it }
+            viewport.isYAxisBoundsManual = true
+            viewport.setMinY(0.0)
+            viewport.setMaxY(maxOf(configuredMaxY, overviewData.maxBgValue))
+            val baseMinY = 40.0
+            val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) configuredMaxY else it }
             val bandHeight = (baseMaxY - baseMinY) * 0.35
 
             // 1. 持効型インスリン（Lantus 24h / Tresiba 42h）の薬物動態カーブを動的に計算しグラフ完全右端まで描画
