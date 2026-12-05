@@ -330,27 +330,6 @@ class WizardDialog : DaggerDialogFragment() {
                     val novoRapidNow = calcNovoRapid
                     val humulinRNow = calcHumulinR
 
-                    // CarbsDialog.kt と同じ正規の Carbs 保存処理（DetailedBolusInfo + commandQueue.bolus）
-                    if (carbsToRecord > 0) {
-                        val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
-                        val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
-                        val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
-                            it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
-                            it.carbs = carbsToRecord.toDouble()
-                            it.context = context
-                            it.notes = binding.notesLayout.notes.text.toString()
-                            it.carbsTimestamp = carbTs
-                        }
-                        commandQueue.bolus(detailedCarbInfo, object : app.aaps.core.interfaces.queue.Callback() {
-                            override fun run() {
-                                handler.post {
-                                    activePlugin.activeOverview.overviewBus.send(app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob("WizardDialogCarbs"))
-                                    rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialogCarbs", now = true))
-                                }
-                            }
-                        })
-                    }
-
                     val nowTs = baseEventTs
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
@@ -417,23 +396,47 @@ class WizardDialog : DaggerDialogFragment() {
                         )
                     }
 
-                    if (saveList.isNotEmpty()) {
-                        val appSaver = CompositeDisposable()
-                        appSaver += io.reactivex.rxjava3.core.Completable.merge(saveList)
-                            .subscribeOn(aapsSchedulers.io)
-                            .observeOn(aapsSchedulers.main)
-                            .subscribe({
-                                appSaver.dispose()
-                                aapsLogger.debug(LTag.APS, "Dialog ok pressed (MDI saved): ${this.javaClass.simpleName}")
-                                dismiss()
-                            }, { e ->
-                                fabricPrivacy.logException(e)
-                                appSaver.dispose()
-                                dismiss()
-                            })
+                    val saveBolusesAndDismiss = {
+                        if (saveList.isNotEmpty()) {
+                            val appSaver = CompositeDisposable()
+                            appSaver += io.reactivex.rxjava3.core.Completable.merge(saveList)
+                                .subscribeOn(aapsSchedulers.io)
+                                .observeOn(aapsSchedulers.main)
+                                .subscribe({
+                                    appSaver.dispose()
+                                    activePlugin.activeOverview.overviewBus.send(app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob("WizardDialog"))
+                                    rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialog", now = true))
+                                    if (isAdded) dismiss()
+                                }, { e ->
+                                    fabricPrivacy.logException(e)
+                                    appSaver.dispose()
+                                    if (isAdded) dismiss()
+                                })
+                        } else {
+                            activePlugin.activeOverview.overviewBus.send(app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob("WizardDialog"))
+                            rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialog", now = true))
+                            if (isAdded) dismiss()
+                        }
+                    }
+
+                    // Carbsがある場合は先にcommandQueue.bolusを完了させてからインスリン保存＆COB再計算を発火
+                    if (carbsToRecord > 0) {
+                        val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
+                        val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
+                        val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
+                            it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                            it.carbs = carbsToRecord.toDouble()
+                            it.context = context
+                            it.notes = binding.notesLayout.notes.text.toString()
+                            it.carbsTimestamp = carbTs
+                        }
+                        commandQueue.bolus(detailedCarbInfo, object : app.aaps.core.interfaces.queue.Callback() {
+                            override fun run() {
+                                saveBolusesAndDismiss()
+                            }
+                        })
                     } else {
-                        aapsLogger.debug(LTag.APS, "Dialog ok pressed: ${this.javaClass.simpleName}")
-                        dismiss()
+                        saveBolusesAndDismiss()
                     }
                 }
 
