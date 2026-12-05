@@ -297,7 +297,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             basalPicker = basP
             rowsParent.addView(createXmlMatchedRow(basalContainer, basP, "U"), insertIdx + 1)
 
-            // 5行目：Time Offset（-360〜+360 min・5分刻み・CarbsDialogと同一仕様）
+            // 5行目：Time Offset（-360〜+360 min・5分刻み・時計アイコン付き）
             val initMinsOffset = savedInstanceState?.getDouble("minutesAgo") ?: 0.0
             val minsLabel = TextView(requireContext()).apply {
                 text = "Time Offset"
@@ -305,6 +305,11 @@ class InsulinDialog : DialogFragmentWithDate() {
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refLabelTextSizePx)
                 typeface = refLabelTypeface
                 setPadding(pad10, pad10, pad10, pad10)
+                val clockDrawable = androidx.core.content.ContextCompat.getDrawable(requireContext(), android.R.drawable.ic_lock_idle_alarm)?.mutate()
+                clockDrawable?.setTint(labelTextColor)
+                clockDrawable?.setBounds(0, 0, rh.dpToPx(18), rh.dpToPx(18))
+                setCompoundDrawables(null, null, clockDrawable, null)
+                compoundDrawablePadding = rh.dpToPx(4)
             }
             val minsP = NumberPicker(requireContext()).apply {
                 setParams(initMinsOffset, -360.0, 360.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher)
@@ -376,6 +381,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
                     if (timeOffset > 0) {
+                        // 未来予定の場合はDBに自動登録せず、設定内容を記載した時計アラームのみをセット
                         try {
                             val cal = java.util.Calendar.getInstance()
                             cal.add(java.util.Calendar.MINUTE, timeOffset)
@@ -394,10 +400,13 @@ class InsulinDialog : DialogFragmentWithDate() {
                                 putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
                             }
                             activity.startActivity(intent)
+                            ToastUtils.okToast(ctx, "Alarm set: ${String.format("%02d:%02d", hour, minute)} ($alarmMsg)")
                         } catch (e: Exception) {
                             aapsLogger.error(LTag.APS, "Failed to set insulin alarm", e)
                         }
+                        return@showConfirmation
                     }
+
                     val saveList = mutableListOf<Completable>()
                     if (ultraUnits > 0.0) {
                         val bolusUltra = DetailedBolusInfo().apply {
