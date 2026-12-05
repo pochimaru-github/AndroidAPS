@@ -254,7 +254,9 @@ open class NumberPicker(context: Context, attrs: AttributeSet? = null) : LinearL
                 ToastUtils.warnToast(context, R.string.you_are_on_allowed_limit)
             }
             callValueChangedListener()
-            updateEditText()
+            if (!binding.editText.hasFocus()) {
+                updateEditText()
+            }
             if (watcher != null) binding.editText.addTextChangedListener(watcher)
         }
 
