@@ -275,11 +275,11 @@ class WizardDialog : DaggerDialogFragment() {
                 val capturedT3 = split3DelayMinutes
                 val capturedCount = splitCount
                 val carbTimeVal = SafeParse.stringToInt(binding.carbTimeInput.text)
-                val timeOffsetVal = wizardTimeOffsetMins.coerceIn(0, 360)
+                val timeOffsetVal = wizardTimeOffsetMins.coerceIn(-360, 360)
 
                 val hasAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
                 if (hasAlarms) {
-                    setSplitBolusAlarms(scheduledSplitSteps, -timeOffsetVal)
+                    setSplitBolusAlarms(scheduledSplitSteps, timeOffsetVal)
                 }
                 val finishOk = {
                     var lyumjevNow = 0.0
@@ -327,7 +327,7 @@ class WizardDialog : DaggerDialogFragment() {
                                     useTrend = false,
                                     useAlarm = binding.alarm.isChecked,
                                     notes = binding.notesLayout.notes.text.toString(),
-                                    carbTime = carbTimeVal - timeOffsetVal,
+                                    carbTime = carbTimeVal + timeOffsetVal,
                                     usePercentage = false,
                                     totalPercentage = 100.0
                                 )
@@ -336,7 +336,41 @@ class WizardDialog : DaggerDialogFragment() {
                         }
                     }
 
-                    val nowTs = System.currentTimeMillis() - timeOffsetVal * 60_000L
+                    // Time Offset がプラス（未来予定）のときはDBへ自動登録せず、設定内容入り時計アラームのみ起動
+                    if (timeOffsetVal > 0 && (lyumjevNow > 0.0 || novoRapidNow > 0.0 || humulinRNow > 0.0)) {
+                        try {
+                            val cal = java.util.Calendar.getInstance()
+                            cal.add(java.util.Calendar.MINUTE, timeOffsetVal)
+                            val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                            val minute = cal.get(java.util.Calendar.MINUTE)
+                            val parts = mutableListOf<String>()
+                            if (lyumjevNow > 0.0) parts.add("Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U")
+                            if (novoRapidNow > 0.0) parts.add("Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U")
+                            if (humulinRNow > 0.0) parts.add("Regular ${decimalFormatter.to1Decimal(humulinRNow)}U")
+                            val alarmMsg = "Insulin: ${parts.joinToString(" + ")}"
+                            val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
+                                putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                                putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
+                                putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, alarmMsg)
+                                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                            }
+                            val hostActivity = activity
+                            if (hostActivity != null && !hostActivity.isFinishing) {
+                                hostActivity.startActivity(intent)
+                            } else {
+                                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                ctx.startActivity(intent)
+                            }
+                            ToastUtils.okToast(ctx, "Alarm set: ${String.format("%02d:%02d", hour, minute)} ($alarmMsg)")
+                        } catch (e: Exception) {
+                            aapsLogger.error(LTag.APS, "Failed to set future insulin alarm", e)
+                        }
+                        lyumjevNow = 0.0
+                        novoRapidNow = 0.0
+                        humulinRNow = 0.0
+                    }
+
+                    val nowTs = System.currentTimeMillis() + timeOffsetVal * 60_000L
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
@@ -892,7 +926,7 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-        // Time Offset（min・5分刻み・直接入力＋タップ全選択対応）行をmdiHybridPanel下部に追加
+        // Time Offset（-360〜+360 min・5分刻み・時計アイコン付き）行をmdiHybridPanel下部に追加
         if (wizardTimeOffsetPicker == null) {
             val offsetPicker = app.aaps.core.ui.elements.NumberPicker(requireContext())
             val offsetWatcher = object : TextWatcher {
@@ -901,18 +935,17 @@ class WizardDialog : DaggerDialogFragment() {
                 override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
                     if (isUpdatingPickers) return
                     val raw = s.toString().trim()
-                    if (raw.isEmpty()) return
+                    if (raw.isEmpty() || raw == "-") return
                     val parsed = SafeParse.stringToDouble(raw).toInt()
-                    if (parsed < 0) return
-                    wizardTimeOffsetMins = parsed.coerceIn(0, 360)
-                    if (parsed > 360) {
+                    wizardTimeOffsetMins = parsed.coerceIn(-360, 360)
+                    if (parsed < -360 || parsed > 360) {
                         isUpdatingPickers = true
                         offsetPicker.value = wizardTimeOffsetMins.toDouble()
                         isUpdatingPickers = false
                     }
                 }
             }
-            offsetPicker.setParams(0.0, 0.0, 360.0, 5.0, DecimalFormat("0"), true, binding.okcancel.ok, offsetWatcher)
+            offsetPicker.setParams(0.0, -360.0, 360.0, 5.0, DecimalFormat("0"), true, binding.okcancel.ok, offsetWatcher)
 
             val offsetRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
@@ -925,6 +958,11 @@ class WizardDialog : DaggerDialogFragment() {
                     text = "Time Offset (min):"
                     setTextColor(binding.singleResultText.currentTextColor)
                     textSize = 15f
+                    val clockDrawable = androidx.core.content.ContextCompat.getDrawable(requireContext(), android.R.drawable.ic_lock_idle_alarm)?.mutate()
+                    clockDrawable?.setTint(binding.singleResultText.currentTextColor)
+                    clockDrawable?.setBounds(0, 0, rh.dpToPx(18), rh.dpToPx(18))
+                    setCompoundDrawables(null, null, clockDrawable, null)
+                    compoundDrawablePadding = rh.dpToPx(4)
                     layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
                 }
                 addView(lbl)
