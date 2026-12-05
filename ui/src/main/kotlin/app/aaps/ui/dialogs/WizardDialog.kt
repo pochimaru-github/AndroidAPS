@@ -335,7 +335,7 @@ class WizardDialog : DaggerDialogFragment() {
                         val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
                         val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
                         val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
-                            it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                            it.eventType = app.aaps.core.data.model.TE.Type.CARBS_ONLY
                             it.carbs = carbsToRecord.toDouble()
                             it.context = context
                             it.notes = binding.notesLayout.notes.text.toString()
@@ -343,7 +343,11 @@ class WizardDialog : DaggerDialogFragment() {
                         }
                         commandQueue.bolus(detailedCarbInfo, object : app.aaps.core.interfaces.queue.Callback() {
                             override fun run() {
-                                rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialogCarbs", now = true))
+                                handler.post {
+                                    iobCobCalculator.calculateIobCob()
+                                    activePlugin.activeOverview.overviewBus.send(app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob())
+                                    rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialogCarbs", now = true))
+                                }
                             }
                         })
                     }
@@ -1258,10 +1262,10 @@ class WizardDialog : DaggerDialogFragment() {
             【Split（分割打ち・2〜3回分割）】
             ・Typeボタンをタップするごとに「Ultra-Rapid → Rapid → Regular」が切り替わります。
             ・Units（単位）・Delay（分後）は直接入力可能で、Set Split Alarms をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。
+            ・食後の後打ちをしたい場合は、1回目を 0.0U にして2回目に単位数と Delay を設定すると、食事だけ先に記録して指定時間後にアラームを鳴らせます（鳴動後は INSULIN 画面から手動で入力してください）。
 
-            【Time Offset（時間調整・時計アイコン）】
-            ・マイナス値（例：-15）：打ち忘れ・食べ忘れとして過去の時刻で即時DB保存します。
-            ・プラス値（例：+15）：後打ち予定としてインスリンはDBへ自動保存せず、設定内容を記載した時計アラームのみを登録します（鳴動後に手動で入力してください）。
+            【Time Offset（入力忘れ遡り・時計アイコン）】
+            ・マイナス値（-360〜0 min、例：-15）：すでに食事もインスリンも済ませたのに両方まとめて入力し忘れた際、過去の時刻へ遡って同時保存します。
         """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
