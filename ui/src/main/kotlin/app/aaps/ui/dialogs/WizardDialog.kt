@@ -335,7 +335,7 @@ class WizardDialog : DaggerDialogFragment() {
                         val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
                         val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
                         val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
-                            it.eventType = app.aaps.core.data.model.TE.Type.CARBS_ONLY
+                            it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
                             it.carbs = carbsToRecord.toDouble()
                             it.context = context
                             it.notes = binding.notesLayout.notes.text.toString()
@@ -344,8 +344,7 @@ class WizardDialog : DaggerDialogFragment() {
                         commandQueue.bolus(detailedCarbInfo, object : app.aaps.core.interfaces.queue.Callback() {
                             override fun run() {
                                 handler.post {
-                                    iobCobCalculator.calculateIobCob()
-                                    activePlugin.activeOverview.overviewBus.send(app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob())
+                                    activePlugin.activeOverview.overviewBus.send(app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob("WizardDialogCarbs"))
                                     rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialogCarbs", now = true))
                                 }
                             }
