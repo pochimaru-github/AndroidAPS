@@ -300,16 +300,16 @@ class WizardDialog : DaggerDialogFragment() {
                     if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) addSplitCalc(captured3Type, capturedU3)
                 }
 
-                // 確認ダイアログ表示内容（INSULIN画面と統一）
+                // 確認ダイアログ表示内容（INSULIN画面と統一・カテゴリ名統一）
                 val confirmLines = mutableListOf<String>()
                 if (calcLyumjev > 0.0) {
-                    confirmLines.add("Ultra-Rapid (Lyumjev) : " + "${decimalFormatter.to1Decimal(calcLyumjev)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                    confirmLines.add("Ultra-Rapid : " + "${decimalFormatter.to1Decimal(calcLyumjev)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
                 if (calcNovoRapid > 0.0) {
-                    confirmLines.add("Rapid (NovoRapid) : " + "${decimalFormatter.to1Decimal(calcNovoRapid)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                    confirmLines.add("Rapid : " + "${decimalFormatter.to1Decimal(calcNovoRapid)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
                 if (calcHumulinR > 0.0) {
-                    confirmLines.add("Regular (HumulinR) : " + "${decimalFormatter.to1Decimal(calcHumulinR)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                    confirmLines.add("Regular : " + "${decimalFormatter.to1Decimal(calcHumulinR)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
                 if (carbsToRecord > 0) {
                     confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
@@ -337,9 +337,9 @@ class WizardDialog : DaggerDialogFragment() {
                             timestamp = nowTs,
                             amount = lyumjevNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "Lyumjev (MDI)",
+                            notes = "Ultra-Rapid (MDI)",
                             icfg = app.aaps.core.data.model.ICfg(
-                                insulinLabel = "Lyumjev",
+                                insulinLabel = "Ultra-Rapid",
                                 insulinEndTime = 5 * 3600_000L,
                                 peak = 45 * 60_000L
                             )
@@ -349,7 +349,7 @@ class WizardDialog : DaggerDialogFragment() {
                                 bolus = bsLyumjev,
                                 action = app.aaps.core.data.ue.Action.BOLUS,
                                 source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "Lyumjev ${decimalFormatter.to1Decimal(lyumjevNow)}U"
+                                note = "Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U"
                             ).ignoreElement()
                         )
                     }
@@ -358,9 +358,9 @@ class WizardDialog : DaggerDialogFragment() {
                             timestamp = nowTs,
                             amount = novoRapidNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "NovoRapid (MDI)",
+                            notes = "Rapid (MDI)",
                             icfg = app.aaps.core.data.model.ICfg(
-                                insulinLabel = "NovoRapid",
+                                insulinLabel = "Rapid",
                                 insulinEndTime = 5 * 3600_000L,
                                 peak = 75 * 60_000L
                             )
@@ -370,7 +370,7 @@ class WizardDialog : DaggerDialogFragment() {
                                 bolus = bsNovoRapid,
                                 action = app.aaps.core.data.ue.Action.BOLUS,
                                 source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "NovoRapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
+                                note = "Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
                             ).ignoreElement()
                         )
                     }
@@ -379,9 +379,9 @@ class WizardDialog : DaggerDialogFragment() {
                             timestamp = nowTs,
                             amount = humulinRNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "HumulinR (MDI)",
+                            notes = "Regular (MDI)",
                             icfg = app.aaps.core.data.model.ICfg(
-                                insulinLabel = "HumulinR",
+                                insulinLabel = "Regular",
                                 insulinEndTime = 7 * 3600_000L,
                                 peak = 120 * 60_000L
                             )
@@ -391,7 +391,7 @@ class WizardDialog : DaggerDialogFragment() {
                                 bolus = bsHumulinR,
                                 action = app.aaps.core.data.ue.Action.BOLUS,
                                 source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "HumulinR ${decimalFormatter.to1Decimal(humulinRNow)}U"
+                                note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
                             ).ignoreElement()
                         )
                     }
@@ -404,6 +404,7 @@ class WizardDialog : DaggerDialogFragment() {
                                 .observeOn(aapsSchedulers.main)
                                 .subscribe({
                                     appSaver.dispose()
+                                    rxBus.send(app.aaps.core.interfaces.rx.events.EventNewHistoryData(nowTs, true))
                                     activePlugin.activeOverview.overviewBus.send(app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob("WizardDialog"))
                                     rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialog", now = true))
                                     if (isAdded) dismiss()
@@ -413,13 +414,13 @@ class WizardDialog : DaggerDialogFragment() {
                                     if (isAdded) dismiss()
                                 })
                         } else {
+                            rxBus.send(app.aaps.core.interfaces.rx.events.EventNewHistoryData(nowTs, true))
                             activePlugin.activeOverview.overviewBus.send(app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob("WizardDialog"))
                             rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialog", now = true))
                             if (isAdded) dismiss()
                         }
                     }
 
-                    // Carbsがある場合は先にcommandQueue.bolusを完了させてからインスリン保存＆COB再計算を発火
                     if (carbsToRecord > 0) {
                         val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
                         val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
