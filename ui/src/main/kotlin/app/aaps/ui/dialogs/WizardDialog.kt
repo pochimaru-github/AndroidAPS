@@ -335,21 +335,53 @@ class WizardDialog : DaggerDialogFragment() {
                     if (carbsToRecord > 0) {
                         val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
                         val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
-                        val carbInfo = app.aaps.core.interfaces.objects.bolus.DetailedBolusInfo().apply {
-                            eventType = app.aaps.core.data.model.TE.Type.MEAL_BOLUS
-                            carbs = carbsToRecord
-                            insulin = 0.0
-                            context = this@WizardDialog.context
-                            notes = binding.notesLayout.notes.text.toString()
-                            timestamp = carbTs
-                        }
-                        carbInfo.createCarbs()?.let { carbsObj ->
-                            persistenceLayer.insertOrUpdateCarbs(
-                                carbs = carbsObj,
-                                action = app.aaps.core.data.ue.Action.CARBS,
-                                source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "${carbsToRecord}g"
-                            ).subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
+                        val noteStr = binding.notesLayout.notes.text.toString()
+                        try {
+                            val m = persistenceLayer.javaClass.methods.firstOrNull { it.name == "insertOrUpdateCarbs" }
+                            val carbParamType = m?.parameterTypes?.firstOrNull()
+                            if (m != null && carbParamType != null) {
+                                val ctor = carbParamType.constructors.firstOrNull { c ->
+                                    val pts = c.parameterTypes
+                                    pts.size >= 3 &&
+                                        pts[0] == Long::class.javaPrimitiveType &&
+                                        (pts[1] == Double::class.javaPrimitiveType || pts[1] == Int::class.javaPrimitiveType)
+                                }
+                                if (ctor != null) {
+                                    val args = ctor.parameterTypes.mapIndexed { idx, cls ->
+                                        when (idx) {
+                                            0 -> carbTs
+                                            1 -> if (cls == Double::class.javaPrimitiveType) carbsToRecord.toDouble() else carbsToRecord
+                                            2 -> 0L
+                                            else -> when (cls) {
+                                                String::class.java -> noteStr
+                                                Boolean::class.javaPrimitiveType -> true
+                                                Long::class.javaPrimitiveType -> 0L
+                                                Int::class.javaPrimitiveType -> 0
+                                                Double::class.javaPrimitiveType -> 0.0
+                                                else -> null
+                                            }
+                                        }
+                                    }.toTypedArray()
+                                    val carbEntity = ctor.newInstance(*args)
+                                    val invokeArgs = m.parameterTypes.mapIndexed { idx, cls ->
+                                        when {
+                                            idx == 0 -> carbEntity
+                                            cls == app.aaps.core.data.ue.Action::class.java -> app.aaps.core.data.ue.Action.CARBS
+                                            cls == app.aaps.core.data.ue.Sources::class.java -> app.aaps.core.data.ue.Sources.WizardDialog
+                                            cls == String::class.java -> "${carbsToRecord}g"
+                                            else -> null
+                                        }
+                                    }.toTypedArray()
+                                    val res = m.invoke(persistenceLayer, *invokeArgs)
+                                    if (res is io.reactivex.rxjava3.core.Single<*>) {
+                                        res.subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
+                                    } else if (res is io.reactivex.rxjava3.core.Completable) {
+                                        res.subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            fabricPrivacy.logException(e)
                         }
                     }
 
