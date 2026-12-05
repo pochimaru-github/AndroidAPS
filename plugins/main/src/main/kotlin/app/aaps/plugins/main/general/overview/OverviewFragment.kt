@@ -744,6 +744,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
                     }
                 }
+                val spFinal = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
+                val finalMaxMgdl = spFinal.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
+                val finalMaxY = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) finalMaxMgdl else finalMaxMgdl * Constants.MGDL_TO_MMOLL
+                binding.graphsLayout.bgGraph.viewport.isYAxisBoundsManual = true
+                binding.graphsLayout.bgGraph.viewport.setMinY(0.0)
+                binding.graphsLayout.bgGraph.viewport.setMaxY(maxOf(finalMaxY, overviewData.maxBgValue))
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
             } catch (_: Exception) {}
         } catch (e: Exception) {
