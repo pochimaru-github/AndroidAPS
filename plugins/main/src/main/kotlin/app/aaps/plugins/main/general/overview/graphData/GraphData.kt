@@ -170,11 +170,7 @@ class GraphData @Inject constructor(
         val iobPred1 = overviewData.iobPredictions1Series as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
         iobPred1.color = android.graphics.Color.parseColor("#FFB300")
         addSeries(iobPred1)
-        val iobPred2 = overviewData.iobPredictions2Series as? PointsWithLabelGraphSeries<DataPointWithLabelInterface>
-        if (iobPred2 != null) {
-            iobPred2.color = android.graphics.Color.parseColor("#FFB300")
-            addSeries(iobPred2)
-        }
+        //addSeries(overviewData.iobPredictions2Series)
     }
 
     // scale in % of vertical size (like 0.3)
