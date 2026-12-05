@@ -55,10 +55,19 @@ class GraphData @Inject constructor(
         addSeries(overviewData.bucketedGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
     }
 
+    private fun getConfiguredMaxY(): Double {
+        val sp = graph.context.getSharedPreferences("mdi_graph_prefs", Context.MODE_PRIVATE)
+        val savedMgdl = sp.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
+        return if (units == GlucoseUnit.MGDL) savedMgdl else savedMgdl * app.aaps.core.data.configuration.Constants.MGDL_TO_MMOLL
+    }
+
     fun addBgReadings(addPredictions: Boolean, context: Context?) {
+        val configuredMax = getConfiguredMaxY()
         maxY = if (overviewData.bgReadingsArray.isEmpty()) {
-            if (units == GlucoseUnit.MGDL) 180.0 else 10.0
-        } else overviewData.maxBgValue
+            configuredMax
+        } else {
+            max(configuredMax, overviewData.maxBgValue)
+        }
         minY = 0.0
         addSeries(overviewData.bgReadingGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
         if (addPredictions) addSeries(overviewData.predictionsGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
@@ -80,10 +89,8 @@ class GraphData @Inject constructor(
     }
 
     fun addBasals() {
-        overviewData.basalScale.multiplier = 1.0 // get unscaled Y-values for max calculation
-        maxY = max(maxY, preferences.get(UnitDoubleKey.OverviewHighMark))
-        val scale = preferences.get(UnitDoubleKey.OverviewLowMark) / maxY / 1.2
-        overviewData.basalScale.multiplier = maxY * scale / 0.1
+        overviewData.basalScale.multiplier = 1.0
+        maxY = max(maxY, getConfiguredMaxY())
     }
 
     fun addTargetLine() {
@@ -95,17 +102,18 @@ class GraphData @Inject constructor(
     }
 
     fun addTreatments(context: Context?) {
-        maxY = maxOf(maxY, overviewData.maxTreatmentsValue)
+        maxY = maxOf(maxY, getConfiguredMaxY())
         val tsSeries = overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
         val origValues = tsSeries.getValues(0.0, Double.MAX_VALUE)
         val newList = ArrayList<DataPointWithLabelInterface>()
         var prevX = -1.0
         var stack = 0
+        val stepY = maxY * 0.075
         while (origValues.hasNext()) {
             val p = origValues.next()
             if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
                 stack++
-                val shiftedY = (p.y + stack * 16.0).coerceAtMost(maxY - 12.0)
+                val shiftedY = (p.y + stack * stepY).coerceAtMost(maxY - stepY)
                 val wrapped = object : DataPointWithLabelInterface by p {
                     override fun getY(): Double = shiftedY
                 }
@@ -134,7 +142,7 @@ class GraphData @Inject constructor(
     }
 
     fun addTherapyEvents() {
-        maxY = maxOf(maxY, overviewData.maxTherapyEventValue)
+        maxY = maxOf(maxY, getConfiguredMaxY())
         addSeries(overviewData.therapyEventSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
     }
 
