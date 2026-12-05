@@ -68,11 +68,13 @@ open class NumberPicker(context: Context, attrs: AttributeSet? = null) : LinearL
 
     private fun Boolean.toVisibility() = if (this) VISIBLE else GONE
     private fun stringToDouble(inputString: String?, defaultValue: Double = 0.0): Double {
-        var input = inputString ?: return defaultValue
+        var input = inputString?.trim() ?: return defaultValue
         var result = defaultValue
         input = input.replace(",", ".")
         input = input.replace("−", "-")
-        if (input == "") return defaultValue
+        if (input.startsWith(".")) input = "0$input"
+        if (input.startsWith("-.")) input = "-0.${input.substring(2)}"
+        if (input == "" || input == "-" || input == "0." || input == "-0.") return defaultValue
         try {
             result = input.toDouble()
         } catch (_: Exception) {
