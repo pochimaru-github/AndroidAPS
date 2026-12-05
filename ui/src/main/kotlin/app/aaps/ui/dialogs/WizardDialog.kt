@@ -919,7 +919,7 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-        // Time Offset（-360〜0 min・5分刻み・入力し忘れ遡り専用）行をmdiHybridPanel下部に追加
+        // Time Offset（-360〜0 min・5分刻み・符号なし入力時は自動でマイナス扱い）行をmdiHybridPanel下部に追加
         if (wizardTimeOffsetPicker == null) {
             val offsetPicker = app.aaps.core.ui.elements.NumberPicker(requireContext())
             val offsetWatcher = object : TextWatcher {
@@ -930,15 +930,29 @@ class WizardDialog : DaggerDialogFragment() {
                     val raw = s.toString().trim()
                     if (raw.isEmpty() || raw == "-") return
                     val parsed = SafeParse.stringToDouble(raw).toInt()
-                    wizardTimeOffsetMins = parsed.coerceIn(-360, 0)
-                    if (parsed < -360 || parsed > 0) {
-                        isUpdatingPickers = true
-                        offsetPicker.value = wizardTimeOffsetMins.toDouble()
-                        isUpdatingPickers = false
-                    }
+                    val negVal = if (parsed > 0) -parsed else parsed
+                    wizardTimeOffsetMins = negVal.coerceIn(-360, 0)
+                    offsetPicker.currentValue = wizardTimeOffsetMins.toDouble()
                 }
             }
             offsetPicker.setParams(0.0, -360.0, 0.0, 5.0, DecimalFormat("0"), true, binding.okcancel.ok, offsetWatcher)
+
+            val offsetEt = offsetPicker.findViewById<android.widget.EditText>(offsetPicker.editTextId)
+            offsetEt?.setOnFocusChangeListener { v, hasFocus ->
+                if (!hasFocus && v is android.widget.EditText) {
+                    val raw = v.text.toString().trim()
+                    if (raw.isNotEmpty() && raw != "-") {
+                        val parsed = SafeParse.stringToDouble(raw).toInt()
+                        val negVal = (if (parsed > 0) -parsed else parsed).coerceIn(-360, 0)
+                        wizardTimeOffsetMins = negVal
+                        isUpdatingPickers = true
+                        offsetPicker.value = negVal.toDouble()
+                        isUpdatingPickers = false
+                    }
+                } else if (hasFocus && v is android.widget.EditText) {
+                    v.post { v.selectAll() }
+                }
+            }
 
             val offsetRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
