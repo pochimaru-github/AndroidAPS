@@ -200,6 +200,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         binding.graphsLayout.scaleButton.text = overviewMenus.scaleString(overviewData.rangeToDisplay)
 
         binding.graphsLayout.chartMenuButton.visibility = preferences.simpleMode.not().toVisibility()
+        binding.graphsLayout.chartMenuButton.setOnLongClickListener {
+            showYAxisMaxDialog()
+            true
+        }
+        binding.graphsLayout.scaleButton.setOnLongClickListener {
+            showYAxisMaxDialog()
+            true
+        }
 
         binding.activeProfile.setOnClickListener(this)
         binding.activeProfile.setOnLongClickListener(this)
@@ -553,20 +561,21 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         timePoints.add(rightEdgeMs)
 
                         val rateList = ArrayList<Pair<Long, Double>>()
-                        var maxRate = 0.05
                         for (ts in timePoints) {
                             var sumRate = 0.0
                             for (d in doses) {
                                 sumRate += calcLongActingRate(d, (ts - d.startMs) / 3600_000.0)
                             }
-                            if (sumRate > maxRate) maxRate = sumRate
                             rateList.add(Pair(ts, sumRate))
                         }
 
-                        val basalBandMaxHeight = (baseMaxY - baseMinY) * 0.22
+                        // 固定スケール（0.15 U/h を基準高さ）にすることでLantus(24h)がTresiba(42h)の約2倍の高さで表示される
+                        val fixedRefRate = 0.15
+                        val basalBandMaxHeight = (baseMaxY - baseMinY) * 0.24
                         val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                         for ((ts, r) in rateList) {
-                            val yVal = if (r <= 0.0) 0.0 else baseMinY + (r / maxRate) * basalBandMaxHeight
+                            val ratio = (r / fixedRefRate).coerceIn(0.0, 1.5)
+                            val yVal = if (r <= 0.0) 0.0 else baseMinY + ratio * basalBandMaxHeight
                             basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
                         }
                         if (basalPoints.size >= 2) {
@@ -721,6 +730,25 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         } catch (e: Exception) {
             fabricPrivacy.logException(e)
         }
+    }
+
+    private fun showYAxisMaxDialog() {
+        val ctxSafe = context ?: return
+        val sp = ctxSafe.getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
+        val curMax = sp.getFloat("y_axis_max_mgdl", 280f).toInt()
+        val options = arrayOf("240 mg/dL", "280 mg/dL (Default)", "320 mg/dL", "360 mg/dL", "400 mg/dL")
+        val values = floatArrayOf(240f, 280f, 320f, 360f, 400f)
+        val checkedIdx = values.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 1 }
+
+        androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
+            .setTitle("Graph Y-Axis Max (mg/dL)")
+            .setSingleChoiceItems(options, checkedIdx) { dialog, which ->
+                sp.edit().putFloat("y_axis_max_mgdl", values[which]).apply()
+                dialog.dismiss()
+                updateGraph()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun updateNotification() {
