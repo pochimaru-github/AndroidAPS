@@ -333,19 +333,20 @@ class WizardDialog : DaggerDialogFragment() {
                     var humulinRNow = calcHumulinR
 
                     if (carbsToRecord > 0) {
-                        val specificProfile = profileFunction.getProfile()
-                        if (specificProfile != null) {
-                            val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
-                            val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
-                            val teCarbs = app.aaps.core.data.model.TE(
-                                timestamp = carbTs,
-                                type = app.aaps.core.data.model.TE.Type.CARBS,
-                                carbs = carbsToRecord.toDouble(),
-                                note = binding.notesLayout.notes.text.toString(),
-                                glucoseUnit = profileFunction.getUnits()
-                            )
-                            persistenceLayer.insertOrUpdateTherapyEvent(teCarbs).subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
-                        }
+                        val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
+                        val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
+                        val csCarbs = app.aaps.core.data.model.CS(
+                            timestamp = carbTs,
+                            amount = carbsToRecord.toDouble(),
+                            duration = 0L,
+                            notes = binding.notesLayout.notes.text.toString()
+                        )
+                        persistenceLayer.insertOrUpdateCarbs(
+                            carbs = csCarbs,
+                            action = app.aaps.core.data.ue.Action.CARBS,
+                            source = app.aaps.core.data.ue.Sources.WizardDialog,
+                            note = "${carbsToRecord}g"
+                        ).subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
                     }
 
                     // Time Offset がプラス（未来予定）のときはDBへ自動登録せず、設定内容入り時計アラームのみ起動
