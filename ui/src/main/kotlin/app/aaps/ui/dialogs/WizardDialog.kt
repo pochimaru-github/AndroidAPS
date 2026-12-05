@@ -82,6 +82,7 @@ class WizardDialog : DaggerDialogFragment() {
     @Inject lateinit var decimalFormatter: DecimalFormatter
     @Inject lateinit var bolusWizardProvider: Provider<BolusWizard>
     @Inject lateinit var lastBgData: LastBgData
+    @Inject lateinit var commandQueue: app.aaps.core.interfaces.queue.CommandQueue
 
     private val handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
 
@@ -275,7 +276,7 @@ class WizardDialog : DaggerDialogFragment() {
                 val capturedT3 = split3DelayMinutes
                 val capturedCount = splitCount
                 val carbTimeVal = SafeParse.stringToInt(binding.carbTimeInput.text)
-                val timeOffsetVal = wizardTimeOffsetMins.coerceIn(-360, 360)
+                val timeOffsetVal = wizardTimeOffsetMins.coerceIn(-360, 0)
                 val carbsToRecord = SafeParse.stringToInt(binding.carbsInput.text)
                 val hasSplitAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
 
@@ -299,7 +300,7 @@ class WizardDialog : DaggerDialogFragment() {
                     if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) addSplitCalc(captured3Type, capturedU3)
                 }
 
-                // 確認ダイアログ表示内容をINSULIN画面と統一（後打ち予定であることが誤解なく伝わる表記）
+                // 確認ダイアログ表示内容（INSULIN画面と統一）
                 val confirmLines = mutableListOf<String>()
                 if (calcLyumjev > 0.0) {
                     confirmLines.add("Ultra-Rapid (Lyumjev) : " + "${decimalFormatter.to1Decimal(calcLyumjev)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
@@ -314,10 +315,7 @@ class WizardDialog : DaggerDialogFragment() {
                     confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
                 }
                 val baseEventTs = dateUtil.now() + timeOffsetVal * 60_000L
-                if (timeOffsetVal > 0) {
-                    confirmLines.add(rh.gs(app.aaps.core.ui.R.string.alarminxmin, timeOffsetVal).formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
-                    confirmLines.add("Scheduled Time: " + dateUtil.dateAndTimeString(baseEventTs) + " (Alarm only / Not saved to DB)")
-                } else if (timeOffsetVal < 0) {
+                if (timeOffsetVal < 0) {
                     confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(baseEventTs))
                 }
                 if (hasSplitAlarms) {
@@ -328,95 +326,26 @@ class WizardDialog : DaggerDialogFragment() {
                     if (hasSplitAlarms) {
                         setSplitBolusAlarms(scheduledSplitSteps, timeOffsetVal)
                     }
-                    var lyumjevNow = calcLyumjev
-                    var novoRapidNow = calcNovoRapid
-                    var humulinRNow = calcHumulinR
+                    val lyumjevNow = calcLyumjev
+                    val novoRapidNow = calcNovoRapid
+                    val humulinRNow = calcHumulinR
 
+                    // CarbsDialog.kt と同じ正規の Carbs 保存処理（DetailedBolusInfo + commandQueue.bolus）
                     if (carbsToRecord > 0) {
                         val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
                         val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
-                        val noteStr = binding.notesLayout.notes.text.toString()
-                        try {
-                            val m = persistenceLayer.javaClass.methods.firstOrNull { it.name == "insertOrUpdateCarbs" }
-                            val carbParamType = m?.parameterTypes?.firstOrNull()
-                            if (m != null && carbParamType != null) {
-                                val ctor = carbParamType.constructors.firstOrNull { c ->
-                                    val pts = c.parameterTypes
-                                    pts.size >= 3 &&
-                                        pts[0] == Long::class.javaPrimitiveType &&
-                                        (pts[1] == Double::class.javaPrimitiveType || pts[1] == Int::class.javaPrimitiveType)
-                                }
-                                if (ctor != null) {
-                                    val args = ctor.parameterTypes.mapIndexed { idx, cls ->
-                                        when (idx) {
-                                            0 -> carbTs
-                                            1 -> if (cls == Double::class.javaPrimitiveType) carbsToRecord.toDouble() else carbsToRecord
-                                            2 -> 0L
-                                            else -> when (cls) {
-                                                String::class.java -> noteStr
-                                                Boolean::class.javaPrimitiveType -> true
-                                                Long::class.javaPrimitiveType -> 0L
-                                                Int::class.javaPrimitiveType -> 0
-                                                Double::class.javaPrimitiveType -> 0.0
-                                                else -> null
-                                            }
-                                        }
-                                    }.toTypedArray()
-                                    val carbEntity = ctor.newInstance(*args)
-                                    val invokeArgs = m.parameterTypes.mapIndexed { idx, cls ->
-                                        when {
-                                            idx == 0 -> carbEntity
-                                            cls == app.aaps.core.data.ue.Action::class.java -> app.aaps.core.data.ue.Action.CARBS
-                                            cls == app.aaps.core.data.ue.Sources::class.java -> app.aaps.core.data.ue.Sources.WizardDialog
-                                            cls == String::class.java -> "${carbsToRecord}g"
-                                            else -> null
-                                        }
-                                    }.toTypedArray()
-                                    val res = m.invoke(persistenceLayer, *invokeArgs)
-                                    if (res is io.reactivex.rxjava3.core.Single<*>) {
-                                        res.subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
-                                    } else if (res is io.reactivex.rxjava3.core.Completable) {
-                                        res.subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
-                                    }
-                                }
-                            }
-                        } catch (e: Exception) {
-                            fabricPrivacy.logException(e)
+                        val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
+                            it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                            it.carbs = carbsToRecord.toDouble()
+                            it.context = context
+                            it.notes = binding.notesLayout.notes.text.toString()
+                            it.carbsTimestamp = carbTs
                         }
-                    }
-
-                    // Time Offset がプラス（未来予定）のときはDBへ自動登録せず、設定内容入り時計アラームのみ起動
-                    if (timeOffsetVal > 0 && (lyumjevNow > 0.0 || novoRapidNow > 0.0 || humulinRNow > 0.0)) {
-                        try {
-                            val cal = java.util.Calendar.getInstance()
-                            cal.add(java.util.Calendar.MINUTE, timeOffsetVal)
-                            val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
-                            val minute = cal.get(java.util.Calendar.MINUTE)
-                            val parts = mutableListOf<String>()
-                            if (lyumjevNow > 0.0) parts.add("Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U")
-                            if (novoRapidNow > 0.0) parts.add("Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U")
-                            if (humulinRNow > 0.0) parts.add("Regular ${decimalFormatter.to1Decimal(humulinRNow)}U")
-                            val alarmMsg = "Insulin: ${parts.joinToString(" + ")}"
-                            val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
-                                putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
-                                putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
-                                putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, alarmMsg)
-                                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+                        commandQueue.bolus(detailedCarbInfo, object : app.aaps.core.interfaces.queue.Callback() {
+                            override fun run() {
+                                rxBus.send(app.aaps.core.interfaces.rx.events.EventRefreshOverview("WizardDialogCarbs", now = true))
                             }
-                            val hostActivity = activity
-                            if (hostActivity != null && !hostActivity.isFinishing) {
-                                hostActivity.startActivity(intent)
-                            } else {
-                                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                ctx.startActivity(intent)
-                            }
-                            ToastUtils.okToast(ctx, "Alarm set: ${String.format("%02d:%02d", hour, minute)} ($alarmMsg)")
-                        } catch (e: Exception) {
-                            aapsLogger.error(LTag.APS, "Failed to set future insulin alarm", e)
-                        }
-                        lyumjevNow = 0.0
-                        novoRapidNow = 0.0
-                        humulinRNow = 0.0
+                        })
                     }
 
                     val nowTs = baseEventTs
@@ -983,7 +912,7 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-        // Time Offset（-360〜+360 min・5分刻み・時計アイコン付き）行をmdiHybridPanel下部に追加
+        // Time Offset（-360〜0 min・5分刻み・入力し忘れ遡り専用）行をmdiHybridPanel下部に追加
         if (wizardTimeOffsetPicker == null) {
             val offsetPicker = app.aaps.core.ui.elements.NumberPicker(requireContext())
             val offsetWatcher = object : TextWatcher {
@@ -994,15 +923,15 @@ class WizardDialog : DaggerDialogFragment() {
                     val raw = s.toString().trim()
                     if (raw.isEmpty() || raw == "-") return
                     val parsed = SafeParse.stringToDouble(raw).toInt()
-                    wizardTimeOffsetMins = parsed.coerceIn(-360, 360)
-                    if (parsed < -360 || parsed > 360) {
+                    wizardTimeOffsetMins = parsed.coerceIn(-360, 0)
+                    if (parsed < -360 || parsed > 0) {
                         isUpdatingPickers = true
                         offsetPicker.value = wizardTimeOffsetMins.toDouble()
                         isUpdatingPickers = false
                     }
                 }
             }
-            offsetPicker.setParams(0.0, -360.0, 360.0, 5.0, DecimalFormat("0"), true, binding.okcancel.ok, offsetWatcher)
+            offsetPicker.setParams(0.0, -360.0, 0.0, 5.0, DecimalFormat("0"), true, binding.okcancel.ok, offsetWatcher)
 
             val offsetRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
@@ -1044,14 +973,14 @@ class WizardDialog : DaggerDialogFragment() {
             wizardTimeOffsetPicker
         ).forEach { enableDirectInput(it) }
 
-        // Splitモード内の日本語ラベルをすべて英語に統一（ⓘヘルプダイアログは日本語のまま保持）
+        // Splitモード内の日本語ラベルをすべて英語に統一（Delayの単位表記を省きヘルプで案内・ⓘヘルプダイアログは日本語のまま保持）
         fun localizeSplitLabelsToEnglish(v: View) {
             if (v is android.widget.TextView) {
                 val txt = v.text?.toString()?.trim() ?: ""
                 when {
                     txt == "種類" || txt.startsWith("種類") -> v.text = "Type"
                     txt == "単位" || txt.startsWith("単位") -> v.text = "Units"
-                    txt.startsWith("時間") -> v.text = "Delay (min)"
+                    txt.startsWith("時間") -> v.text = "Delay"
                     txt == "今" || txt.contains("今") || txt == "0分" -> v.text = "Now"
                 }
                 if (v.parent !is app.aaps.core.ui.elements.NumberPicker) {
