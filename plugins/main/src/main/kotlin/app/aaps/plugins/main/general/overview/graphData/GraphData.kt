@@ -105,12 +105,11 @@ class GraphData @Inject constructor(
             val p = origValues.next()
             if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
                 stack++
-                val shiftedY = p.y + stack * 26.0
+                val shiftedY = (p.y + stack * 16.0).coerceAtMost(maxY - 12.0)
                 val wrapped = object : DataPointWithLabelInterface by p {
                     override fun getY(): Double = shiftedY
                 }
                 newList.add(wrapped)
-                maxY = maxOf(maxY, shiftedY + 15.0)
             } else {
                 stack = 0
                 newList.add(p)
@@ -165,12 +164,17 @@ class GraphData @Inject constructor(
         overviewData.iobScale.multiplier = maxY * scale / overviewData.maxIobValueFound
         val iobS = overviewData.iobSeries as FixedLineGraphSeries<ScaledDataPoint>
         iobS.color = android.graphics.Color.parseColor("#FFB300")
+        iobS.isDrawBackground = true
         iobS.backgroundColor = android.graphics.Color.argb(95, 255, 179, 0)
         addSeries(iobS)
         val iobPred1 = overviewData.iobPredictions1Series as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
         iobPred1.color = android.graphics.Color.parseColor("#FFB300")
         addSeries(iobPred1)
-        //addSeries(overviewData.iobPredictions2Series)
+        val iobPred2 = overviewData.iobPredictions2Series as? PointsWithLabelGraphSeries<DataPointWithLabelInterface>
+        if (iobPred2 != null) {
+            iobPred2.color = android.graphics.Color.parseColor("#FFB300")
+            addSeries(iobPred2)
+        }
     }
 
     // scale in % of vertical size (like 0.3)
