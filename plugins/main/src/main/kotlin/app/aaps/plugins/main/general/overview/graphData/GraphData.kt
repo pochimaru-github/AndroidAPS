@@ -102,24 +102,28 @@ class GraphData @Inject constructor(
         val origValues = tsSeries.getValues(0.0, Double.MAX_VALUE)
         val newList = ArrayList<DataPointWithLabelInterface>()
         val origBolusList = ArrayList<BolusDataPoint>()
-        var prevX = -1.0
+        var prevBolusX = -1.0
         var stack = 0
-        val stepY = maxY * 0.075
+        val stepY = maxY * 0.038
         while (origValues.hasNext()) {
             val p = origValues.next()
-            if (p is BolusDataPoint) origBolusList.add(p)
-            if (prevX > 0.0 && abs(p.x - prevX) <= 15 * 60_000.0) {
-                stack++
-                val shiftedY = (p.y + stack * stepY).coerceAtMost(maxY - stepY)
-                val wrapped = object : DataPointWithLabelInterface by p {
-                    override fun getY(): Double = shiftedY
+            if (p is BolusDataPoint) {
+                origBolusList.add(p)
+                if (prevBolusX > 0.0 && abs(p.x - prevBolusX) <= 15 * 60_000.0) {
+                    stack++
+                    val shiftedY = (p.y + stack * stepY).coerceAtMost(maxY - stepY)
+                    val wrapped = object : DataPointWithLabelInterface by p {
+                        override fun getY(): Double = shiftedY
+                    }
+                    newList.add(wrapped)
+                } else {
+                    stack = 0
+                    newList.add(p)
                 }
-                newList.add(wrapped)
+                prevBolusX = p.x
             } else {
-                stack = 0
                 newList.add(p)
             }
-            prevX = p.x
         }
         if (newList.isNotEmpty()) {
             tsSeries.resetData(newList.toTypedArray())
