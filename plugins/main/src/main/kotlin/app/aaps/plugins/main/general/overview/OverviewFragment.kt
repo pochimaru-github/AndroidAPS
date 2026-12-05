@@ -658,19 +658,56 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
             } catch (_: Exception) {}
 
-            // 4. 未来IOB減衰カーブ（水色）＋ インスリン活性カーブ（白色ピーク山）＋ 同時刻ラベル縦ずらし
+            // 4. 未来IOB減衰カーブ（水色・5h/7h個別DIA合算）＋ インスリン活性カーブ（白色ピーク山）
             try {
                 val nowMs = dateUtil.now()
-                val baseIob = iobCobCalculator.calculateIobFromBolus().iob
+                val boluses: List<app.aaps.core.data.model.BS> = try {
+                    val m = persistenceLayer.javaClass.methods.firstOrNull {
+                        it.name.contains("Bolus", ignoreCase = true) &&
+                            it.parameterTypes.size == 3 &&
+                            it.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                            it.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                            it.parameterTypes[2] == Boolean::class.javaPrimitiveType
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    (m?.invoke(persistenceLayer, overviewData.fromTime - 7 * 3600_000L, displayEndTime, false) as? List<app.aaps.core.data.model.BS>) ?: emptyList()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+
+                fun calcOrefIob(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
+                    if (minsSince < 0.0 || bolusAmount <= 0.0) return 0.0
+                    if (minsSince >= endMins) return 0.0
+                    val tau = peakMins * (1.0 - peakMins / endMins) / (1.0 - 2.0 * peakMins / endMins)
+                    val a = 2.0 * tau / endMins
+                    val s = 1.0 / (1.0 - a + (1.0 + a) * kotlin.math.exp(-endMins / tau))
+                    val iobFrac = 1.0 - s * (1.0 - a) * ((minsSince * minsSince / (tau * endMins * (1.0 - a)) - minsSince / tau - 1.0) * kotlin.math.exp(-minsSince / tau) + 1.0)
+                    return bolusAmount * iobFrac.coerceIn(0.0, 1.0)
+                }
+
+                val baseIob = boluses.sumOf { b ->
+                    val mins = (nowMs - b.timestamp) / 60_000.0
+                    val peakM = ((b.icfg?.peak ?: (75 * 60_000L)) / 60_000.0).coerceIn(20.0, 180.0)
+                    val endM = ((b.icfg?.insulinEndTime ?: (5 * 3600_000L)) / 60_000.0).coerceIn(120.0, 480.0)
+                    calcOrefIob(b.amount, mins, peakM, endM)
+                }.let { if (it > 0.0) it else iobCobCalculator.calculateIobFromBolus().iob }
+
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 10 * 60 * 1000L
                 val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound, baseIob)
-                val diaMs = 5.0 * 3600_000.0
                 var t = nowMs
                 while (t <= displayEndTime) {
-                    val elapsedRatio = ((t - nowMs).toDouble() / diaMs).coerceIn(0.0, 1.0)
-                    val remainingRatio = (1.0 - elapsedRatio) * (1.0 - elapsedRatio)
-                    val iobAtT = baseIob * remainingRatio
+                    val iobAtT = if (boluses.isNotEmpty()) {
+                        boluses.sumOf { b ->
+                            val mins = (t - b.timestamp) / 60_000.0
+                            val peakM = ((b.icfg?.peak ?: (75 * 60_000L)) / 60_000.0).coerceIn(20.0, 180.0)
+                            val endM = ((b.icfg?.insulinEndTime ?: (5 * 3600_000L)) / 60_000.0).coerceIn(120.0, 480.0)
+                            calcOrefIob(b.amount, mins, peakM, endM)
+                        }
+                    } else {
+                        val elapsedRatio = ((t - nowMs).toDouble() / (5.0 * 3600_000.0)).coerceIn(0.0, 1.0)
+                        baseIob * (1.0 - elapsedRatio) * (1.0 - elapsedRatio)
+                    }
                     val scaledY = baseMinY + (iobAtT / maxIobScale) * bandHeight
                     futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(baseMinY)))
                     t += stepMs
@@ -683,20 +720,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         backgroundColor = android.graphics.Color.argb(65, 41, 182, 246)
                     }
                     binding.graphsLayout.bgGraph.addSeries(futureIobSeries)
-                }
-
-                val boluses: List<app.aaps.core.data.model.BS> = try {
-                    val m = persistenceLayer.javaClass.methods.firstOrNull {
-                        it.name.contains("Bolus", ignoreCase = true) &&
-                            it.parameterTypes.size == 3 &&
-                            it.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                            it.parameterTypes[1] == Long::class.javaPrimitiveType &&
-                            it.parameterTypes[2] == Boolean::class.javaPrimitiveType
-                    }
-                    @Suppress("UNCHECKED_CAST")
-                    (m?.invoke(persistenceLayer, overviewData.fromTime - 5 * 3600_000L, displayEndTime, false) as? List<app.aaps.core.data.model.BS>) ?: emptyList()
-                } catch (_: Exception) {
-                    emptyList()
                 }
 
                 if (boluses.isNotEmpty()) {
