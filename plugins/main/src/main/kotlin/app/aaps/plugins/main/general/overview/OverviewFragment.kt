@@ -272,8 +272,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .subscribe({
                            overviewData.rangeToDisplay = it.hours
                            val nowMs = dateUtil.now()
-                           overviewData.endTime = nowMs
-                           overviewData.fromTime = nowMs - it.hours * 3600_000L
+                           val halfSpanMs = (it.hours * 3600_000L) / 2L
+                           overviewData.fromTime = nowMs - halfSpanMs
+                           overviewData.endTime = nowMs + halfSpanMs
                            preferences.put(IntNonKey.RangeToDisplay, it.hours)
                            _binding?.graphsLayout?.scaleButton?.text = overviewMenus.scaleString(it.hours)
                            rxBus.send(EventPreferenceChange(IntNonKey.RangeToDisplay.key))
@@ -442,8 +443,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private fun updateGraph() {
         if (!isAdded || _binding == null) return
         try {
-            val futureMarginMs = 5 * 60 * 60 * 1000L
-            val displayEndTime = overviewData.endTime + futureMarginMs
+            val hours = overviewData.rangeToDisplay.coerceIn(1, 24)
+            val nowForRange = dateUtil.now()
+            val halfSpanMs = (hours * 3600_000L) / 2L
+            overviewData.fromTime = nowForRange - halfSpanMs
+            overviewData.endTime = nowForRange + halfSpanMs
+            val displayEndTime = overviewData.endTime
+            binding.graphsLayout.scaleButton.text = overviewMenus.scaleString(hours)
+
             val graphData = graphDataProvider.get().with(binding.graphsLayout.bgGraph, overviewData)
             graphData.formatAxis(overviewData.fromTime, displayEndTime)
             
@@ -455,14 +462,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     graphData.addInRangeArea(overviewData.fromTime, displayEndTime, lowTarget, highTarget)
                 }
             } catch (_: Exception) {}
-
-            val hours = overviewData.rangeToDisplay.coerceIn(1, 24)
-            val nowForRange = dateUtil.now()
-            if (overviewData.endTime <= 0L || kotlin.math.abs((overviewData.endTime - overviewData.fromTime) - hours * 3600_000L) > 10 * 60_000L) {
-                overviewData.endTime = nowForRange
-                overviewData.fromTime = nowForRange - hours * 3600_000L
-            }
-            binding.graphsLayout.scaleButton.text = overviewMenus.scaleString(hours)
 
             graphData.addBgReadings(true, context)
             graphData.addTargetLine()
