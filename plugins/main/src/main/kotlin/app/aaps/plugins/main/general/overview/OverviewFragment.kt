@@ -569,19 +569,19 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             rateList.add(Pair(ts, sumRate))
                         }
 
-                        // 固定スケール（0.15 U/h を基準高さ）にすることでLantus(24h)がTresiba(42h)の約2倍の高さで表示される
+                        // 固定スケール（0.15 U/h を基準高さ）にし、グラフの完全な底辺（0.0）から描画
                         val fixedRefRate = 0.15
-                        val basalBandMaxHeight = (baseMaxY - baseMinY) * 0.24
+                        val basalBandMaxHeight = baseMaxY * 0.22
                         val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                         for ((ts, r) in rateList) {
                             val ratio = (r / fixedRefRate).coerceIn(0.0, 1.5)
-                            val yVal = if (r <= 0.0) 0.0 else baseMinY + ratio * basalBandMaxHeight
+                            val yVal = if (r <= 0.0) 0.0 else ratio * basalBandMaxHeight
                             basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
                         }
                         if (basalPoints.size >= 2) {
                             val longBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints.toTypedArray()).apply {
-                                color = android.graphics.Color.parseColor("#1565C0")
-                                thickness = 3
+                                color = android.graphics.Color.parseColor("#1976D2")
+                                thickness = 2
                                 isDrawBackground = true
                                 backgroundColor = android.graphics.Color.argb(145, 21, 101, 192)
                             }
@@ -738,14 +738,18 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val curMax = sp.getFloat("y_axis_max_mgdl", 280f).toInt()
         val options = arrayOf("240 mg/dL", "280 mg/dL (Default)", "320 mg/dL", "360 mg/dL", "400 mg/dL")
         val values = floatArrayOf(240f, 280f, 320f, 360f, 400f)
-        val checkedIdx = values.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 1 }
+        var selectedIdx = values.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 1 }
 
         androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
             .setTitle("Graph Y-Axis Max (mg/dL)")
-            .setSingleChoiceItems(options, checkedIdx) { dialog, which ->
-                sp.edit().putFloat("y_axis_max_mgdl", values[which]).apply()
+            .setSingleChoiceItems(options, selectedIdx) { _, which ->
+                selectedIdx = which
+            }
+            .setPositiveButton("OK") { dialog, _ ->
+                sp.edit().putFloat("y_axis_max_mgdl", values[selectedIdx]).apply()
                 dialog.dismiss()
-                updateGraph()
+                overviewData.reset()
+                refreshAll()
             }
             .setNegativeButton("Cancel", null)
             .show()
