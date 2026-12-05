@@ -483,16 +483,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val viewport = binding.graphsLayout.bgGraph.viewport
             viewport.isYAxisBoundsManual = true
             viewport.setMinY(0.0)
-            viewport.setMaxY(maxOf(configuredMaxY, overviewData.maxBgValue))
+            viewport.setMaxY(configuredMaxY)
             val baseMinY = 40.0
-            val baseMaxY = viewport.getMaxY(false).let { if (it.isNaN() || it <= baseMinY) configuredMaxY else it }
+            val baseMaxY = configuredMaxY
             val bandHeight = (baseMaxY - baseMinY) * 0.35
 
             // 1. 持効型インスリン（Lantus 24h / Tresiba 42h）の薬物動態カーブを動的に計算しグラフ完全右端まで描画
             try {
                 val graphMaxX = viewport.getMaxX(false).let { if (it.isNaN() || it <= 0.0) displayEndTime.toDouble() else it }
                 val rightEdgeMs = maxOf(displayEndTime, graphMaxX.toLong())
-                val maxDurMs = 42 * 3600_000L
+                    val maxDurMs = 42 * 3600_000L
 
                 val events = ArrayList<app.aaps.core.data.model.TE>()
                 for (m in persistenceLayer.javaClass.methods) {
@@ -746,10 +746,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
                 val spFinal = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
                 val finalMaxMgdl = spFinal.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
-                val finalMaxY = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) finalMaxMgdl else finalMaxMgdl * Constants.MGDL_TO_MMOLL
+                val isMgdl = profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL
+                val finalMaxY = if (isMgdl) finalMaxMgdl else finalMaxMgdl * Constants.MGDL_TO_MMOLL
                 binding.graphsLayout.bgGraph.viewport.isYAxisBoundsManual = true
                 binding.graphsLayout.bgGraph.viewport.setMinY(0.0)
-                binding.graphsLayout.bgGraph.viewport.setMaxY(maxOf(finalMaxY, overviewData.maxBgValue))
+                binding.graphsLayout.bgGraph.viewport.setMaxY(finalMaxY)
+                binding.graphsLayout.bgGraph.gridLabelRenderer.numVerticalLabels = maxOf(3, if (isMgdl) (finalMaxY / 40 + 1).toInt() else (finalMaxY / 2 + 1).toInt())
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
             } catch (_: Exception) {}
         } catch (e: Exception) {
