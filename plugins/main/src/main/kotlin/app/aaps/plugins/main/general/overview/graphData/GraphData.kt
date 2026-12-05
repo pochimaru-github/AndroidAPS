@@ -129,7 +129,33 @@ class GraphData @Inject constructor(
         }
         addSeries(tsSeries)
         tsSeries.setOnDataPointTapListener { _, dataPoint ->
-            if (dataPoint is BolusDataPoint) ToastUtils.infoToast(context, dataPoint.label)
+            if (dataPoint is BolusDataPoint) {
+                val origLabel = dataPoint.label
+                val category = try {
+                    val dataField = dataPoint.javaClass.getDeclaredField("data").apply { isAccessible = true }
+                    val bolusObj = dataField.get(dataPoint)
+                    val icfgField = bolusObj?.javaClass?.getDeclaredField("icfg")?.apply { isAccessible = true }
+                    val icfgObj = icfgField?.get(bolusObj)
+                    val peakField = icfgObj?.javaClass?.getDeclaredField("peak")?.apply { isAccessible = true }
+                    val peakMs = (peakField?.get(icfgObj) as? Long) ?: 0L
+                    val notesField = bolusObj?.javaClass?.getDeclaredField("notes")?.apply { isAccessible = true }
+                    val notesStr = (notesField?.get(bolusObj) as? String) ?: ""
+                    when {
+                        peakMs in 1L..(55 * 60_000L) || notesStr.contains("Lyumjev", true) || notesStr.contains("Fiasp", true) -> "Ultra-Rapid"
+                        peakMs >= 100 * 60_000L || notesStr.contains("Humulin", true) || notesStr.contains("Novolin", true) -> "Regular"
+                        peakMs > 0L || notesStr.contains("NovoRapid", true) || notesStr.contains("Humalog", true) -> "Rapid"
+                        else -> ""
+                    }
+                } catch (_: Exception) {
+                    ""
+                }
+                val displayMsg = if (category.isNotEmpty() && !origLabel.contains(category)) {
+                    "$category $origLabel"
+                } else {
+                    origLabel
+                }
+                ToastUtils.infoToast(context, displayMsg)
+            }
         }
     }
 
