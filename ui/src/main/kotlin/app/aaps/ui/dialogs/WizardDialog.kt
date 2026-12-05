@@ -276,63 +276,75 @@ class WizardDialog : DaggerDialogFragment() {
                 val capturedCount = splitCount
                 val carbTimeVal = SafeParse.stringToInt(binding.carbTimeInput.text)
                 val timeOffsetVal = wizardTimeOffsetMins.coerceIn(-360, 360)
+                val carbsToRecord = SafeParse.stringToInt(binding.carbsInput.text)
+                val hasSplitAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
 
-                val hasAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
-                val finishOk = {
-                    if (hasAlarms) {
+                var calcLyumjev = 0.0
+                var calcNovoRapid = 0.0
+                var calcHumulinR = 0.0
+                fun addSplitCalc(t: Int, u: Double) {
+                    when (t) {
+                        0 -> calcLyumjev += u
+                        1 -> calcNovoRapid += u
+                        2 -> calcHumulinR += u
+                    }
+                }
+                if (!capturedSplitMode) {
+                    calcLyumjev = floorToHalf(capturedSingleUltra.coerceIn(0.0, capturedTotalPen))
+                    calcNovoRapid = floorToHalf(capturedSingleRapid.coerceIn(0.0, capturedTotalPen))
+                    calcHumulinR = floorToHalf(capturedSingleRegular.coerceIn(0.0, capturedTotalPen))
+                } else {
+                    if (capturedU1 > 0.0) addSplitCalc(captured1Type, capturedU1)
+                    if (capturedU2 > 0.0 && capturedT2 == 0) addSplitCalc(captured2Type, capturedU2)
+                    if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) addSplitCalc(captured3Type, capturedU3)
+                }
+
+                // 確認ダイアログ表示内容をINSULIN画面と統一（後打ち予定であることが誤解なく伝わる表記）
+                val confirmLines = mutableListOf<String>()
+                if (calcLyumjev > 0.0) {
+                    confirmLines.add("Ultra-Rapid (Lyumjev) : " + "${decimalFormatter.to1Decimal(calcLyumjev)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                }
+                if (calcNovoRapid > 0.0) {
+                    confirmLines.add("Rapid (NovoRapid) : " + "${decimalFormatter.to1Decimal(calcNovoRapid)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                }
+                if (calcHumulinR > 0.0) {
+                    confirmLines.add("Regular (HumulinR) : " + "${decimalFormatter.to1Decimal(calcHumulinR)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                }
+                if (carbsToRecord > 0) {
+                    confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
+                }
+                val baseEventTs = dateUtil.now() + timeOffsetVal * 60_000L
+                if (timeOffsetVal > 0) {
+                    confirmLines.add(rh.gs(app.aaps.core.ui.R.string.alarminxmin, timeOffsetVal).formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                    confirmLines.add("Scheduled Time: " + dateUtil.dateAndTimeString(baseEventTs) + " (Alarm only / Not saved to DB)")
+                } else if (timeOffsetVal < 0) {
+                    confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(baseEventTs))
+                }
+                if (hasSplitAlarms) {
+                    confirmLines.add("Split Alarms: ON (${scheduledSplitSteps.size} scheduled)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                }
+
+                val executeAfterConfirm = {
+                    if (hasSplitAlarms) {
                         setSplitBolusAlarms(scheduledSplitSteps, timeOffsetVal)
                     }
-                    var lyumjevNow = 0.0
-                    var novoRapidNow = 0.0
-                    var humulinRNow = 0.0
-                    fun addSplitNow(t: Int, u: Double) {
-                        when (t) {
-                            0 -> lyumjevNow += u
-                            1 -> novoRapidNow += u
-                            2 -> humulinRNow += u
-                        }
-                    }
-                    if (!capturedSplitMode) {
-                        lyumjevNow = floorToHalf(capturedSingleUltra.coerceIn(0.0, capturedTotalPen))
-                        novoRapidNow = floorToHalf(capturedSingleRapid.coerceIn(0.0, capturedTotalPen))
-                        humulinRNow = floorToHalf(capturedSingleRegular.coerceIn(0.0, capturedTotalPen))
-                    } else {
-                        if (capturedU1 > 0.0) addSplitNow(captured1Type, capturedU1)
-                        if (capturedU2 > 0.0 && capturedT2 == 0) addSplitNow(captured2Type, capturedU2)
-                        if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) addSplitNow(captured3Type, capturedU3)
-                    }
+                    var lyumjevNow = calcLyumjev
+                    var novoRapidNow = calcNovoRapid
+                    var humulinRNow = calcHumulinR
 
-                    val carbsToRecord = SafeParse.stringToInt(binding.carbsInput.text)
                     if (carbsToRecord > 0) {
                         val specificProfile = profileFunction.getProfile()
                         if (specificProfile != null) {
-                            context?.let { ctxSafe ->
-                                val ic = specificProfile.getIc()
-                                val fakeCorr = if (ic > 0.0) -(carbsToRecord.toDouble() / ic) else 0.0
-                                val zeroBolusCarbWizard = bolusWizardProvider.get().doCalc(
-                                    specificProfile,
-                                    profileFunction.getProfileName(),
-                                    null,
-                                    carbsToRecord,
-                                    0.0,
-                                    0.0,
-                                    fakeCorr,
-                                    100,
-                                    useBg = false,
-                                    useCob = false,
-                                    includeBolusIOB = false,
-                                    includeBasalIOB = false,
-                                    useSuperBolus = false,
-                                    useTT = false,
-                                    useTrend = false,
-                                    useAlarm = binding.alarm.isChecked,
-                                    notes = binding.notesLayout.notes.text.toString(),
-                                    carbTime = carbTimeVal + timeOffsetVal,
-                                    usePercentage = false,
-                                    totalPercentage = 100.0
-                                )
-                                zeroBolusCarbWizard.confirmAndExecute(ctxSafe)
-                            }
+                            val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
+                            val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
+                            val teCarbs = app.aaps.core.data.model.TE(
+                                timestamp = carbTs,
+                                type = app.aaps.core.data.model.TE.Type.CARBS,
+                                carbs = carbsToRecord.toDouble(),
+                                note = binding.notesLayout.notes.text.toString(),
+                                glucoseUnit = profileFunction.getUnits()
+                            )
+                            persistenceLayer.insertOrUpdateTherapyEvent(teCarbs).subscribeOn(aapsSchedulers.io).subscribe({}, fabricPrivacy::logException)
                         }
                     }
 
@@ -370,7 +382,7 @@ class WizardDialog : DaggerDialogFragment() {
                         humulinRNow = 0.0
                     }
 
-                    val nowTs = System.currentTimeMillis() + timeOffsetVal * 60_000L
+                    val nowTs = baseEventTs
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
@@ -455,10 +467,18 @@ class WizardDialog : DaggerDialogFragment() {
                         dismiss()
                     }
                 }
-                if (hasAlarms && scheduledSplitSteps.size >= 2) {
-                    Handler(android.os.Looper.getMainLooper()).postDelayed({ finishOk() }, 1500L)
+
+                val hostActivity = activity
+                if (hostActivity != null && !hostActivity.isFinishing && confirmLines.isNotEmpty()) {
+                    app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+                        hostActivity,
+                        rh.gs(app.aaps.core.ui.R.string.bolus),
+                        HtmlHelper.fromHtml(com.google.common.base.Joiner.on("<br/>").join(confirmLines)),
+                        { executeAfterConfirm() },
+                        { okClicked = false }
+                    )
                 } else {
-                    finishOk()
+                    executeAfterConfirm()
                 }
             }
         }
@@ -995,7 +1015,7 @@ class WizardDialog : DaggerDialogFragment() {
                     txt == "種類" || txt.startsWith("種類") -> v.text = "Type"
                     txt == "単位" || txt.startsWith("単位") -> v.text = "Units"
                     txt.startsWith("時間") -> v.text = "Delay (min)"
-                    txt == "今" || txt == "0分" -> v.text = "Now"
+                    txt == "今" || txt.contains("今") || txt == "0分" -> v.text = "Now"
                 }
                 if (v.parent !is app.aaps.core.ui.elements.NumberPicker) {
                     v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -1265,14 +1285,17 @@ class WizardDialog : DaggerDialogFragment() {
 
     private fun showMdiHelpDialog() {
         val message = """
-            【1回打ち（0.5U刻み・安全切り捨て）】
-            ・早い＝超々100% ／ 普通＝混合 ／ 遅い＝超速100%
-            ・「－／＋」または中央の数値タップで直接入力できます。
+            【Single（1回打ち・0.5U刻み）】
+            ・Ultra-Rapid（超々速効100%）／ Rapid（超速効100%）／ Regular（速効100%）／ Mix（3種類混合配分）を選択できます。
+            ・Mix選択時は「－／＋」または数値タップ（.5入力対応）で3種類の単位を自由に配分できます。
 
-            【分割打ち（0.5U刻み・安全切り捨て）】
-            ・種類ボタン（1:超々速効 など）をタップ：超々／超速を切替
-            ・単位数・時間（分）：「－／＋」または数値タップで直接入力できます（最後の回で自動調整・時間逆転防止付き）。
-            ・【OK】押下時：1回目の単位数のみ注入し、チェックONなら2回目以降のアラームを自動登録します。
+            【Split（分割打ち・2〜3回分割）】
+            ・Typeボタンをタップするごとに「Ultra-Rapid → Rapid → Regular」が切り替わります。
+            ・Units（単位）・Delay（分後）は直接入力可能で、Set Split Alarms をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。
+
+            【Time Offset（時間調整・時計アイコン）】
+            ・マイナス値（例：-15）：打ち忘れ・食べ忘れとして過去の時刻で即時DB保存します。
+            ・プラス値（例：+15）：後打ち予定としてインスリンはDBへ自動保存せず、設定内容を記載した時計アラームのみを登録します（鳴動後に手動で入力してください）。
         """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
