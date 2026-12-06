@@ -616,11 +616,11 @@ class WizardDialog : DaggerDialogFragment() {
                     val total = getTotalPenSafe()
                     val parsed = SafeParse.stringToDouble(raw)
                     singleManualEdited = true
-                    singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, total))
-                    val rem = floorToHalf((total - singleRapidUnits).coerceAtLeast(0.0))
-                    singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, rem))
-                    singleRegularUnits = floorToHalf((rem - singleUltraUnits).coerceAtLeast(0.0))
-                    if (parsed > total) {
+                    singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, total))
+                    val maxForRapid = floorToHalf((total - singleRegularUnits).coerceAtLeast(0.0))
+                    singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, maxForRapid))
+                    singleUltraUnits = floorToHalf((maxForRapid - singleRapidUnits).coerceAtLeast(0.0))
+                    if (parsed > maxForRapid) {
                         isUpdatingPickers = true
                         rapidPicker.value = singleRapidUnits
                         isUpdatingPickers = false
@@ -1382,10 +1382,10 @@ class WizardDialog : DaggerDialogFragment() {
                             singleRapidUnits = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
                             singleRegularUnits = 0.0
                         } else {
-                            singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, totalPen))
-                            val rem1 = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
-                            singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, rem1))
-                            singleRegularUnits = floorToHalf((rem1 - singleRapidUnits).coerceAtLeast(0.0))
+                            singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, totalPen))
+                            val remAfterReg = floorToHalf((totalPen - singleRegularUnits).coerceAtLeast(0.0))
+                            singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, remAfterReg))
+                            singleRapidUnits = floorToHalf((remAfterReg - singleUltraUnits).coerceAtLeast(0.0))
                         }
                         setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
                         singleRapidPicker?.let { setPickerValueIfNotFocused(it, singleRapidUnits) }
