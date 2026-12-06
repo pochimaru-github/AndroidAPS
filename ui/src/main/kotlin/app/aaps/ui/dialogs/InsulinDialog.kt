@@ -176,8 +176,14 @@ class InsulinDialog : DialogFragmentWithDate() {
                     }
                     c.addTextChangedListener(object : TextWatcher {
                         override fun afterTextChanged(s: Editable) {
-                            val typed = SafeParse.stringToDouble(s.toString())
-                            if (abs(picker.value - typed) > 0.001) picker.value = typed
+                            val raw = s.toString().trim()
+                            if (raw.isEmpty() || raw == "-" || raw == "." || raw == "-.") return
+                            val typed = SafeParse.stringToDouble(raw)
+                            if (c.hasFocus()) {
+                                picker.currentValue = typed
+                            } else if (abs(picker.value - typed) > 0.001) {
+                                picker.value = typed
+                            }
                         }
                         override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
                         override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
