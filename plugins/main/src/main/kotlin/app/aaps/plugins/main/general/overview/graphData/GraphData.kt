@@ -10,7 +10,7 @@ import app.aaps.core.graph.data.BolusDataPoint
 import app.aaps.core.graph.data.DataPointWithLabelInterface
 import app.aaps.core.graph.data.DeviationDataPoint
 import app.aaps.core.graph.data.DoubleDataPoint
-import app.aaps.core.graph.data.EffectiveProfileSwitchDataPoint
+import app.aaps.core.graph.data.EffectiveProfi    leSwitchDataPoint
 import app.aaps.core.graph.data.FixedLineGraphSeries
 import app.aaps.core.graph.data.GlucoseValueDataPoint
 import app.aaps.core.graph.data.LineGraphSeries
@@ -101,23 +101,50 @@ class GraphData @Inject constructor(
         val tsSeries = overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
         val origValues = tsSeries.getValues(0.0, Double.MAX_VALUE)
         val newList = ArrayList<DataPointWithLabelInterface>()
-        val origBolusList = ArrayList<BolusDataPoint>()
+        val bolusInfoMap = ArrayList<Pair<Double, String>>()
+
+        fun formatPointInfo(pt: DataPointWithLabelInterface): String {
+            val orig = pt.label
+            val category = try {
+                val dataField = pt.javaClass.getDeclaredField("data").apply { isAccessible = true }
+                val bolusObj = dataField.get(pt)
+                val icfgField = bolusObj?.javaClass?.getDeclaredField("icfg")?.apply { isAccessible = true }
+                val icfgObj = icfgField?.get(bolusObj)
+                val peakField = icfgObj?.javaClass?.getDeclaredField("peak")?.apply { isAccessible = true }
+                val peakMs = (peakField?.get(icfgObj) as? Long) ?: 0L
+                val notesField = bolusObj?.javaClass?.getDeclaredField("notes")?.apply { isAccessible = true }
+                val notesStr = (notesField?.get(bolusObj) as? String) ?: ""
+                when {
+                    peakMs in 1L..(55 * 60_000L) || notesStr.contains("Ultra-Rapid", true) || notesStr.contains("Lyumjev", true) || notesStr.contains("Fiasp", true) -> "Ultra-Rapid"
+                    peakMs >= 100 * 60_000L || notesStr.contains("Regular", true) || notesStr.contains("Humulin", true) || notesStr.contains("Novolin", true) -> "Regular"
+                    peakMs > 0L || notesStr.contains("Rapid", true) || notesStr.contains("NovoRapid", true) || notesStr.contains("Humalog", true) -> "Rapid"
+                    else -> ""
+                }
+            } catch (_: Exception) {
+                ""
+            }
+            return if (category.isNotEmpty() && !orig.contains(category)) "$category $orig" else orig
+        }
+
         var prevBolusX = -1.0
+        var baseStackY = 0.0
         var stack = 0
-        val stepY = maxY * 0.038
+        val stepY = maxY * 0.056
         while (origValues.hasNext()) {
             val p = origValues.next()
-            if (p is BolusDataPoint) {
-                origBolusList.add(p)
+            val isBolus = (p is BolusDataPoint) || (!p.label.contains("g", ignoreCase = true) && p.label.contains("U", ignoreCase = true)) || (!p.label.contains("g", ignoreCase = true))
+            if (isBolus) {
+                bolusInfoMap.add(Pair(p.x, formatPointInfo(p)))
                 if (prevBolusX > 0.0 && abs(p.x - prevBolusX) <= 15 * 60_000.0) {
                     stack++
-                    val shiftedY = (p.y + stack * stepY).coerceAtMost(maxY - stepY)
+                    val shiftedY = (baseStackY + stack * stepY).coerceAtMost(maxY - stepY)
                     val wrapped = object : DataPointWithLabelInterface by p {
                         override fun getY(): Double = shiftedY
                     }
                     newList.add(wrapped)
                 } else {
                     stack = 0
+                    baseStackY = p.y
                     newList.add(p)
                 }
                 prevBolusX = p.x
@@ -125,41 +152,18 @@ class GraphData @Inject constructor(
                 newList.add(p)
             }
         }
+
         if (newList.isNotEmpty()) {
             tsSeries.resetData(newList.toTypedArray())
         }
         addSeries(tsSeries)
         tsSeries.setOnDataPointTapListener { _, dataPoint ->
             val targetX = dataPoint.x
-            fun extractBolusInfo(bp: BolusDataPoint): String {
-                val orig = bp.label
-                val category = try {
-                    val dataField = bp.javaClass.getDeclaredField("data").apply { isAccessible = true }
-                    val bolusObj = dataField.get(bp)
-                    val icfgField = bolusObj?.javaClass?.getDeclaredField("icfg")?.apply { isAccessible = true }
-                    val icfgObj = icfgField?.get(bolusObj)
-                    val peakField = icfgObj?.javaClass?.getDeclaredField("peak")?.apply { isAccessible = true }
-                    val peakMs = (peakField?.get(icfgObj) as? Long) ?: 0L
-                    val notesField = bolusObj?.javaClass?.getDeclaredField("notes")?.apply { isAccessible = true }
-                    val notesStr = (notesField?.get(bolusObj) as? String) ?: ""
-                    when {
-                        peakMs in 1L..(55 * 60_000L) || notesStr.contains("Ultra-Rapid", true) || notesStr.contains("Lyumjev", true) || notesStr.contains("Fiasp", true) -> "Ultra-Rapid"
-                        peakMs >= 100 * 60_000L || notesStr.contains("Regular", true) || notesStr.contains("Humulin", true) || notesStr.contains("Novolin", true) -> "Regular"
-                        peakMs > 0L || notesStr.contains("Rapid", true) || notesStr.contains("NovoRapid", true) || notesStr.contains("Humalog", true) -> "Rapid"
-                        else -> ""
-                    }
-                } catch (_: Exception) {
-                    ""
-                }
-                return if (category.isNotEmpty() && !orig.contains(category)) "$category $orig" else orig
-            }
-
-            val sameGroup = origBolusList.filter { abs(it.x - targetX) <= 15 * 60_000.0 }
+            val sameGroup = bolusInfoMap.filter { abs(it.first - targetX) <= 15 * 60_000.0 }.map { it.second }.distinct()
             if (sameGroup.isNotEmpty()) {
-                val displayMsg = sameGroup.joinToString("\n") { extractBolusInfo(it) }
-                ToastUtils.infoToast(context, displayMsg)
-            } else if (dataPoint is BolusDataPoint) {
-                ToastUtils.infoToast(context, extractBolusInfo(dataPoint))
+                ToastUtils.infoToast(context, sameGroup.joinToString("\n"))
+            } else if (dataPoint is DataPointWithLabelInterface) {
+                ToastUtils.infoToast(context, formatPointInfo(dataPoint))
             }
         }
     }
