@@ -693,9 +693,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }.let { if (it > 0.0) it else iobCobCalculator.calculateIobFromBolus().iob }
 
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
-                val stepMs = 10 * 60 * 1000L
+                val stepMs = 5 * 60 * 1000L
                 val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound, baseIob)
-                var t = nowMs
+                val iobStartTs = if (boluses.isNotEmpty()) {
+                    maxOf(overviewData.fromTime, (boluses.minOfOrNull { it.timestamp } ?: nowMs) - 5 * 60 * 1000L)
+                } else {
+                    nowMs
+                }
+                var t = iobStartTs
                 while (t <= displayEndTime) {
                     val iobAtT = if (boluses.isNotEmpty()) {
                         boluses.sumOf { b ->
@@ -797,8 +802,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .setPositiveButton("OK") { dialog, _ ->
                 sp.edit().putFloat("y_axis_max_mgdl", values[selectedIdx]).apply()
                 dialog.dismiss()
-                overviewData.reset()
-                refreshAll()
+                updateGraph()
             }
             .setNegativeButton("Cancel", null)
             .show()
