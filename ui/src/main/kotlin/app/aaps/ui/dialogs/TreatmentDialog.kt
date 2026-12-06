@@ -182,46 +182,49 @@ class TreatmentDialog : DialogFragmentWithDate() {
                     detailedBolusInfo.insulin = insulinAfterConstraints
                     detailedBolusInfo.carbs = carbsAfterConstraints.toDouble()
                     detailedBolusInfo.context = context
-                    if (recordOnlyChecked) {
-                        if (detailedBolusInfo.insulin > 0)
-                            disposable += persistenceLayer.insertOrUpdateBolus(
-                                bolus = detailedBolusInfo.createBolus(),
+
+                    val saveTasks = mutableListOf<io.reactivex.rxjava3.core.Completable>()
+                    if (detailedBolusInfo.insulin > 0) {
+                        val bolusObj = detailedBolusInfo.createBolus().apply {
+                            icfg = app.aaps.core.data.model.ICfg(
+                                insulinLabel = "Rapid",
+                                insulinEndTime = 5 * 3600_000L,
+                                peak = 75 * 60_000L
+                            )
+                        }
+                        saveTasks.add(
+                            persistenceLayer.insertOrUpdateBolus(
+                                bolus = bolusObj,
                                 action = action,
                                 source = Sources.TreatmentDialog,
-                                note = if (insulinAfterConstraints != 0.0) rh.gs(app.aaps.core.ui.R.string.record) else ""
-                            ).subscribe()
-                        if (detailedBolusInfo.carbs > 0)
-                            disposable += persistenceLayer.insertOrUpdateCarbs(
+                                note = "Rapid ${decimalFormatter.to1Decimal(insulinAfterConstraints)}U"
+                            ).ignoreElement()
+                        )
+                    }
+                    if (detailedBolusInfo.carbs > 0) {
+                        saveTasks.add(
+                            persistenceLayer.insertOrUpdateCarbs(
                                 carbs = detailedBolusInfo.createCarbs(),
                                 action = action,
                                 source = Sources.TreatmentDialog,
-                                note = if (carbsAfterConstraints != 0) rh.gs(app.aaps.core.ui.R.string.record) else ""
-                            ).subscribe()
-                    } else {
-                        if (detailedBolusInfo.insulin > 0) {
-                            uel.log(
-                                action = action,
-                                source = Sources.TreatmentDialog,
-                                listValues = listOf(
-                                    ValueWithUnit.Insulin(insulinAfterConstraints),
-                                    ValueWithUnit.Gram(carbsAfterConstraints).takeIf { carbsAfterConstraints != 0 }
-                                ).filterNotNull()
-                            )
-                            commandQueue.bolus(detailedBolusInfo, object : Callback() {
-                                override fun run() {
-                                    if (!result.success) {
-                                        uiInteraction.runAlarm(result.comment, rh.gs(app.aaps.core.ui.R.string.treatmentdeliveryerror), app.aaps.core.ui.R.raw.boluserror)
-                                    }
-                                }
+                                note = "${carbsAfterConstraints}g"
+                            ).ignoreElement()
+                        )
+                    }
+                    if (saveTasks.isNotEmpty()) {
+                        disposable += io.reactivex.rxjava3.core.Completable.merge(saveTasks)
+                            .subscribeOn(app.aaps.core.interfaces.rx.AapsSchedulers.io)
+                            .observeOn(app.aaps.core.interfaces.rx.AapsSchedulers.main)
+                            .subscribe({
+                                activePlugin.activeOverview.overviewBus.send(
+                                    app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob("TreatmentDialog")
+                                )
+                                activePlugin.activeOverview.overviewBus.send(
+                                    app.aaps.core.interfaces.rx.events.EventRefreshOverview("TreatmentDialog", now = true)
+                                )
+                            }, { e ->
+                                aapsLogger.error(LTag.APS, "Error saving treatment", e)
                             })
-                        } else {
-                            if (detailedBolusInfo.carbs > 0)
-                                disposable += persistenceLayer.insertOrUpdateCarbs(
-                                    detailedBolusInfo.createCarbs(),
-                                    action = action,
-                                    source = Sources.TreatmentDialog
-                                ).subscribe()
-                        }
                     }
                 })
             }
