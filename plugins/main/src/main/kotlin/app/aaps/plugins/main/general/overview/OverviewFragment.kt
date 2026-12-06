@@ -877,11 +877,42 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private fun updateIobCob() {
         val iob = iobCobCalculator.calculateIobFromBolus()
         val cobInfo = iobCobCalculator.getCobInfo("OverviewFragment")
+        var cobVal = cobInfo.displayCob ?: 0.0
+        if (cobVal <= 0.0) {
+            try {
+                val nowMs = dateUtil.now()
+                val m = persistenceLayer.javaClass.methods.firstOrNull {
+                    it.name.contains("Carbs", ignoreCase = true) &&
+                        it.parameterTypes.size == 3 &&
+                        it.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                        it.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                        it.parameterTypes[2] == Boolean::class.javaPrimitiveType
+                }
+                val carbsList = m?.invoke(persistenceLayer, nowMs - 4 * 3600_000L, nowMs + 60 * 60_000L, false) as? List<*>
+                if (!carbsList.isNullOrEmpty()) {
+                    var fallbackCob = 0.0
+                    for (item in carbsList) {
+                        if (item == null) continue
+                        val tsField = item.javaClass.getDeclaredField("timestamp").apply { isAccessible = true }
+                        val amtField = item.javaClass.getDeclaredField("amount").apply { isAccessible = true }
+                        val cTs = (tsField.get(item) as? Long) ?: continue
+                        val cAmt = (amtField.get(item) as? Double) ?: continue
+                        val elapsedMins = (nowMs - cTs) / 60_000.0
+                        val durMins = (cAmt * 4.5).coerceIn(60.0, 240.0)
+                        if (elapsedMins in -60.0..durMins && cAmt > 0.0) {
+                            val remain = if (elapsedMins <= 0.0) cAmt else cAmt * (1.0 - elapsedMins / durMins)
+                            fallbackCob += remain.coerceAtLeast(0.0)
+                        }
+                    }
+                    if (fallbackCob > 0.0) cobVal = fallbackCob
+                }
+            } catch (_: Exception) {}
+        }
+        val finalCobVal = cobVal
         runOnUiThread {
             _binding?.let { b ->
                 b.infoLayout.iob.text = decimalFormatter.to2Decimal(iob.iob)
-                val cobVal = cobInfo.displayCob ?: 0.0
-                b.infoLayout.cob.text = decimalFormatter.to1Decimal(cobVal)
+                b.infoLayout.cob.text = decimalFormatter.to1Decimal(finalCobVal)
             }
         }
     }
