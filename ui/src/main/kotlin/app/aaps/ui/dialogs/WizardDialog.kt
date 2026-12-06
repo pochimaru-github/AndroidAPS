@@ -948,7 +948,9 @@ class WizardDialog : DaggerDialogFragment() {
                         val negVal = (if (parsed > 0) -parsed else parsed).coerceIn(-360, 0)
                         wizardTimeOffsetMins = negVal
                         isUpdatingPickers = true
-                        offsetPicker.value = negVal.toDouble()
+                        offsetPicker.currentValue = negVal.toDouble()
+                        v.setText(negVal.toString())
+                        v.setSelection(v.text?.length ?: 0)
                         isUpdatingPickers = false
                     }
                 } else if (hasFocus && v is android.widget.EditText) {
@@ -992,8 +994,7 @@ class WizardDialog : DaggerDialogFragment() {
             binding.splitU2Picker,
             binding.splitU3Picker,
             binding.splitT2Picker,
-            binding.splitT3Picker,
-            wizardTimeOffsetPicker
+            binding.splitT3Picker
         ).forEach { enableDirectInput(it) }
 
         // Splitモード内の日本語ラベルをすべて英語に統一（Delayの単位表記を省きヘルプで案内・ⓘヘルプダイアログは日本語のまま保持）
