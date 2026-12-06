@@ -306,9 +306,31 @@ class OverviewMenusImpl @Inject constructor(
     }
 
     private fun formatedText(m: CharTypeData): SpannableString {
-        return SpannableString(" ${rh.gs(m.nameId)} ").also {
-            it.setSpan(ForegroundColorSpan(rh.gac(m.attrTextId)), 0, it.length, 0)
-            it.setSpan(BackgroundColorSpan(rh.gac(m.attrId)), 0, it.length, 0)
+        val (customLabel, customBg, customFg) = when (m) {
+            CharTypeData.BAS -> Triple(
+                " Long-Acting Basal (Lantus 24h / Tresiba 42h) ",
+                android.graphics.Color.parseColor("#1565C0"),
+                android.graphics.Color.WHITE
+            )
+            CharTypeData.IOB -> Triple(
+                " Predicted IOB Decay (MDI) ",
+                android.graphics.Color.parseColor("#29B6F6"),
+                android.graphics.Color.BLACK
+            )
+            CharTypeData.ACT -> Triple(
+                " Active Insulin Curve (MDI) ",
+                android.graphics.Color.WHITE,
+                android.graphics.Color.BLACK
+            )
+            else -> Triple(
+                " ${rh.gs(m.nameId)} ",
+                rh.gac(m.attrId),
+                rh.gac(m.attrTextId)
+            )
+        }
+        return SpannableString(customLabel).also {
+            it.setSpan(ForegroundColorSpan(customFg), 0, it.length, 0)
+            it.setSpan(BackgroundColorSpan(customBg), 0, it.length, 0)
         }
     }
 
