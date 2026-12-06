@@ -54,6 +54,7 @@ class TreatmentDialog : DialogFragmentWithDate() {
     @Inject lateinit var uiInteraction: UiInteraction
     @Inject lateinit var persistenceLayer: PersistenceLayer
     @Inject lateinit var decimalFormatter: DecimalFormatter
+    @Inject lateinit var aapsSchedulers: app.aaps.core.interfaces.rx.AapsSchedulers
 
     private var queryingProtection = false
     private var _binding: DialogTreatmentBinding? = null
@@ -213,8 +214,8 @@ class TreatmentDialog : DialogFragmentWithDate() {
                     }
                     if (saveTasks.isNotEmpty()) {
                         disposable += io.reactivex.rxjava3.core.Completable.merge(saveTasks)
-                            .subscribeOn(app.aaps.core.interfaces.rx.AapsSchedulers.io)
-                            .observeOn(app.aaps.core.interfaces.rx.AapsSchedulers.main)
+                            .subscribeOn(aapsSchedulers.io)
+                            .observeOn(aapsSchedulers.main)
                             .subscribe({
                                 activePlugin.activeOverview.overviewBus.send(
                                     app.aaps.core.interfaces.rx.events.EventUpdateOverviewIobCob("TreatmentDialog")
