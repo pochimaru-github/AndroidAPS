@@ -106,7 +106,7 @@ class GraphData @Inject constructor(
         fun unwrapPoint(pt: DataPointWithLabelInterface): DataPointWithLabelInterface {
             var cur: Any = pt
             while (cur !is BolusDataPoint) {
-                val delegateField = cur.javaClass.declaredFields.firstOrNull { it.name.startsWith("$$delegate") } ?: break
+                val delegateField = cur.javaClass.declaredFields.firstOrNull { it.name.contains("delegate") } ?: break
                 delegateField.isAccessible = true
                 cur = delegateField.get(cur) ?: break
             }
