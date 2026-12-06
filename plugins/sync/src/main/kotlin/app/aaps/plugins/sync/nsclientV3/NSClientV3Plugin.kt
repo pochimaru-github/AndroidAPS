@@ -813,12 +813,22 @@ class NSClientV3Plugin @Inject constructor(
             while (workIsRunning()) Thread.sleep(5000)
         }
         rxBus.send(EventNSClientNewLog("● RUN", "Starting upload $origin"))
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork(
+        val wm = WorkManager.getInstance(context)
+        if (nsAndroidClient?.lastStatus == null) {
+            wm.beginUniqueWork(
+                "${JOB_NAME}_UPLOAD",
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequest.Builder(LoadStatusWorker::class.java).build()
+            )
+                .then(OneTimeWorkRequest.Builder(DataSyncWorker::class.java).build())
+                .enqueue()
+        } else {
+            wm.enqueueUniqueWork(
                 "${JOB_NAME}_UPLOAD",
                 ExistingWorkPolicy.REPLACE,
                 OneTimeWorkRequest.Builder(DataSyncWorker::class.java).build()
             )
+        }
     }
 
     private fun workIsRunning(workName: String = JOB_NAME): Boolean {
