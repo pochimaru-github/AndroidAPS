@@ -171,7 +171,17 @@ class GraphData @Inject constructor(
         addSeries(tsSeries)
         tsSeries.setOnDataPointTapListener { _, dataPoint ->
             val targetX = dataPoint.x
-            val sameGroup = bolusInfoMap.filter { abs(it.first - targetX) <= 15 * 60_000.0 }.map { it.second }.distinct()
+            fun sortOrder(label: String): Int = when {
+                label.startsWith("Ultra-Rapid") -> 0
+                label.startsWith("Rapid") -> 1
+                label.startsWith("Regular") -> 2
+                else -> 3
+            }
+            val sameGroup = bolusInfoMap
+                .filter { abs(it.first - targetX) <= 15 * 60_000.0 }
+                .map { it.second }
+                .distinct()
+                .sortedBy { sortOrder(it) }
             if (sameGroup.isNotEmpty()) {
                 ToastUtils.infoToast(context, sameGroup.joinToString("\n"))
             } else if (dataPoint is DataPointWithLabelInterface) {
