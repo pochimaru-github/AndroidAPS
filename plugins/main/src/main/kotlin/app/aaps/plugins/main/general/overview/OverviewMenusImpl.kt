@@ -182,13 +182,43 @@ class OverviewMenusImpl @Inject constructor(
                 }
             }
 
-            // insert header row
+            // insert header row + ⓘ ヘルプボタン
             var layoutParamsLabel = GridLayout.LayoutParams(GridLayout.spec(itemRow, 1), GridLayout.spec(0, 1))
-            val textView = TextView(v.context).also {
-                it.text = " ${rh.gs(R.string.graph_menu_divider_header)}"
-                it.maxLines = 3                                                     // don't works currently
+            val headerRowLayout = android.widget.LinearLayout(v.context).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val titleTv = TextView(v.context).also {
+                    it.text = " ${rh.gs(R.string.graph_menu_divider_header)} "
+                    it.maxLines = 3
+                }
+                val helpBtn = TextView(v.context).apply {
+                    text = " ⓘ "
+                    textSize = 16f
+                    setPadding(12, 4, 12, 4)
+                    setOnClickListener {
+                        val helpMsg = """
+                            【上段：メイングラフ表示項目】
+                            ・Predictions：血糖値予測ライン
+                            ・Treatments：ボーラス（青い三角）と食事（オレンジ丸）の記録
+                            ・Long-Acting Basal：持効型インスリン（Lantus 24h / Tresiba 42h）の基礎レート帯
+                            ・Predicted IOB Decay (MDI)：水色の残存インスリン減衰予測カーブ
+                            ・Active Insulin Curve (MDI)：白色のインスリン活性（効きの強さ）カーブ
+
+                            【下段 Graph 1〜4：サブグラフ追加】
+                            ・メイングラフの下に最大4段まで詳細グラフを追加表示できます（1〜4のチェックを入れると該当段に表示されます）。
+                            ・COB：残存炭水化物カーブ ／ Deviations・BGI：血糖変動偏差 ／ Sensitivity：インスリン感受性推移
+                        """.trimIndent()
+                        androidx.appcompat.app.AlertDialog.Builder(v.context)
+                            .setTitle("グラフ表示項目の説明")
+                            .setMessage(helpMsg)
+                            .setPositiveButton("閉じる", null)
+                            .show()
+                    }
+                }
+                addView(titleTv)
+                addView(helpBtn)
             }
-            layout.addView(textView, layoutParamsLabel)
+            layout.addView(headerRowLayout, layoutParamsLabel)
             for (i in 1..(MAX_GRAPHS - 1)) {
                 val item = TextView(v.context).also {
                     it.gravity = Gravity.CENTER
