@@ -254,11 +254,10 @@ open class NumberPicker(context: Context, attrs: AttributeSet? = null) : LinearL
                 ToastUtils.warnToast(context, R.string.you_are_on_allowed_limit)
             }
             callValueChangedListener()
-            if (!binding.editText.hasFocus()) {
+            if (!hasFocus() && !binding.editText.hasFocus()) {
                 updateEditText()
             }
             if (watcher != null) binding.editText.addTextChangedListener(watcher)
-        }
 
     val text: String
         get() = binding.editText.text.toString()
@@ -286,7 +285,11 @@ open class NumberPicker(context: Context, attrs: AttributeSet? = null) : LinearL
     }
 
     protected open fun updateEditText() {
-        if (currentValue == 0.0 && !allowZero) binding.editText.setText("") else binding.editText.setText(formatter?.format(currentValue))
+        val nextText = if (currentValue == 0.0 && !allowZero) "" else (formatter?.format(currentValue) ?: "")
+        if (binding.editText.text?.toString() != nextText) {
+            binding.editText.setText(nextText)
+        }
+        binding.editText.setSelection(binding.editText.text?.length ?: 0)
     }
 
     private fun callValueChangedListener() {
