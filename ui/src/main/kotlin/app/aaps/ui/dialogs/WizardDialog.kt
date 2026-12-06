@@ -276,7 +276,9 @@ class WizardDialog : DaggerDialogFragment() {
                 val capturedT3 = split3DelayMinutes
                 val capturedCount = splitCount
                 val carbTimeVal = SafeParse.stringToInt(binding.carbTimeInput.text)
-                val timeOffsetVal = wizardTimeOffsetMins.coerceIn(-360, 0)
+                val rawOffsetParsed = SafeParse.stringToDouble(wizardTimeOffsetPicker?.text ?: wizardTimeOffsetMins.toString()).toInt()
+                val timeOffsetVal = (if (rawOffsetParsed > 0) -rawOffsetParsed else rawOffsetParsed).coerceIn(-360, 0)
+                wizardTimeOffsetMins = timeOffsetVal
                 val carbsToRecord = SafeParse.stringToInt(binding.carbsInput.text)
                 val hasSplitAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
 
