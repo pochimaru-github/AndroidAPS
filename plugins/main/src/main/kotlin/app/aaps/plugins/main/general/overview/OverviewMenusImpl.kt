@@ -145,6 +145,10 @@ class OverviewMenusImpl @Inject constructor(
         } else {
             _setting = ArrayList<Array<Boolean>>().also { it.add(Array(OverviewMenus.CharType.entries.size) { CharTypeData.entries[it].enabledByDefault }) }
         }
+        if (_setting.isNotEmpty() && _setting[0].size > CharTypeData.ACT.ordinal) {
+            _setting[0][CharTypeData.IOB.ordinal] = true
+            _setting[0][CharTypeData.ACT.ordinal] = true
+        }
     }
 
     @SuppressLint("SetTextI18n")
