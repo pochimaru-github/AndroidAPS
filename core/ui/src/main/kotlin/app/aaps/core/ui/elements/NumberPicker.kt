@@ -258,6 +258,7 @@ open class NumberPicker(context: Context, attrs: AttributeSet? = null) : LinearL
                 updateEditText()
             }
             if (watcher != null) binding.editText.addTextChangedListener(watcher)
+        }
 
     val text: String
         get() = binding.editText.text.toString()
