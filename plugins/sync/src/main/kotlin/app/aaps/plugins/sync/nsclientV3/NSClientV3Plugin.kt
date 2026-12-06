@@ -623,17 +623,7 @@ class NSClientV3Plugin @Inject constructor(
                         dataPair.value.toNSBolus()
                     } catch (e: Exception) {
                         aapsLogger.warn(LTag.NSCLIENT, "toNSBolus fallback used for MDI bolus: ${e.message}")
-                        val bs = dataPair.value
-                        val fallbackJson = org.json.JSONObject().apply {
-                            put("eventType", "Meal Bolus")
-                            put("insulin", bs.amount)
-                            put("created_at", dateUtil.toISOString(bs.timestamp))
-                            put("date", bs.timestamp)
-                            put("enteredBy", "AndroidAPS")
-                            put("notes", bs.notes ?: (bs.icfg?.insulinLabel ?: "Bolus"))
-                            bs.ids.nightscoutId?.let { put("identifier", it) }
-                        }
-                        Json.decodeFromString(app.aaps.core.nssdk.remotemodel.NSTreatment.serializer(), fallbackJson.toString())
+                        dataPair.value.copy(icfg = null).toNSBolus()
                     }
                 }
                 is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs()
