@@ -631,14 +631,62 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
             } catch (_: Exception) {}
 
-            // 3. カーボ（糖質）消化カーブをカーボ数値と同じ赤オレンジ色で描画
+            // 3. カーボ（糖質）消化カーブをカーボ数値と同じ赤オレンジ色で描画（BGなし時の未吸収Carbsフォールバック対応）
             try {
                 val nowMs = dateUtil.now()
+                val cobPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                val stepMs = 5 * 60 * 1000L
                 val cobVal = iobCobCalculator.getCobInfo("OverviewFragment").displayCob ?: 0.0
-                if (cobVal > 0.0) {
+
+                data class CarbEntry(val ts: Long, val amt: Double, val durMs: Long)
+                val activeCarbs = ArrayList<CarbEntry>()
+                try {
+                    val m = persistenceLayer.javaClass.methods.firstOrNull {
+                        it.name.contains("Carbs", ignoreCase = true) &&
+                            it.parameterTypes.size == 3 &&
+                            it.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                            it.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                            it.parameterTypes[2] == Boolean::class.javaPrimitiveType
+                    }
+                    val carbsList = m?.invoke(persistenceLayer, overviewData.fromTime - 4 * 3600_000L, displayEndTime, false) as? List<*>
+                    if (!carbsList.isNullOrEmpty()) {
+                        for (item in carbsList) {
+                            if (item == null) continue
+                            val tsField = item.javaClass.getDeclaredField("timestamp").apply { isAccessible = true }
+                            val amtField = item.javaClass.getDeclaredField("amount").apply { isAccessible = true }
+                            val cTs = (tsField.get(item) as? Long) ?: continue
+                            val cAmt = (amtField.get(item) as? Double) ?: continue
+                            if (cAmt > 0.0) {
+                                val durMs = (cAmt * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
+                                activeCarbs.add(CarbEntry(cTs, cAmt, durMs))
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
+
+                if (activeCarbs.isNotEmpty()) {
+                    val startCobTs = maxOf(overviewData.fromTime, activeCarbs.minOf { it.ts })
+                    val endCobTs = minOf(displayEndTime, activeCarbs.maxOf { it.ts + it.durMs })
+                    val maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })
+                    var tCob = startCobTs
+                    while (tCob <= endCobTs) {
+                        var remAtT = 0.0
+                        for (c in activeCarbs) {
+                            val elapsed = tCob - c.ts
+                            if (elapsed in 0L..c.durMs) {
+                                remAtT += c.amt * (1.0 - elapsed.toDouble() / c.durMs.toDouble())
+                            }
+                        }
+                        val scaledCobY = baseMinY + (remAtT / maxCarbScale) * (bandHeight * 0.85)
+                        cobPoints.add(com.jjoe64.graphview.series.DataPoint(tCob.toDouble(), scaledCobY.coerceAtLeast(baseMinY)))
+                        tCob += stepMs
+                    }
+                    // 最後の着地点（40ライン）を追加
+                    if (endCobTs < displayEndTime) {
+                        cobPoints.add(com.jjoe64.graphview.series.DataPoint((endCobTs + stepMs).toDouble(), baseMinY))
+                    }
+                } else if (cobVal > 0.0) {
                     val cobDurationMs = (cobVal * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
-                    val cobPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
-                    val stepMs = 10 * 60 * 1000L
                     var tCob = nowMs
                     while (tCob <= nowMs + cobDurationMs) {
                         val ratio = 1.0 - ((tCob - nowMs).toDouble() / cobDurationMs.toDouble()).coerceIn(0.0, 1.0)
@@ -646,15 +694,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         cobPoints.add(com.jjoe64.graphview.series.DataPoint(tCob.toDouble(), scaledCobY.coerceAtLeast(baseMinY)))
                         tCob += stepMs
                     }
-                    if (cobPoints.size >= 2) {
-                        val cobSeries = com.jjoe64.graphview.series.LineGraphSeries(cobPoints.toTypedArray()).apply {
-                            color = android.graphics.Color.parseColor("#FF7043")
-                            thickness = 4
-                            isDrawBackground = true
-                            backgroundColor = android.graphics.Color.argb(65, 255, 112, 67)
-                        }
-                        binding.graphsLayout.bgGraph.addSeries(cobSeries)
+                }
+
+                if (cobPoints.size >= 2) {
+                    val cobSeries = com.jjoe64.graphview.series.LineGraphSeries(cobPoints.toTypedArray()).apply {
+                        color = android.graphics.Color.parseColor("#FF7043")
+                        thickness = 4
+                        isDrawBackground = true
+                        backgroundColor = android.graphics.Color.argb(65, 255, 112, 67)
                     }
+                    binding.graphsLayout.bgGraph.addSeries(cobSeries)
                 }
             } catch (_: Exception) {}
 
