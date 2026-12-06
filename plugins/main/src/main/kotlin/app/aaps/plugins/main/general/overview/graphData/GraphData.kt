@@ -103,11 +103,22 @@ class GraphData @Inject constructor(
         val newList = ArrayList<DataPointWithLabelInterface>()
         val bolusInfoMap = ArrayList<Pair<Double, String>>()
 
+        fun unwrapPoint(pt: DataPointWithLabelInterface): DataPointWithLabelInterface {
+            var cur: Any = pt
+            while (cur !is BolusDataPoint) {
+                val delegateField = cur.javaClass.declaredFields.firstOrNull { it.name.startsWith("$$delegate") } ?: break
+                delegateField.isAccessible = true
+                cur = delegateField.get(cur) ?: break
+            }
+            return (cur as? DataPointWithLabelInterface) ?: pt
+        }
+
         fun formatPointInfo(pt: DataPointWithLabelInterface): String {
-            val orig = pt.label
+            val realPt = unwrapPoint(pt)
+            val orig = realPt.label
             val category = try {
-                val dataField = pt.javaClass.getDeclaredField("data").apply { isAccessible = true }
-                val bolusObj = dataField.get(pt)
+                val dataField = realPt.javaClass.getDeclaredField("data").apply { isAccessible = true }
+                val bolusObj = dataField.get(realPt)
                 val icfgField = bolusObj?.javaClass?.getDeclaredField("icfg")?.apply { isAccessible = true }
                 val icfgObj = icfgField?.get(bolusObj)
                 val peakField = icfgObj?.javaClass?.getDeclaredField("peak")?.apply { isAccessible = true }
@@ -131,8 +142,9 @@ class GraphData @Inject constructor(
         var stack = 0
         val stepY = maxY * 0.056
         while (origValues.hasNext()) {
-            val p = origValues.next()
-            val isBolus = (p is BolusDataPoint) || (!p.label.contains("g", ignoreCase = true) && p.label.contains("U", ignoreCase = true)) || (!p.label.contains("g", ignoreCase = true))
+            val rawP = origValues.next()
+            val p = unwrapPoint(rawP)
+            val isBolus = (p is BolusDataPoint)
             if (isBolus) {
                 bolusInfoMap.add(Pair(p.x, formatPointInfo(p)))
                 if (prevBolusX > 0.0 && abs(p.x - prevBolusX) <= 15 * 60_000.0) {
