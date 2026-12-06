@@ -616,18 +616,41 @@ class NSClientV3Plugin @Inject constructor(
     ): Boolean {
         val client = nsAndroidClient ?: return false
 
-        val data = when (dataPair) {
-            is DataSyncSelector.PairBolus                  -> dataPair.value.toNSBolus()
-            is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs()
-            is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toNSBolusWizard()
-            is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toNSTemporaryTarget()
-            is DataSyncSelector.PairTherapyEvent           -> dataPair.value.toNSTherapyEvent()
-            is DataSyncSelector.PairTemporaryBasal         -> profile?.let { dataPair.value.toNSTemporaryBasal(it) } ?: return true
-            is DataSyncSelector.PairExtendedBolus          -> profile?.let { dataPair.value.toNSExtendedBolus(it) } ?: return true
-            is DataSyncSelector.PairProfileSwitch          -> dataPair.value.toNSProfileSwitch(dateUtil, decimalFormatter)
-            is DataSyncSelector.PairEffectiveProfileSwitch -> dataPair.value.toNSEffectiveProfileSwitch(dateUtil)
-            is DataSyncSelector.PairRunningMode            -> dataPair.value.toNSOfflineEvent()
-            else                                           -> null
+        val data = try {
+            when (dataPair) {
+                is DataSyncSelector.PairBolus                  -> {
+                    try {
+                        dataPair.value.toNSBolus()
+                    } catch (e: Exception) {
+                        aapsLogger.warn(LTag.NSCLIENT, "toNSBolus fallback used for MDI bolus: ${e.message}")
+                        val bs = dataPair.value
+                        val fallbackJson = org.json.JSONObject().apply {
+                            put("eventType", "Meal Bolus")
+                            put("insulin", bs.amount)
+                            put("created_at", dateUtil.toISOString(bs.timestamp))
+                            put("date", bs.timestamp)
+                            put("enteredBy", "AndroidAPS")
+                            put("notes", bs.notes ?: (bs.icfg?.insulinLabel ?: "Bolus"))
+                            bs.ids.nightscoutId?.let { put("identifier", it) }
+                        }
+                        Json.decodeFromString(app.aaps.core.nssdk.remotemodel.NSTreatment.serializer(), fallbackJson.toString())
+                    }
+                }
+                is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs()
+                is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toNSBolusWizard()
+                is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toNSTemporaryTarget()
+                is DataSyncSelector.PairTherapyEvent           -> dataPair.value.toNSTherapyEvent()
+                is DataSyncSelector.PairTemporaryBasal         -> profile?.let { dataPair.value.toNSTemporaryBasal(it) } ?: return true
+                is DataSyncSelector.PairExtendedBolus          -> profile?.let { dataPair.value.toNSExtendedBolus(it) } ?: return true
+                is DataSyncSelector.PairProfileSwitch          -> dataPair.value.toNSProfileSwitch(dateUtil, decimalFormatter)
+                is DataSyncSelector.PairEffectiveProfileSwitch -> dataPair.value.toNSEffectiveProfileSwitch(dateUtil)
+                is DataSyncSelector.PairRunningMode            -> dataPair.value.toNSOfflineEvent()
+                else                                           -> null
+            }
+        } catch (e: Exception) {
+            rxBus.send(EventNSClientNewLog("◄ ERROR", "Serialize error (${dataPair.javaClass.simpleName}): ${e.message}"))
+            aapsLogger.error(LTag.NSCLIENT, "Serialize error", e)
+            null
         } ?: return false
 
         try {
