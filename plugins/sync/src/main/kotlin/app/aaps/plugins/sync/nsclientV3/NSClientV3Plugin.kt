@@ -797,6 +797,9 @@ class NSClientV3Plugin @Inject constructor(
         }
     }
 
+    @Volatile
+    private var isUploadingDirect = false
+
     private fun executeUpload(origin: String, forceNew: Boolean) {
         if (preferences.get(NsclientBooleanKey.NsPaused)) {
             rxBus.send(EventNSClientNewLog("● RUN", "paused"))
@@ -806,29 +809,35 @@ class NSClientV3Plugin @Inject constructor(
             rxBus.send(EventNSClientNewLog("● RUN", blockingReason))
             return
         }
-        if (workIsRunning()) {
-            rxBus.send(EventNSClientNewLog("● RUN", "Already running $origin"))
-            if (!forceNew) return
-            // Wait for end and start new cycle
-            while (workIsRunning()) Thread.sleep(5000)
+        if (isUploadingDirect) {
+            rxBus.send(EventNSClientNewLog("● RUN", "Already uploading $origin"))
+            return
         }
+        isUploadingDirect = true
         rxBus.send(EventNSClientNewLog("● RUN", "Starting upload $origin"))
-        val wm = WorkManager.getInstance(context)
-        if (nsAndroidClient?.lastStatus == null) {
-            wm.beginUniqueWork(
-                "${JOB_NAME}_UPLOAD",
-                ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequest.Builder(LoadStatusWorker::class.java).build()
-            )
-                .then(OneTimeWorkRequest.Builder(DataSyncWorker::class.java).build())
-                .enqueue()
-        } else {
-            wm.enqueueUniqueWork(
-                "${JOB_NAME}_UPLOAD",
-                ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequest.Builder(DataSyncWorker::class.java).build()
-            )
-        }
+        Thread {
+            try {
+                kotlinx.coroutines.runBlocking {
+                    val client = nsAndroidClient
+                    if (client != null && client.lastStatus == null) {
+                        client.getStatus()
+                        rxBus.send(EventNSClientUpdateGuiStatus())
+                    }
+                    if (hasWritePermission || nsClientV3Service?.wsConnected == true) {
+                        rxBus.send(EventNSClientNewLog("► UPL", "Start"))
+                        dataSyncSelectorV3.doUpload()
+                        rxBus.send(EventNSClientNewLog("► UPL", "End"))
+                    } else {
+                        rxBus.send(EventNSClientNewLog("► ERROR", "No write permission / Not connected"))
+                    }
+                }
+            } catch (e: Exception) {
+                rxBus.send(EventNSClientNewLog("► ERROR", "Upload exception: ${e.message}"))
+                aapsLogger.error(LTag.NSCLIENT, "Direct upload exception", e)
+            } finally {
+                isUploadingDirect = false
+            }
+        }.start()
     }
 
     private fun workIsRunning(workName: String = JOB_NAME): Boolean {
