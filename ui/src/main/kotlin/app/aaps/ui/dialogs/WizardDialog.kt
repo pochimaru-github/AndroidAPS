@@ -1307,7 +1307,7 @@ class WizardDialog : DaggerDialogFragment() {
 
         fun setPickerValueIfNotFocused(picker: app.aaps.core.ui.elements.NumberPicker, v: Double) {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
-            if (editText == null || !editText.hasFocus()) {
+            if (!picker.hasFocus() && (editText == null || !editText.hasFocus())) {
                 picker.value = v
             }
         }
