@@ -435,6 +435,7 @@ class WizardDialog : DaggerDialogFragment() {
                         }
                         commandQueue.bolus(detailedCarbInfo, object : app.aaps.core.interfaces.queue.Callback() {
                             override fun run() {
+                                rxBus.send(app.aaps.core.interfaces.rx.events.EventNewHistoryData(carbTs, true))
                                 saveBolusesAndDismiss()
                             }
                         })
