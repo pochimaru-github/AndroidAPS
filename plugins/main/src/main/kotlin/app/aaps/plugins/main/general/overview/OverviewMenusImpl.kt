@@ -76,13 +76,7 @@ class OverviewMenusImpl @Inject constructor(
     }
 
     init {
-        CharTypeData.PRE.visibility = {
-            when {
-                config.APS        -> loop.lastRun?.request?.hasPredictions == true
-                config.AAPSCLIENT -> true
-                else              -> false
-            }
-        }
+        CharTypeData.PRE.visibility = { true }
         CharTypeData.DEVSLOPE.visibility = { config.isDev() }
         CharTypeData.VAR_SENS.visibility = { preferences.get(BooleanKey.ApsUseDynamicSensitivity) || (preferences.get(BooleanKey.ApsUseAutoIsfWeights) && config.isDev()) }
     }
@@ -197,16 +191,20 @@ class OverviewMenusImpl @Inject constructor(
                     setPadding(12, 4, 12, 4)
                     setOnClickListener {
                         val helpMsg = """
-                            【上段：メイングラフ表示項目】
-                            ・Predictions：血糖値予測ライン
-                            ・Treatments：ボーラス（青い三角）と食事（オレンジ丸）の記録
-                            ・Long-Acting Basal：持効型インスリン（Lantus 24h / Tresiba 42h）の基礎レート帯
-                            ・Predicted IOB Decay (MDI)：水色の残存インスリン減衰予測カーブ
-                            ・Active Insulin Curve (MDI)：白色のインスリン活性（効きの強さ）カーブ
+                            【上段：メイングラフ表示項目（チェックONで表示）】
+                            ・Predictions（緑/紫点線）：血糖値予測ライン（※血糖値データ・APS演算有効時に表示）
+                            ・Treatments（青三角・橙丸）：ボーラス投与量と食事（炭水化物）の記録・数値ラベル
+                            ・Long-Acting Basal（濃青帯）：持効型インスリン（Lantus 24h / Tresiba 42h）の基礎レート推移
+                            ・Predicted IOB Decay (MDI)（水色線）：残存インスリン（IOB）の減衰予測カーブ
+                            ・Active Insulin Curve (MDI)（白色線）：インスリン活性（効きの強さ・ピーク時間）カーブ
 
-                            【下段 Graph 1〜4：サブグラフ追加】
-                            ・メイングラフの下に最大4段まで詳細グラフを追加表示できます（1〜4のチェックを入れると該当段に表示されます）。
-                            ・COB：残存炭水化物カーブ ／ Deviations・BGI：血糖変動偏差 ／ Sensitivity：インスリン感受性推移
+                            【下段 Graph 1〜4：サブグラフ追加表示】
+                            ・メイングラフの下に最大4段まで追加グラフを表示できます（1〜4の列にチェックを入れると該当段に表示）。
+                            ・Absolute insulin：総インスリン量推移
+                            ・COB：残存炭水化物（未吸収糖質）の推移
+                            ・Deviations / BGI：血糖変動の偏差・インスリン血糖影響度
+                            ・Sensitivity：インスリン感受性（ISF）の変化推移
+                            ・Heart rate / Steps：心拍数・歩数データ（連携時）
                         """.trimIndent()
                         androidx.appcompat.app.AlertDialog.Builder(v.context)
                             .setTitle("グラフ表示項目の説明")
