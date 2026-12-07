@@ -197,16 +197,43 @@ class DataSyncSelectorV3 @Inject constructor(
                 val rawResult = m?.invoke(persistenceLayer, nowMs - 24 * 3600_000L, nowMs + 60 * 60_000L, false)
                 val resolved = if (rawResult is io.reactivex.rxjava3.core.Single<*>) rawResult.blockingGet() else rawResult
                 @Suppress("UNCHECKED_CAST")
-                val recentBoluses = (resolved as? List<app.aaps.core.data.model.BS>) ?: emptyList()
+                val recentBoluses = ((resolved as? List<app.aaps.core.data.model.BS>) ?: emptyList())
+                    .filter { it.ids.nightscoutId == null && it.amount > 0.0 && it.isValid }
+                    .sortedBy { it.timestamp }
+
+                val grouped = ArrayList<MutableList<app.aaps.core.data.model.BS>>()
                 for (bs in recentBoluses) {
+                    val lastGroup = grouped.lastOrNull()
+                    if (lastGroup != null && kotlin.math.abs(bs.timestamp - lastGroup.first().timestamp) <= 15_000L) {
+                        lastGroup.add(bs)
+                    } else {
+                        grouped.add(mutableListOf(bs))
+                    }
+                }
+
+                for (group in grouped) {
                     if (isPaused) break
-                    if (bs.ids.nightscoutId == null && bs.amount > 0.0 && bs.isValid) {
-                        val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(bs, bs.id), " direct/${bs.id}") == true
-                        if (added) {
-                            confirmLastBolusIdIfGreater(bs.id)
-                        } else {
-                            aapsLogger.warn(LTag.NSCLIENT, "DIRECT BOLUS FAIL: id=${bs.id} amt=${bs.amount}")
+                    val rep = group.first()
+                    val totalAmt = group.sumOf { it.amount }
+                    val breakdownNotes = if (group.size >= 2) {
+                        group.joinToString(" + ") { b ->
+                            val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus").removeSuffix(" (MDI)")
+                            "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U"
                         }
+                    } else {
+                        rep.notes
+                    }
+                    val combinedBs = rep.copy(
+                        amount = totalAmt,
+                        notes = breakdownNotes,
+                        icfg = null
+                    )
+                    val maxIdInGroup = group.maxOf { it.id }
+                    val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), " direct_sum/${maxIdInGroup}") == true
+                    if (added) {
+                        group.forEach { confirmLastBolusIdIfGreater(it.id) }
+                    } else {
+                        aapsLogger.warn(LTag.NSCLIENT, "DIRECT BOLUS FAIL: id=$maxIdInGroup amt=$totalAmt")
                     }
                 }
             } catch (e: Exception) {
