@@ -147,97 +147,95 @@ class DataSyncSelectorV3 @Inject constructor(
 
     @OpenForTesting
     suspend fun processChangedBoluses() {
-        var cont = true
-        while (cont) {
+        if (isPaused) return
+        val lastDbId = persistenceLayer.getLastBolusId() ?: 0L
+        var startId = preferences.get(NsclientLongKey.BolusLastSyncedId)
+        if (startId > lastDbId) {
+            aapsLogger.info(LTag.NSCLIENT, "Resetting startId: $startId lastDbId: $lastDbId")
+            preferences.put(NsclientLongKey.BolusLastSyncedId, 0)
+            startId = 0
+        }
+        queueCounter.bolusesRemaining = lastDbId - startId
+        rxBus.send(EventNSClientUpdateGuiQueue())
+
+        val pendingList = ArrayList<Pair<app.aaps.core.data.model.BS, Long>>()
+        var scanId = startId
+        while (true) {
             if (isPaused) return
-            val lastDbId = persistenceLayer.getLastBolusId() ?: 0L
-            var startId = preferences.get(NsclientLongKey.BolusLastSyncedId)
-            if (startId > lastDbId) {
-                aapsLogger.info(LTag.NSCLIENT, "Resetting startId: $startId lastDbId: $lastDbId")
-                preferences.put(NsclientLongKey.BolusLastSyncedId, 0)
-                startId = 0
-            }
-            queueCounter.bolusesRemaining = lastDbId - startId
-            rxBus.send(EventNSClientUpdateGuiQueue())
-            persistenceLayer.getNextSyncElementBolus(startId).blockingGet()?.let { bolus ->
-                when {
-                    // new record with existing NS id => must be coming from NS => ignore
-                    bolus.first.id == bolus.second.id && bolus.first.ids.nightscoutId != null ->
-                        aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Loaded from NS: ${bolus.second.id} ")
-                    // only NsId changed, no need to upload
-                    bolus.first.onlyNsIdAdded(bolus.second)                                   ->
-                        aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Only NS id changed: ${bolus.second.id} ")
-                    // without nsId = create new
-                    bolus.first.ids.nightscoutId == null                                      -> {
-                        val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(bolus.first, bolus.second.id), " $startId/$lastDbId") == true
-                        if (!added) {
-                            aapsLogger.warn(LTag.NSCLIENT, "BOLUS FAIL: id=${bolus.second.id} amt=${bolus.first.amount}")
-                        }
-                        cont = added
-                    }
-                    // with nsId = update if it's modified record
-                    bolus.first.ids.nightscoutId != null && bolus.first.id != bolus.second.id ->
-                        cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(bolus.first, bolus.second.id), "$startId/$lastDbId") == true
+            val nextPair = persistenceLayer.getNextSyncElementBolus(scanId).blockingGet() ?: break
+            pendingList.add(Pair(nextPair.first, nextPair.second.id))
+            scanId = nextPair.second.id
+        }
+
+        val toCreate = ArrayList<Pair<app.aaps.core.data.model.BS, Long>>()
+        for (item in pendingList) {
+            val b = item.first
+            val maxId = item.second
+            when {
+                b.id == maxId && b.ids.nightscoutId != null -> {
+                    aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Loaded from NS: $maxId")
+                    confirmLastBolusIdIfGreater(maxId)
                 }
-                if (cont) confirmLastBolusIdIfGreater(bolus.second.id)
-            } ?: run {
-                cont = false
+                b.ids.nightscoutId != null && b.id != maxId -> {
+                    val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(b, maxId), "$startId/$lastDbId") == true
+                    if (updated) confirmLastBolusIdIfGreater(maxId) else return
+                }
+                b.ids.nightscoutId == null -> {
+                    toCreate.add(item)
+                }
+                else -> {
+                    confirmLastBolusIdIfGreater(maxId)
+                }
             }
         }
-        if (!isPaused) {
-            try {
-                val nowMs = dateUtil.now()
-                val m = persistenceLayer.javaClass.methods.firstOrNull {
-                    it.name.contains("Bolus", ignoreCase = true) &&
-                        it.parameterTypes.size == 3 &&
-                        it.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                        it.parameterTypes[1] == Long::class.javaPrimitiveType &&
-                        it.parameterTypes[2] == Boolean::class.javaPrimitiveType
-                }
-                val rawResult = m?.invoke(persistenceLayer, nowMs - 24 * 3600_000L, nowMs + 60 * 60_000L, false)
-                val resolved = if (rawResult is io.reactivex.rxjava3.core.Single<*>) rawResult.blockingGet() else rawResult
-                @Suppress("UNCHECKED_CAST")
-                val recentBoluses = ((resolved as? List<app.aaps.core.data.model.BS>) ?: emptyList())
-                    .filter { it.ids.nightscoutId == null && it.amount > 0.0 && it.isValid }
-                    .sortedBy { it.timestamp }
 
-                val grouped = ArrayList<MutableList<app.aaps.core.data.model.BS>>()
-                for (bs in recentBoluses) {
-                    val lastGroup = grouped.lastOrNull()
-                    if (lastGroup != null && kotlin.math.abs(bs.timestamp - lastGroup.first().timestamp) <= 15_000L) {
-                        lastGroup.add(bs)
-                    } else {
-                        grouped.add(mutableListOf(bs))
-                    }
-                }
+        val sortedCreate = toCreate.sortedBy { it.first.timestamp }
+        val grouped = ArrayList<MutableList<Pair<app.aaps.core.data.model.BS, Long>>>()
+        for (item in sortedCreate) {
+            val lastGroup = grouped.lastOrNull()
+            if (lastGroup != null && kotlin.math.abs(item.first.timestamp - lastGroup.first().first.timestamp) <= 15_000L) {
+                lastGroup.add(item)
+            } else {
+                grouped.add(mutableListOf(item))
+            }
+        }
 
-                for (group in grouped) {
-                    if (isPaused) break
-                    val rep = group.first()
-                    val totalAmt = group.sumOf { it.amount }
-                    val breakdownNotes = if (group.size >= 2) {
-                        group.joinToString(" + ") { b ->
-                            val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus").removeSuffix(" (MDI)")
-                            "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U"
-                        }
-                    } else {
-                        rep.notes
-                    }
-                    val combinedBs = rep.copy(
-                        amount = totalAmt,
-                        notes = breakdownNotes,
-                        icfg = null
-                    )
-                    val maxIdInGroup = group.maxOf { it.id }
-                    val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), " direct_sum/${maxIdInGroup}") == true
-                    if (added) {
-                        group.forEach { confirmLastBolusIdIfGreater(it.id) }
-                    } else {
-                        aapsLogger.warn(LTag.NSCLIENT, "DIRECT BOLUS FAIL: id=$maxIdInGroup amt=$totalAmt")
-                    }
+        fun insulinCategoryOrder(b: app.aaps.core.data.model.BS): Int {
+            val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "")
+            return when {
+                lbl.contains("Ultra-Rapid", ignoreCase = true) -> 0
+                lbl.contains("Regular", ignoreCase = true)     -> 2
+                lbl.contains("Rapid", ignoreCase = true)       -> 1
+                else                                           -> 3
+            }
+        }
+
+        for (group in grouped) {
+            if (isPaused) return
+            val orderedGroup = group.sortedBy { insulinCategoryOrder(it.first) }
+            val rep = orderedGroup.first().first
+            val totalAmt = orderedGroup.sumOf { it.first.amount }
+            val breakdownNotes = if (orderedGroup.size >= 2) {
+                orderedGroup.joinToString(" + ") { (b, _) ->
+                    val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus").removeSuffix(" (MDI)")
+                    "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U"
                 }
-            } catch (e: Exception) {
-                aapsLogger.error(LTag.NSCLIENT, "Direct bolus sync error", e)
+            } else {
+                val lbl = rep.icfg?.insulinLabel
+                if (!lbl.isNullOrBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", rep.amount)}U" else rep.notes
+            }
+            val combinedBs = rep.copy(
+                amount = totalAmt,
+                notes = breakdownNotes,
+                icfg = null
+            )
+            val maxIdInGroup = group.maxOf { it.second }
+            val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), " $startId/$lastDbId") == true
+            if (added) {
+                group.forEach { confirmLastBolusIdIfGreater(it.second) }
+            } else {
+                aapsLogger.warn(LTag.NSCLIENT, "BOLUS GROUP FAIL: id=$maxIdInGroup amt=$totalAmt")
+                return
             }
         }
     }
