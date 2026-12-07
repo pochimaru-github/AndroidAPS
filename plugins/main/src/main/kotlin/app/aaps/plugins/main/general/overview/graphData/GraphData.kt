@@ -364,7 +364,6 @@ class GraphData @Inject constructor(
         graph.viewport.setMinX(snappedMinX.toDouble())
         graph.viewport.setMaxX(snappedMaxX.toDouble())
         graph.viewport.isXAxisBoundsManual = true
-        graph.gridLabelRenderer.setHumanRounding(false)
         val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
             timeZone = java.util.TimeZone.getDefault()
         }
