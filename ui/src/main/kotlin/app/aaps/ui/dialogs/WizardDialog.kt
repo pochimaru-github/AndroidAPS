@@ -439,7 +439,7 @@ class WizardDialog : DaggerDialogFragment() {
                     if (carbsToRecord > 0) {
                         val carbTs = nowTs + carbTimeVal * 60_000L
                         val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
-                            it.eventType = app.aaps.core.data.model.TE.Type.CARBS_ONLY
+                            it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
                             it.carbs = carbsToRecord.toDouble()
                             it.context = context
                             it.notes = binding.notesLayout.notes.text.toString()
