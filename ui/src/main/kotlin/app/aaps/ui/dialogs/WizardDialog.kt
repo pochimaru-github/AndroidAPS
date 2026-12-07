@@ -334,9 +334,10 @@ class WizardDialog : DaggerDialogFragment() {
 
                     val nowTs = baseEventTs
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
+                    var bolusSeqOffsetMs = 0L
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
+                            timestamp = nowTs + bolusSeqOffsetMs,
                             amount = lyumjevNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "Ultra-Rapid (MDI)",
@@ -346,6 +347,7 @@ class WizardDialog : DaggerDialogFragment() {
                                 peak = 45 * 60_000L
                             )
                         )
+                        bolusSeqOffsetMs += 1000L
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
                                 bolus = bsLyumjev,
@@ -357,7 +359,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
+                            timestamp = nowTs + bolusSeqOffsetMs,
                             amount = novoRapidNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "Rapid (MDI)",
@@ -367,12 +369,34 @@ class WizardDialog : DaggerDialogFragment() {
                                 peak = 75 * 60_000L
                             )
                         )
+                        bolusSeqOffsetMs += 1000L
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
                                 bolus = bsNovoRapid,
                                 action = app.aaps.core.data.ue.Action.BOLUS,
                                 source = app.aaps.core.data.ue.Sources.WizardDialog,
                                 note = "Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
+                            ).ignoreElement()
+                        )
+                    }
+                    if (humulinRNow > 0.0) {
+                        val bsHumulinR = app.aaps.core.data.model.BS(
+                            timestamp = nowTs + bolusSeqOffsetMs,
+                            amount = humulinRNow,
+                            type = app.aaps.core.data.model.BS.Type.NORMAL,
+                            notes = "Regular (MDI)",
+                            icfg = app.aaps.core.data.model.ICfg(
+                                insulinLabel = "Regular",
+                                insulinEndTime = 7 * 3600_000L,
+                                peak = 120 * 60_000L
+                            )
+                        )
+                        saveList.add(
+                            persistenceLayer.insertOrUpdateBolus(
+                                bolus = bsHumulinR,
+                                action = app.aaps.core.data.ue.Action.BOLUS,
+                                source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
                             ).ignoreElement()
                         )
                     }
@@ -923,6 +947,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val child = picker.getChildAt(i)
                     if (child.id != picker.editTextId) {
                         child.setOnTouchListener { _, _ ->
+                            dialog?.currentFocus?.clearFocus()
                             if (editText.hasFocus()) editText.clearFocus()
                             false
                         }
