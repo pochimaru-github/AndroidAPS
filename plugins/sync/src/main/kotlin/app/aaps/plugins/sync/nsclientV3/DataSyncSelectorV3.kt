@@ -194,8 +194,10 @@ class DataSyncSelectorV3 @Inject constructor(
                         it.parameterTypes[1] == Long::class.javaPrimitiveType &&
                         it.parameterTypes[2] == Boolean::class.javaPrimitiveType
                 }
+                val rawResult = m?.invoke(persistenceLayer, nowMs - 24 * 3600_000L, nowMs + 60 * 60_000L, false)
+                val resolved = if (rawResult is io.reactivex.rxjava3.core.Single<*>) rawResult.blockingGet() else rawResult
                 @Suppress("UNCHECKED_CAST")
-                val recentBoluses = (m?.invoke(persistenceLayer, nowMs - 24 * 3600_000L, nowMs + 60 * 60_000L, false) as? List<app.aaps.core.data.model.BS>) ?: emptyList()
+                val recentBoluses = (resolved as? List<app.aaps.core.data.model.BS>) ?: emptyList()
                 for (bs in recentBoluses) {
                     if (isPaused) break
                     if (bs.ids.nightscoutId == null && bs.amount > 0.0 && bs.isValid) {
