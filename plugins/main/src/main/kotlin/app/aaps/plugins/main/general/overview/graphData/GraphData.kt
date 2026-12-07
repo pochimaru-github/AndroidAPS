@@ -181,11 +181,19 @@ class GraphData @Inject constructor(
             }
         }
 
-        if (newList.isNotEmpty()) {
-            tsSeries.resetData(newList.toTypedArray())
-        }
-        addSeries(tsSeries)
-        tsSeries.setOnDataPointTapListener { _, dataPoint ->
+            val displaySeries = if (newList.isNotEmpty()) {
+                PointsWithLabelGraphSeries(newList.toTypedArray()).apply {
+                    color = tsSeries.color
+                    size = tsSeries.size
+                    isDrawLabels = tsSeries.isDrawLabels
+                    labelColor = tsSeries.labelColor
+                    labelTextSize = tsSeries.labelTextSize
+                }
+            } else {
+                tsSeries
+            }
+            addSeries(displaySeries)
+            displaySeries.setOnDataPointTapListener { _, dataPoint ->
             val targetX = dataPoint.x
             val sameGroup = treatmentInfoMap
                 .filter { abs(it.x - targetX) <= 15 * 60_000.0 }
@@ -347,22 +355,8 @@ class GraphData @Inject constructor(
     }
 
     fun formatAxis(fromTime: Long, endTime: Long) {
-        val hourMs = 3600_000L
-        val firstHour = ((fromTime + hourMs - 1L) / hourMs) * hourMs
-        val lastHour = (endTime / hourMs) * hourMs
-        val spanHours = ((endTime - fromTime) / hourMs).toInt().coerceAtLeast(1)
-        val stepHours = when {
-            spanHours <= 6  -> 1
-            spanHours <= 12 -> 2
-            spanHours <= 18 -> 3
-            else            -> 4
-        }
-        val snappedMinX = if (firstHour - fromTime <= 30 * 60_000L) firstHour else fromTime
-        val snappedMaxX = if (endTime - lastHour <= 30 * 60_000L) lastHour else endTime
-        val countLabels = (((snappedMaxX - snappedMinX) / (stepHours * hourMs)).toInt() + 1).coerceIn(4, 8)
-
-        graph.viewport.setMinX(snappedMinX.toDouble())
-        graph.viewport.setMaxX(snappedMaxX.toDouble())
+        graph.viewport.setMinX(fromTime.toDouble())
+        graph.viewport.setMaxX(endTime.toDouble())
         graph.viewport.isXAxisBoundsManual = true
         val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
             timeZone = java.util.TimeZone.getDefault()
@@ -370,14 +364,13 @@ class GraphData @Inject constructor(
         graph.gridLabelRenderer.labelFormatter = object : com.jjoe64.graphview.DefaultLabelFormatter() {
             override fun formatLabel(value: Double, isValueX: Boolean): String {
                 return if (isValueX) {
-                    val roundedHourMs = ((value.toLong() + 30 * 60_000L) / hourMs) * hourMs
-                    timeFmt.format(java.util.Date(roundedHourMs))
+                    timeFmt.format(java.util.Date(value.toLong()))
                 } else {
                     super.formatLabel(value, isValueX)
                 }
             }
         }
-        graph.gridLabelRenderer.numHorizontalLabels = countLabels
+        graph.gridLabelRenderer.numHorizontalLabels = 7 // only 7 because of the space
     }
 
     private fun addSeries(s: Series<*>) = series.add(s)
