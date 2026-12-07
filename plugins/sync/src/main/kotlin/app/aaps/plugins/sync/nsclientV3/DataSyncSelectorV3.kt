@@ -215,15 +215,17 @@ class DataSyncSelectorV3 @Inject constructor(
             val orderedGroup = group.sortedBy { insulinCategoryOrder(it.first) }
             val rep = orderedGroup.first().first
             val totalAmt = orderedGroup.sumOf { it.first.amount }
-            val breakdownNotes = if (orderedGroup.size >= 2) {
+            val timeStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(rep.timestamp))
+            val detailStr = if (orderedGroup.size >= 2) {
                 orderedGroup.joinToString(" + ") { (b, _) ->
                     val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus").removeSuffix(" (MDI)")
                     "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U"
                 }
             } else {
                 val lbl = rep.icfg?.insulinLabel
-                if (!lbl.isNullOrBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", rep.amount)}U" else rep.notes
+                if (!lbl.isNullOrBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", rep.amount)}U" else (rep.notes ?: "")
             }
+            val breakdownNotes = if (detailStr.isNotBlank()) "[$timeStr] $detailStr" else "[$timeStr]"
             val combinedBs = rep.copy(
                 amount = totalAmt,
                 notes = breakdownNotes,
