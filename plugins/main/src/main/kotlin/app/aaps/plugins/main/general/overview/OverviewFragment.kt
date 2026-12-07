@@ -642,7 +642,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             } catch (_: Exception) {}
 
             // 3. カーボ（糖質）消化カーブをカーボ数値と同じ赤オレンジ色で描画（BGなし時の未吸収Carbsフォールバック対応）
-            try {
+            if (showTreatments) try {
                 val nowMs = dateUtil.now()
                 val cobPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 5 * 60 * 1000L
