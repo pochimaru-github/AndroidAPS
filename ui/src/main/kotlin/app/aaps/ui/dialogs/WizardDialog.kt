@@ -328,10 +328,9 @@ class WizardDialog : DaggerDialogFragment() {
                 if (carbsToRecord > 0) {
                     confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
                 }
-                // 打ってから登録するため、ボタン確定時刻より1分前（-60,000ms）を基準時刻に設定
-                val baseEventTs = dateUtil.now() - 60_000L + timeOffsetVal * 60_000L
+                val previewEventTs = System.currentTimeMillis() - 60_000L + timeOffsetVal * 60_000L
                 if (timeOffsetVal < 0) {
-                    confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(baseEventTs))
+                    confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(previewEventTs))
                 }
                 if (hasSplitAlarms) {
                     confirmLines.add("Split Alarms: ON (${scheduledSplitSteps.size} scheduled)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
@@ -345,7 +344,8 @@ class WizardDialog : DaggerDialogFragment() {
                     val novoRapidNow = calcNovoRapid
                     val humulinRNow = calcHumulinR
 
-                    val nowTs = baseEventTs
+                    // 確認ダイアログのOKを押した瞬間の1分前（-60,000ms）を基準時刻に統一
+                    val nowTs = System.currentTimeMillis() - 60_000L + timeOffsetVal * 60_000L
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
@@ -410,27 +410,6 @@ class WizardDialog : DaggerDialogFragment() {
                             ).ignoreElement()
                         )
                     }
-                    if (humulinRNow > 0.0) {
-                        val bsHumulinR = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
-                            amount = humulinRNow,
-                            type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "Regular (MDI)",
-                            icfg = app.aaps.core.data.model.ICfg(
-                                insulinLabel = "Regular",
-                                insulinEndTime = 7 * 3600_000L,
-                                peak = 120 * 60_000L
-                            )
-                        )
-                        saveList.add(
-                            persistenceLayer.insertOrUpdateBolus(
-                                bolus = bsHumulinR,
-                                action = app.aaps.core.data.ue.Action.BOLUS,
-                                source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
-                            ).ignoreElement()
-                        )
-                    }
 
                     val saveBolusesAndDismiss = {
                         if (saveList.isNotEmpty()) {
@@ -458,10 +437,9 @@ class WizardDialog : DaggerDialogFragment() {
                     }
 
                     if (carbsToRecord > 0) {
-                        val totalCarbOffsetMins = carbTimeVal + timeOffsetVal
-                        val carbTs = dateUtil.now() + totalCarbOffsetMins * 60_000L
+                        val carbTs = nowTs + carbTimeVal * 60_000L
                         val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
-                            it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                            it.eventType = app.aaps.core.data.model.TE.Type.CARBS_ONLY
                             it.carbs = carbsToRecord.toDouble()
                             it.context = context
                             it.notes = binding.notesLayout.notes.text.toString()
