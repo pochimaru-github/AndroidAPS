@@ -140,7 +140,7 @@ class GraphData @Inject constructor(
         var prevBolusX = -1.0
         var baseStackY = 0.0
         var stack = 0
-        val stepY = maxY * 0.056
+        val stepY = maxY * 0.068
         while (origValues.hasNext()) {
             val rawP = origValues.next()
             val p = unwrapPoint(rawP)
@@ -340,7 +340,18 @@ class GraphData @Inject constructor(
         graph.viewport.setMaxX(endTime.toDouble())
         graph.viewport.setMinX(fromTime.toDouble())
         graph.viewport.isXAxisBoundsManual = true
-        graph.gridLabelRenderer.labelFormatter = TimeAsXAxisLabelFormatter("HH")
+        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
+            timeZone = java.util.TimeZone.getDefault()
+        }
+        graph.gridLabelRenderer.labelFormatter = object : com.jjoe64.graphview.DefaultLabelFormatter() {
+            override fun formatLabel(value: Double, isValueX: Boolean): String {
+                return if (isValueX) {
+                    timeFmt.format(java.util.Date(value.toLong()))
+                } else {
+                    super.formatLabel(value, isValueX)
+                }
+            }
+        }
         graph.gridLabelRenderer.numHorizontalLabels = 7 // only 7 because of the space
     }
 
