@@ -344,8 +344,9 @@ class WizardDialog : DaggerDialogFragment() {
                     val novoRapidNow = calcNovoRapid
                     val humulinRNow = calcHumulinR
 
-                    // 確認ダイアログのOKを押した瞬間の1分前（-60,000ms）を基準時刻に統一
-                    val nowTs = System.currentTimeMillis() - 60_000L + timeOffsetVal * 60_000L
+                    // 確認ダイアログのOKを押した瞬間の時刻を基準とし、インスリンのみ1分前（-60,000ms）で保存
+                    val baseNowMs = System.currentTimeMillis()
+                    val nowTs = baseNowMs - 60_000L + timeOffsetVal * 60_000L
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
@@ -437,7 +438,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
 
                     if (carbsToRecord > 0) {
-                        val carbTs = nowTs + carbTimeVal * 60_000L
+                        val carbTs = baseNowMs + (carbTimeVal + timeOffsetVal) * 60_000L
                         val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
                             it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
                             it.carbs = carbsToRecord.toDouble()
