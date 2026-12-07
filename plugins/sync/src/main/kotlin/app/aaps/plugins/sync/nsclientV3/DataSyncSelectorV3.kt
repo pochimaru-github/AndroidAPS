@@ -171,7 +171,7 @@ class DataSyncSelectorV3 @Inject constructor(
                     bolus.first.ids.nightscoutId == null                                      -> {
                         val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(bolus.first, bolus.second.id), " $startId/$lastDbId") == true
                         if (!added) {
-                            rxBus.send(app.aaps.plugins.sync.nsShared.events.EventNSClientNewLog("► BOLUS FAIL", "id=${bolus.second.id} amt=${bolus.first.amount}"))
+                            aapsLogger.warn(LTag.NSCLIENT, "BOLUS FAIL: id=${bolus.second.id} amt=${bolus.first.amount}")
                         }
                         cont = added
                     }
