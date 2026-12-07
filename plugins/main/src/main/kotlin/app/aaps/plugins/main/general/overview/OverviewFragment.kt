@@ -463,31 +463,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
             } catch (_: Exception) {}
 
-            fun isMenuOptionEnabled(vararg keywords: String, defaultVal: Boolean = true): Boolean {
-                return try {
-                    for (item in overviewMenus.setting) {
-                        val titleStr = item.toString()
-                        if (keywords.any { kw -> titleStr.contains(kw, ignoreCase = true) }) {
-                            val boolField = item.javaClass.declaredFields.firstOrNull {
-                                it.type == Boolean::class.javaPrimitiveType || it.type == Boolean::class.javaObjectType
-                            }
-                            if (boolField != null) {
-                                boolField.isAccessible = true
-                                return (boolField.get(item) as? Boolean) ?: defaultVal
-                            }
-                        }
-                    }
-                    defaultVal
-                } catch (_: Exception) {
-                    defaultVal
-                }
-            }
-
-            val showPredictions = isMenuOptionEnabled("Prediction")
-            val showTreatments = isMenuOptionEnabled("Treatment")
-            val showLongActingBasal = isMenuOptionEnabled("Long-Acting", "Basal")
-            val showPredictedIob = isMenuOptionEnabled("Predicted IOB", "IOB Decay")
-            val showActiveInsulin = isMenuOptionEnabled("Active Insulin")
+            val showPredictions = overviewMenus.isEnabledIn(OverviewMenus.CharType.PRE) == 0
+            val showTreatments = overviewMenus.isEnabledIn(OverviewMenus.CharType.TREAT) == 0
+            val showLongActingBasal = overviewMenus.isEnabledIn(OverviewMenus.CharType.BAS) == 0
+            val showPredictedIob = overviewMenus.isEnabledIn(OverviewMenus.CharType.IOB) == 0
+            val showActiveInsulin = overviewMenus.isEnabledIn(OverviewMenus.CharType.ACT) == 0
 
             graphData.addBgReadings(showPredictions, context)
             graphData.addTargetLine()
