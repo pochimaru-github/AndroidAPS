@@ -626,7 +626,12 @@ class NSClientV3Plugin @Inject constructor(
                         dataPair.value.copy(icfg = null).toNSBolus()
                     }
                 }
-                is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs()
+                is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs().also { nsCarb ->
+                    try {
+                        val field = nsCarb.javaClass.getDeclaredField("eventType").apply { isAccessible = true }
+                        field.set(nsCarb, "Carb Correction")
+                    } catch (_: Exception) {}
+                }
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toNSBolusWizard()
                 is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toNSTemporaryTarget()
                 is DataSyncSelector.PairTherapyEvent           -> dataPair.value.toNSTherapyEvent()
