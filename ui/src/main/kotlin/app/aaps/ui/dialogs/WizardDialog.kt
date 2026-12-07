@@ -538,6 +538,11 @@ class WizardDialog : DaggerDialogFragment() {
                 val parsed = SafeParse.stringToDouble(raw)
                 singleManualEdited = true
                 singleUltraUnits = floorToHalf(parsed.coerceIn(0.0, total))
+                if (singleUltraUnits + singleRegularUnits > total) {
+                    singleRegularUnits = floorToHalf((total - singleUltraUnits).coerceAtLeast(0.0))
+                }
+                val remAfterUltraAndReg = floorToHalf((total - singleUltraUnits - singleRegularUnits).coerceAtLeast(0.0))
+                singleRapidUnits = remAfterUltraAndReg
                 if (parsed > total) {
                     isUpdatingPickers = true
                     binding.singleUltraPicker.value = singleUltraUnits
@@ -616,11 +621,13 @@ class WizardDialog : DaggerDialogFragment() {
                     val total = getTotalPenSafe()
                     val parsed = SafeParse.stringToDouble(raw)
                     singleManualEdited = true
-                    singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, total))
-                    val maxForRapid = floorToHalf((total - singleRegularUnits).coerceAtLeast(0.0))
-                    singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, maxForRapid))
-                    singleUltraUnits = floorToHalf((maxForRapid - singleRapidUnits).coerceAtLeast(0.0))
-                    if (parsed > maxForRapid) {
+                    singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, total))
+                    if (singleRapidUnits + singleRegularUnits > total) {
+                        singleRegularUnits = floorToHalf((total - singleRapidUnits).coerceAtLeast(0.0))
+                    }
+                    val remAfterRapidAndReg = floorToHalf((total - singleRapidUnits - singleRegularUnits).coerceAtLeast(0.0))
+                    singleUltraUnits = remAfterRapidAndReg
+                    if (parsed > total) {
                         isUpdatingPickers = true
                         rapidPicker.value = singleRapidUnits
                         isUpdatingPickers = false
@@ -1382,10 +1389,11 @@ class WizardDialog : DaggerDialogFragment() {
                             singleRapidUnits = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
                             singleRegularUnits = 0.0
                         } else {
-                            singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, totalPen))
-                            val remAfterReg = floorToHalf((totalPen - singleRegularUnits).coerceAtLeast(0.0))
-                            singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, remAfterReg))
-                            singleRapidUnits = floorToHalf((remAfterReg - singleUltraUnits).coerceAtLeast(0.0))
+                            singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, totalPen))
+                            singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, (totalPen - singleUltraUnits).coerceAtLeast(0.0)))
+                            val maxReg = floorToHalf((totalPen - singleUltraUnits - singleRapidUnits).coerceAtLeast(0.0))
+                            singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, maxReg))
+                            singleRapidUnits = floorToHalf((totalPen - singleUltraUnits - singleRegularUnits).coerceAtLeast(0.0))
                         }
                         setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
                         singleRapidPicker?.let { setPickerValueIfNotFocused(it, singleRapidUnits) }
