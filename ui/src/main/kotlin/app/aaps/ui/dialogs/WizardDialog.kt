@@ -537,13 +537,14 @@ class WizardDialog : DaggerDialogFragment() {
                 val total = getTotalPenSafe()
                 val parsed = SafeParse.stringToDouble(raw)
                 singleManualEdited = true
-                singleUltraUnits = floorToHalf(parsed.coerceIn(0.0, total))
+                val wrappedVal = if (parsed < 0.0 || parsed >= 49.5) total else parsed.coerceIn(0.0, total)
+                singleUltraUnits = floorToHalf(wrappedVal)
                 if (singleUltraUnits + singleRegularUnits > total) {
                     singleRegularUnits = floorToHalf((total - singleUltraUnits).coerceAtLeast(0.0))
                 }
                 val remAfterUltraAndReg = floorToHalf((total - singleUltraUnits - singleRegularUnits).coerceAtLeast(0.0))
                 singleRapidUnits = remAfterUltraAndReg
-                if (parsed > total) {
+                if (parsed < 0.0 || parsed > total) {
                     isUpdatingPickers = true
                     binding.singleUltraPicker.value = singleUltraUnits
                     isUpdatingPickers = false
@@ -559,7 +560,7 @@ class WizardDialog : DaggerDialogFragment() {
         binding.speedSlowBtn.text = "Regular"
         binding.cbRegisterSplitAlarm.text = "Set Split Alarms"
 
-        binding.singleUltraPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, singleUltraWatcher)
+        binding.singleUltraPicker.setParams(0.0, -0.5, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, singleUltraWatcher)
 
         binding.speedFastBtn.setOnClickListener {
             singleSpeedMode = 0
@@ -621,13 +622,14 @@ class WizardDialog : DaggerDialogFragment() {
                     val total = getTotalPenSafe()
                     val parsed = SafeParse.stringToDouble(raw)
                     singleManualEdited = true
-                    singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, total))
+                    val wrappedVal = if (parsed < 0.0 || parsed >= 49.5) total else parsed.coerceIn(0.0, total)
+                    singleRapidUnits = floorToHalf(wrappedVal)
                     if (singleRapidUnits + singleRegularUnits > total) {
                         singleRegularUnits = floorToHalf((total - singleRapidUnits).coerceAtLeast(0.0))
                     }
                     val remAfterRapidAndReg = floorToHalf((total - singleRapidUnits - singleRegularUnits).coerceAtLeast(0.0))
                     singleUltraUnits = remAfterRapidAndReg
-                    if (parsed > total) {
+                    if (parsed < 0.0 || parsed > total) {
                         isUpdatingPickers = true
                         rapidPicker.value = singleRapidUnits
                         isUpdatingPickers = false
@@ -659,7 +661,7 @@ class WizardDialog : DaggerDialogFragment() {
                 }
             }
 
-            rapidPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, rapidWatcher)
+            rapidPicker.setParams(0.0, -0.5, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, rapidWatcher)
             regPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, regWatcher)
 
             val grid = android.widget.LinearLayout(requireContext()).apply {
