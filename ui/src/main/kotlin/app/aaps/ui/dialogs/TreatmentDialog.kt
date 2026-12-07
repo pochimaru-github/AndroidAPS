@@ -177,16 +177,18 @@ class TreatmentDialog : DialogFragmentWithDate() {
                         carbsAfterConstraints == 0          -> Action.BOLUS
                         else                                -> Action.TREATMENT
                     }
-                    // 確認ダイアログのOKを押した瞬間の1分前（-60,000ms）を基準時刻に統一
-                    val confirmedTs = System.currentTimeMillis() - 60_000L
+                    // 確認ダイアログのOKを押した瞬間の時刻を基準とし、インスリンのみ1分前（-60,000ms）で保存
+                    val baseNowMs = System.currentTimeMillis()
+                    val bolusTs = baseNowMs - 60_000L
+                    val carbTs = baseNowMs
                     val detailedBolusInfo = DetailedBolusInfo()
                     if (insulinAfterConstraints == 0.0) detailedBolusInfo.eventType = TE.Type.CARBS_CORRECTION
                     if (carbsAfterConstraints == 0) detailedBolusInfo.eventType = TE.Type.CORRECTION_BOLUS
                     detailedBolusInfo.insulin = insulinAfterConstraints
                     detailedBolusInfo.carbs = carbsAfterConstraints.toDouble()
                     detailedBolusInfo.context = context
-                    detailedBolusInfo.timestamp = confirmedTs
-                    detailedBolusInfo.carbsTimestamp = confirmedTs
+                    detailedBolusInfo.timestamp = bolusTs
+                    detailedBolusInfo.carbsTimestamp = carbTs
 
                     val saveTasks = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (detailedBolusInfo.insulin > 0) {
