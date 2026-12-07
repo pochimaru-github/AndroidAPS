@@ -537,13 +537,13 @@ class WizardDialog : DaggerDialogFragment() {
                 val total = getTotalPenSafe()
                 val parsed = SafeParse.stringToDouble(raw)
                 singleManualEdited = true
-                val wrappedVal = if (parsed < 0.0 || parsed >= 49.5) total else parsed.coerceIn(0.0, total)
-                singleUltraUnits = floorToHalf(wrappedVal)
-                if (singleUltraUnits + singleRegularUnits > total) {
-                    singleRegularUnits = floorToHalf((total - singleUltraUnits).coerceAtLeast(0.0))
-                }
-                val remAfterUltraAndReg = floorToHalf((total - singleUltraUnits - singleRegularUnits).coerceAtLeast(0.0))
-                singleRapidUnits = remAfterUltraAndReg
+                singleUltraUnits = floorToHalf(parsed.coerceIn(0.0, total))
+                // 既存のRapidを可能な限り維持し、合計超過分をまずRegularから差し引く
+                val keepRapid = floorToHalf(singleRapidUnits.coerceIn(0.0, (total - singleUltraUnits).coerceAtLeast(0.0)))
+                singleRapidUnits = keepRapid
+                val maxReg = floorToHalf((total - singleUltraUnits - singleRapidUnits).coerceAtLeast(0.0))
+                singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, maxReg))
+                singleRapidUnits = floorToHalf((total - singleUltraUnits - singleRegularUnits).coerceAtLeast(0.0))
                 if (parsed < 0.0 || parsed > total) {
                     isUpdatingPickers = true
                     binding.singleUltraPicker.value = singleUltraUnits
@@ -560,7 +560,7 @@ class WizardDialog : DaggerDialogFragment() {
         binding.speedSlowBtn.text = "Regular"
         binding.cbRegisterSplitAlarm.text = "Set Split Alarms"
 
-        binding.singleUltraPicker.setParams(0.0, -0.5, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, singleUltraWatcher)
+        binding.singleUltraPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, singleUltraWatcher)
 
         binding.speedFastBtn.setOnClickListener {
             singleSpeedMode = 0
@@ -622,13 +622,13 @@ class WizardDialog : DaggerDialogFragment() {
                     val total = getTotalPenSafe()
                     val parsed = SafeParse.stringToDouble(raw)
                     singleManualEdited = true
-                    val wrappedVal = if (parsed < 0.0 || parsed >= 49.5) total else parsed.coerceIn(0.0, total)
-                    singleRapidUnits = floorToHalf(wrappedVal)
-                    if (singleRapidUnits + singleRegularUnits > total) {
-                        singleRegularUnits = floorToHalf((total - singleRapidUnits).coerceAtLeast(0.0))
-                    }
-                    val remAfterRapidAndReg = floorToHalf((total - singleRapidUnits - singleRegularUnits).coerceAtLeast(0.0))
-                    singleUltraUnits = remAfterRapidAndReg
+                    singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, total))
+                    // 既存のUltra-Rapidを可能な限り維持し、合計超過分をまずRegularから差し引く
+                    val keepUltra = floorToHalf(singleUltraUnits.coerceIn(0.0, (total - singleRapidUnits).coerceAtLeast(0.0)))
+                    singleUltraUnits = keepUltra
+                    val maxReg = floorToHalf((total - singleUltraUnits - singleRapidUnits).coerceAtLeast(0.0))
+                    singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, maxReg))
+                    singleUltraUnits = floorToHalf((total - singleRapidUnits - singleRegularUnits).coerceAtLeast(0.0))
                     if (parsed < 0.0 || parsed > total) {
                         isUpdatingPickers = true
                         rapidPicker.value = singleRapidUnits
@@ -661,7 +661,7 @@ class WizardDialog : DaggerDialogFragment() {
                 }
             }
 
-            rapidPicker.setParams(0.0, -0.5, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, rapidWatcher)
+            rapidPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, rapidWatcher)
             regPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, regWatcher)
 
             val grid = android.widget.LinearLayout(requireContext()).apply {
