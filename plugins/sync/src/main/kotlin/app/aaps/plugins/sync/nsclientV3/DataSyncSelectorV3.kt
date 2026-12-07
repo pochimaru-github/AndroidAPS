@@ -159,12 +159,35 @@ class DataSyncSelectorV3 @Inject constructor(
         rxBus.send(EventNSClientUpdateGuiQueue())
 
         val pendingList = ArrayList<Pair<app.aaps.core.data.model.BS, Long>>()
+        val seenIds = HashSet<Long>()
         var scanId = startId
         while (true) {
             if (isPaused) return
             val nextPair = persistenceLayer.getNextSyncElementBolus(scanId).blockingGet() ?: break
             pendingList.add(Pair(nextPair.first, nextPair.second.id))
+            seenIds.add(nextPair.second.id)
+            seenIds.add(nextPair.first.id)
             scanId = nextPair.second.id
+        }
+        try {
+            val nowMs = dateUtil.now()
+            val m = persistenceLayer.javaClass.methods.firstOrNull {
+                it.name.contains("Bolus", ignoreCase = true) &&
+                    it.parameterTypes.size == 3 &&
+                    it.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                    it.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                    it.parameterTypes[2] == Boolean::class.javaPrimitiveType
+            }
+            val rawRes = m?.invoke(persistenceLayer, nowMs - 24 * 3600_000L, nowMs + 60 * 60_000L, false)
+            val resolved = if (rawRes is io.reactivex.rxjava3.core.Single<*>) rawRes.blockingGet() else rawRes
+            @Suppress("UNCHECKED_CAST")
+            val recentUnsynced = ((resolved as? List<app.aaps.core.data.model.BS>) ?: emptyList())
+                .filter { it.ids.nightscoutId == null && it.amount > 0.0 && it.isValid && !seenIds.contains(it.id) }
+            for (bs in recentUnsynced) {
+                pendingList.add(Pair(bs, bs.id))
+            }
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.NSCLIENT, "Fallback bolus scan error: ${e.message}")
         }
 
         val toCreate = ArrayList<Pair<app.aaps.core.data.model.BS, Long>>()
