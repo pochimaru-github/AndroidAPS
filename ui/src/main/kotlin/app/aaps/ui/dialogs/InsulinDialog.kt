@@ -414,16 +414,18 @@ class InsulinDialog : DialogFragmentWithDate() {
                     }
 
                     val saveList = mutableListOf<Completable>()
+                    var bolusSeqOffsetMs = 0L
                     if (ultraUnits > 0.0) {
                         val bolusUltra = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = ultraUnits
                             context = this@InsulinDialog.context
                             notes = "Ultra-Rapid (MDI)"
-                            timestamp = time
+                            timestamp = time + bolusSeqOffsetMs
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Ultra-Rapid", 5 * 3600_000L, 45 * 60_000L)
                         }
+                        bolusSeqOffsetMs += 1000L
                         saveList.add(persistenceLayer.insertOrUpdateBolus(bolusUltra, Action.BOLUS, Sources.InsulinDialog, "Ultra-Rapid ${decimalFormatter.to1Decimal(ultraUnits)}U").ignoreElement())
                     }
                     if (rapidUnits > 0.0) {
@@ -432,10 +434,11 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
                             notes = "Rapid (MDI)"
-                            timestamp = time
+                            timestamp = time + bolusSeqOffsetMs
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Rapid", 5 * 3600_000L, 75 * 60_000L)
                         }
+                        bolusSeqOffsetMs += 1000L
                         saveList.add(persistenceLayer.insertOrUpdateBolus(bolusRapid, Action.BOLUS, Sources.InsulinDialog, "Rapid ${decimalFormatter.to1Decimal(rapidUnits)}U").ignoreElement())
                     }
                     if (regUnits > 0.0) {
@@ -444,7 +447,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = regUnits
                             context = this@InsulinDialog.context
                             notes = "Regular (MDI)"
-                            timestamp = time
+                            timestamp = time + bolusSeqOffsetMs
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Regular", 7 * 3600_000L, 120 * 60_000L)
                         }
