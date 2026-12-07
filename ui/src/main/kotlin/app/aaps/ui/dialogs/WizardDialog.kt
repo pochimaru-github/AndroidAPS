@@ -293,16 +293,16 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                 }
                 if (!capturedSplitMode) {
-                    calcLyumjev = floorToHalf(capturedSingleUltra.coerceIn(0.0, capturedTotalPen))
-                    calcNovoRapid = floorToHalf(capturedSingleRapid.coerceIn(0.0, capturedTotalPen))
-                    calcHumulinR = floorToHalf(capturedSingleRegular.coerceIn(0.0, capturedTotalPen))
+                    calcLyumjev = floorToHalf(capturedSingleUltra.coerceIn(0.0, 50.0))
+                    calcNovoRapid = floorToHalf(capturedSingleRapid.coerceIn(0.0, 50.0))
+                    calcHumulinR = floorToHalf(capturedSingleRegular.coerceIn(0.0, 50.0))
                 } else {
                     if (capturedU1 > 0.0) addSplitCalc(captured1Type, capturedU1)
                     if (capturedU2 > 0.0 && capturedT2 == 0) addSplitCalc(captured2Type, capturedU2)
                     if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) addSplitCalc(captured3Type, capturedU3)
                 }
 
-                // 確認ダイアログ表示内容（INSULIN画面と統一・カテゴリ名統一）
+                // 確認ダイアログ表示内容（INSULIN画面と統一・推奨Totalとの差異警告付き）
                 val confirmLines = mutableListOf<String>()
                 if (calcLyumjev > 0.0) {
                     confirmLines.add("Ultra-Rapid : " + "${decimalFormatter.to1Decimal(calcLyumjev)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
@@ -313,10 +313,23 @@ class WizardDialog : DaggerDialogFragment() {
                 if (calcHumulinR > 0.0) {
                     confirmLines.add("Regular : " + "${decimalFormatter.to1Decimal(calcHumulinR)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
+                if (!capturedSplitMode) {
+                    val actualSum = floorToHalf(calcLyumjev + calcNovoRapid + calcHumulinR)
+                    val diff = actualSum - capturedTotalPen
+                    if (abs(diff) >= 0.01) {
+                        val diffLabel = if (diff > 0) {
+                            "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(diff)}U 多いです"
+                        } else {
+                            "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(-diff)}U 少ないです"
+                        }
+                        confirmLines.add(diffLabel.formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor))
+                    }
+                }
                 if (carbsToRecord > 0) {
                     confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
                 }
-                val baseEventTs = dateUtil.now() + timeOffsetVal * 60_000L
+                // 打ってから登録するため、ボタン確定時刻より1分前（-60,000ms）を基準時刻に設定
+                val baseEventTs = dateUtil.now() - 60_000L + timeOffsetVal * 60_000L
                 if (timeOffsetVal < 0) {
                     confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(baseEventTs))
                 }
@@ -334,10 +347,9 @@ class WizardDialog : DaggerDialogFragment() {
 
                     val nowTs = baseEventTs
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
-                    var bolusSeqOffsetMs = 0L
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
-                            timestamp = nowTs + bolusSeqOffsetMs,
+                            timestamp = nowTs,
                             amount = lyumjevNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "Ultra-Rapid (MDI)",
@@ -347,7 +359,6 @@ class WizardDialog : DaggerDialogFragment() {
                                 peak = 45 * 60_000L
                             )
                         )
-                        bolusSeqOffsetMs += 1000L
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
                                 bolus = bsLyumjev,
@@ -359,7 +370,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
-                            timestamp = nowTs + bolusSeqOffsetMs,
+                            timestamp = nowTs,
                             amount = novoRapidNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "Rapid (MDI)",
@@ -369,7 +380,6 @@ class WizardDialog : DaggerDialogFragment() {
                                 peak = 75 * 60_000L
                             )
                         )
-                        bolusSeqOffsetMs += 1000L
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
                                 bolus = bsNovoRapid,
@@ -381,7 +391,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                     if (humulinRNow > 0.0) {
                         val bsHumulinR = app.aaps.core.data.model.BS(
-                            timestamp = nowTs + bolusSeqOffsetMs,
+                            timestamp = nowTs,
                             amount = humulinRNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "Regular (MDI)",
@@ -558,17 +568,10 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty() || raw == "." || raw == "-") return
-                val total = getTotalPenSafe()
                 val parsed = SafeParse.stringToDouble(raw)
                 singleManualEdited = true
-                singleUltraUnits = floorToHalf(parsed.coerceIn(0.0, total))
-                // 既存のRapidを可能な限り維持し、合計超過分をまずRegularから差し引く
-                val keepRapid = floorToHalf(singleRapidUnits.coerceIn(0.0, (total - singleUltraUnits).coerceAtLeast(0.0)))
-                singleRapidUnits = keepRapid
-                val maxReg = floorToHalf((total - singleUltraUnits - singleRapidUnits).coerceAtLeast(0.0))
-                singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, maxReg))
-                singleRapidUnits = floorToHalf((total - singleUltraUnits - singleRegularUnits).coerceAtLeast(0.0))
-                if (parsed < 0.0 || parsed > total) {
+                singleUltraUnits = floorToHalf(parsed.coerceIn(0.0, 50.0))
+                if (parsed < 0.0 || parsed > 50.0) {
                     isUpdatingPickers = true
                     binding.singleUltraPicker.value = singleUltraUnits
                     isUpdatingPickers = false
@@ -643,17 +646,10 @@ class WizardDialog : DaggerDialogFragment() {
                     if (isUpdatingPickers) return
                     val raw = s.toString().trim()
                     if (raw.isEmpty() || raw == "." || raw == "-") return
-                    val total = getTotalPenSafe()
                     val parsed = SafeParse.stringToDouble(raw)
                     singleManualEdited = true
-                    singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, total))
-                    // 既存のUltra-Rapidを可能な限り維持し、合計超過分をまずRegularから差し引く
-                    val keepUltra = floorToHalf(singleUltraUnits.coerceIn(0.0, (total - singleRapidUnits).coerceAtLeast(0.0)))
-                    singleUltraUnits = keepUltra
-                    val maxReg = floorToHalf((total - singleUltraUnits - singleRapidUnits).coerceAtLeast(0.0))
-                    singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, maxReg))
-                    singleUltraUnits = floorToHalf((total - singleRapidUnits - singleRegularUnits).coerceAtLeast(0.0))
-                    if (parsed < 0.0 || parsed > total) {
+                    singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, 50.0))
+                    if (parsed < 0.0 || parsed > 50.0) {
                         isUpdatingPickers = true
                         rapidPicker.value = singleRapidUnits
                         isUpdatingPickers = false
@@ -669,14 +665,10 @@ class WizardDialog : DaggerDialogFragment() {
                     if (isUpdatingPickers) return
                     val raw = s.toString().trim()
                     if (raw.isEmpty() || raw == "." || raw == "-") return
-                    val total = getTotalPenSafe()
                     val parsed = SafeParse.stringToDouble(raw)
                     singleManualEdited = true
-                    singleRegularUnits = floorToHalf(parsed.coerceIn(0.0, total))
-                    val rem = floorToHalf((total - singleRegularUnits).coerceAtLeast(0.0))
-                    singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, rem))
-                    singleRapidUnits = floorToHalf((rem - singleUltraUnits).coerceAtLeast(0.0))
-                    if (parsed > total) {
+                    singleRegularUnits = floorToHalf(parsed.coerceIn(0.0, 50.0))
+                    if (parsed < 0.0 || parsed > 50.0) {
                         isUpdatingPickers = true
                         regPicker.value = singleRegularUnits
                         isUpdatingPickers = false
@@ -1416,17 +1408,16 @@ class WizardDialog : DaggerDialogFragment() {
                             singleRapidUnits = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
                             singleRegularUnits = 0.0
                         } else {
-                            singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, totalPen))
-                            singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, (totalPen - singleUltraUnits).coerceAtLeast(0.0)))
-                            val maxReg = floorToHalf((totalPen - singleUltraUnits - singleRapidUnits).coerceAtLeast(0.0))
-                            singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, maxReg))
-                            singleRapidUnits = floorToHalf((totalPen - singleUltraUnits - singleRegularUnits).coerceAtLeast(0.0))
+                            singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, 50.0))
+                            singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, 50.0))
+                            singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, 50.0))
                         }
+                        val mixSum = floorToHalf(singleUltraUnits + singleRapidUnits + singleRegularUnits)
                         setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
                         singleRapidPicker?.let { setPickerValueIfNotFocused(it, singleRapidUnits) }
                         singleRegularPicker?.let { setPickerValueIfNotFocused(it, singleRegularUnits) }
                         binding.singleResultText.text =
-                            "Mix: Ultra-Rapid ${decimalFormatter.to1Decimal(singleUltraUnits)}U + Rapid ${decimalFormatter.to1Decimal(singleRapidUnits)}U + Regular ${decimalFormatter.to1Decimal(singleRegularUnits)}U"
+                            "Mix: Ultra-Rapid ${decimalFormatter.to1Decimal(singleUltraUnits)}U + Rapid ${decimalFormatter.to1Decimal(singleRapidUnits)}U + Regular ${decimalFormatter.to1Decimal(singleRegularUnits)}U = ${decimalFormatter.to1Decimal(mixSum)}U"
                     }
                 }
                 scheduledSplitSteps = emptyList()
