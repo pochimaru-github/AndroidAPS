@@ -463,10 +463,40 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
             } catch (_: Exception) {}
 
-            graphData.addBgReadings(true, context)
+            fun isMenuOptionEnabled(vararg keywords: String, defaultVal: Boolean = true): Boolean {
+                return try {
+                    for (item in overviewMenus.setting) {
+                        val titleStr = item.toString()
+                        if (keywords.any { kw -> titleStr.contains(kw, ignoreCase = true) }) {
+                            val boolField = item.javaClass.declaredFields.firstOrNull {
+                                it.type == Boolean::class.javaPrimitiveType || it.type == Boolean::class.javaObjectType
+                            }
+                            if (boolField != null) {
+                                boolField.isAccessible = true
+                                return (boolField.get(item) as? Boolean) ?: defaultVal
+                            }
+                        }
+                    }
+                    defaultVal
+                } catch (_: Exception) {
+                    defaultVal
+                }
+            }
+
+            val showPredictions = isMenuOptionEnabled("Prediction")
+            val showTreatments = isMenuOptionEnabled("Treatment")
+            val showLongActingBasal = isMenuOptionEnabled("Long-Acting", "Basal")
+            val showPredictedIob = isMenuOptionEnabled("Predicted IOB", "IOB Decay")
+            val showActiveInsulin = isMenuOptionEnabled("Active Insulin")
+
+            graphData.addBgReadings(showPredictions, context)
             graphData.addTargetLine()
-            graphData.addBasals()
-            graphData.addTreatments(context)
+            if (showLongActingBasal) {
+                graphData.addBasals()
+            }
+            if (showTreatments) {
+                graphData.addTreatments(context)
+            }
             graphData.addNowLine(dateUtil.now())
             graphData.setNumVerticalLabels()
             
@@ -565,7 +595,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 currentMdiBasalRate = nowSumRate
                 binding.infoLayout.baseBasal.text = "${decimalFormatter.to2Decimal(nowSumRate)} U/h"
 
-                if (doses.isNotEmpty()) {
+                if (showLongActingBasal && doses.isNotEmpty()) {
                     val firstStartMs = doses.minOf { it.startMs }
                     val plotStartMs = maxOf(overviewData.fromTime, firstStartMs)
                     if (plotStartMs < rightEdgeMs) {
@@ -766,7 +796,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(baseMinY)))
                     t += stepMs
                 }
-                if (futurePoints.size >= 2) {
+                if (showPredictedIob && futurePoints.size >= 2) {
                     val futureIobSeries = com.jjoe64.graphview.series.LineGraphSeries(futurePoints.toTypedArray()).apply {
                         color = android.graphics.Color.parseColor("#29B6F6")
                         thickness = 5
@@ -776,7 +806,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     binding.graphsLayout.bgGraph.addSeries(futureIobSeries)
                 }
 
-                if (boluses.isNotEmpty()) {
+                if (showActiveInsulin && boluses.isNotEmpty()) {
                     fun calcOrefActivity(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
                         if (minsSince <= 0.0 || minsSince >= endMins || bolusAmount <= 0.0) return 0.0
                         val tau = peakMins * (1.0 - peakMins / endMins) / (1.0 - 2.0 * peakMins / endMins)
