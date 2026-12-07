@@ -101,7 +101,11 @@ class GraphData @Inject constructor(
         val tsSeries = overviewData.treatmentsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
         val origValues = tsSeries.getValues(0.0, Double.MAX_VALUE)
         val newList = ArrayList<DataPointWithLabelInterface>()
-        val bolusInfoMap = ArrayList<Pair<Double, String>>()
+        data class TreatmentToastEntry(val x: Double, val isBolus: Boolean, val sortKey: Int, val text: String)
+        val treatmentInfoMap = ArrayList<TreatmentToastEntry>()
+        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
+            timeZone = java.util.TimeZone.getDefault()
+        }
 
         fun unwrapPoint(pt: DataPointWithLabelInterface): DataPointWithLabelInterface {
             var cur: Any = pt
@@ -113,10 +117,16 @@ class GraphData @Inject constructor(
             return (cur as? DataPointWithLabelInterface) ?: pt
         }
 
-        fun formatPointInfo(pt: DataPointWithLabelInterface): String {
+        fun buildToastEntry(pt: DataPointWithLabelInterface): TreatmentToastEntry {
             val realPt = unwrapPoint(pt)
             val orig = realPt.label
-            val category = try {
+            val timeStr = timeFmt.format(java.util.Date(realPt.x.toLong()))
+            val isBolus = (realPt is BolusDataPoint)
+            if (!isBolus) {
+                val carbText = if (orig.contains("g", ignoreCase = true)) orig else "${orig}g"
+                return TreatmentToastEntry(realPt.x, false, 10, "[$timeStr] Carbs: $carbText")
+            }
+            val (category, order) = try {
                 val dataField = realPt.javaClass.getDeclaredField("data").apply { isAccessible = true }
                 val bolusObj = dataField.get(realPt)
                 val icfgField = bolusObj?.javaClass?.getDeclaredField("icfg")?.apply { isAccessible = true }
@@ -126,27 +136,29 @@ class GraphData @Inject constructor(
                 val notesField = bolusObj?.javaClass?.getDeclaredField("notes")?.apply { isAccessible = true }
                 val notesStr = (notesField?.get(bolusObj) as? String) ?: ""
                 when {
-                    peakMs in 1L..(55 * 60_000L) || notesStr.contains("Ultra-Rapid", true) || notesStr.contains("Lyumjev", true) || notesStr.contains("Fiasp", true) -> "Ultra-Rapid"
-                    peakMs >= 100 * 60_000L || notesStr.contains("Regular", true) || notesStr.contains("Humulin", true) || notesStr.contains("Novolin", true) -> "Regular"
-                    peakMs > 0L || notesStr.contains("Rapid", true) || notesStr.contains("NovoRapid", true) || notesStr.contains("Humalog", true) -> "Rapid"
-                    else -> ""
+                    peakMs in 1L..(55 * 60_000L) || notesStr.contains("Ultra-Rapid", true) || notesStr.contains("Lyumjev", true) || notesStr.contains("Fiasp", true) -> Pair("Ultra-Rapid", 0)
+                    peakMs >= 100 * 60_000L || notesStr.contains("Regular", true) || notesStr.contains("Humulin", true) || notesStr.contains("Novolin", true) -> Pair("Regular", 2)
+                    peakMs > 0L || notesStr.contains("Rapid", true) || notesStr.contains("NovoRapid", true) || notesStr.contains("Humalog", true) -> Pair("Rapid", 1)
+                    else -> Pair("Bolus", 3)
                 }
             } catch (_: Exception) {
-                ""
+                Pair("Bolus", 3)
             }
-            return if (category.isNotEmpty() && !orig.contains(category)) "$category $orig" else orig
+            val unitStr = if (orig.endsWith("U", ignoreCase = true)) orig else "${orig}U"
+            val labelPart = if (orig.contains(category)) orig else "$category: $unitStr"
+            return TreatmentToastEntry(realPt.x, true, order, "[$timeStr] $labelPart")
         }
 
         var prevBolusX = -1.0
         var baseStackY = 0.0
         var stack = 0
-        val stepY = maxY * 0.068
+        val stepY = maxY * 0.088
         while (origValues.hasNext()) {
             val rawP = origValues.next()
             val p = unwrapPoint(rawP)
             val isBolus = (p is BolusDataPoint)
+            treatmentInfoMap.add(buildToastEntry(p))
             if (isBolus) {
-                bolusInfoMap.add(Pair(p.x, formatPointInfo(p)))
                 if (prevBolusX > 0.0 && abs(p.x - prevBolusX) <= 15 * 60_000.0) {
                     stack++
                     val shiftedY = (baseStackY + stack * stepY).coerceAtMost(maxY - stepY)
@@ -161,7 +173,11 @@ class GraphData @Inject constructor(
                 }
                 prevBolusX = p.x
             } else {
-                newList.add(p)
+                val loweredCarbY = maxOf(45.0, p.y - maxY * 0.09)
+                val wrappedCarb = object : DataPointWithLabelInterface by p {
+                    override fun getY(): Double = loweredCarbY
+                }
+                newList.add(wrappedCarb)
             }
         }
 
@@ -171,21 +187,15 @@ class GraphData @Inject constructor(
         addSeries(tsSeries)
         tsSeries.setOnDataPointTapListener { _, dataPoint ->
             val targetX = dataPoint.x
-            fun sortOrder(label: String): Int = when {
-                label.startsWith("Ultra-Rapid") -> 0
-                label.startsWith("Rapid") -> 1
-                label.startsWith("Regular") -> 2
-                else -> 3
-            }
-            val sameGroup = bolusInfoMap
-                .filter { abs(it.first - targetX) <= 15 * 60_000.0 }
-                .map { it.second }
-                .distinct()
-                .sortedBy { sortOrder(it) }
+            val sameGroup = treatmentInfoMap
+                .filter { abs(it.x - targetX) <= 15 * 60_000.0 }
+                .distinctBy { it.text }
+                .sortedWith(compareBy({ it.sortKey }, { it.x }))
+                .map { it.text }
             if (sameGroup.isNotEmpty()) {
                 ToastUtils.infoToast(context, sameGroup.joinToString("\n"))
             } else if (dataPoint is DataPointWithLabelInterface) {
-                ToastUtils.infoToast(context, formatPointInfo(dataPoint))
+                ToastUtils.infoToast(context, buildToastEntry(dataPoint).text)
             }
         }
     }
@@ -337,22 +347,38 @@ class GraphData @Inject constructor(
     }
 
     fun formatAxis(fromTime: Long, endTime: Long) {
-        graph.viewport.setMaxX(endTime.toDouble())
-        graph.viewport.setMinX(fromTime.toDouble())
+        val hourMs = 3600_000L
+        val firstHour = ((fromTime + hourMs - 1L) / hourMs) * hourMs
+        val lastHour = (endTime / hourMs) * hourMs
+        val spanHours = ((endTime - fromTime) / hourMs).toInt().coerceAtLeast(1)
+        val stepHours = when {
+            spanHours <= 6  -> 1
+            spanHours <= 12 -> 2
+            spanHours <= 18 -> 3
+            else            -> 4
+        }
+        val snappedMinX = if (firstHour - fromTime <= 30 * 60_000L) firstHour else fromTime
+        val snappedMaxX = if (endTime - lastHour <= 30 * 60_000L) lastHour else endTime
+        val countLabels = (((snappedMaxX - snappedMinX) / (stepHours * hourMs)).toInt() + 1).coerceIn(4, 8)
+
+        graph.viewport.setMinX(snappedMinX.toDouble())
+        graph.viewport.setMaxX(snappedMaxX.toDouble())
         graph.viewport.isXAxisBoundsManual = true
+        graph.gridLabelRenderer.setHumanRounding(false)
         val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
             timeZone = java.util.TimeZone.getDefault()
         }
         graph.gridLabelRenderer.labelFormatter = object : com.jjoe64.graphview.DefaultLabelFormatter() {
             override fun formatLabel(value: Double, isValueX: Boolean): String {
                 return if (isValueX) {
-                    timeFmt.format(java.util.Date(value.toLong()))
+                    val roundedHourMs = ((value.toLong() + 30 * 60_000L) / hourMs) * hourMs
+                    timeFmt.format(java.util.Date(roundedHourMs))
                 } else {
                     super.formatLabel(value, isValueX)
                 }
             }
         }
-        graph.gridLabelRenderer.numHorizontalLabels = 7 // only 7 because of the space
+        graph.gridLabelRenderer.numHorizontalLabels = countLabels
     }
 
     private fun addSeries(s: Series<*>) = series.add(s)
