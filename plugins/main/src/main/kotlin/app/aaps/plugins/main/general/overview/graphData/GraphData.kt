@@ -181,17 +181,13 @@ class GraphData @Inject constructor(
             }
         }
 
-            val displaySeries = if (newList.isNotEmpty()) {
-                PointsWithLabelGraphSeries(newList.toTypedArray()).apply {
-                    color = tsSeries.color
-                    size = tsSeries.size
-                    isDrawLabels = tsSeries.isDrawLabels
-                    labelColor = tsSeries.labelColor
-                    labelTextSize = tsSeries.labelTextSize
-                }
-            } else {
-                tsSeries
+        val displaySeries = if (newList.isNotEmpty()) {
+            PointsWithLabelGraphSeries(newList.toTypedArray()).apply {
+                color = tsSeries.color
             }
+        } else {
+            tsSeries
+        }
             addSeries(displaySeries)
             displaySeries.setOnDataPointTapListener { _, dataPoint ->
             val targetX = dataPoint.x
