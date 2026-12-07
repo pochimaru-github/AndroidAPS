@@ -184,6 +184,33 @@ class DataSyncSelectorV3 @Inject constructor(
                 cont = false
             }
         }
+        if (!isPaused) {
+            try {
+                val nowMs = dateUtil.now()
+                val m = persistenceLayer.javaClass.methods.firstOrNull {
+                    it.name.contains("Bolus", ignoreCase = true) &&
+                        it.parameterTypes.size == 3 &&
+                        it.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                        it.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                        it.parameterTypes[2] == Boolean::class.javaPrimitiveType
+                }
+                @Suppress("UNCHECKED_CAST")
+                val recentBoluses = (m?.invoke(persistenceLayer, nowMs - 24 * 3600_000L, nowMs + 60 * 60_000L, false) as? List<app.aaps.core.data.model.BS>) ?: emptyList()
+                for (bs in recentBoluses) {
+                    if (isPaused) break
+                    if (bs.ids.nightscoutId == null && bs.amount > 0.0 && bs.isValid) {
+                        val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(bs, bs.id), " direct/${bs.id}") == true
+                        if (added) {
+                            confirmLastBolusIdIfGreater(bs.id)
+                        } else {
+                            aapsLogger.warn(LTag.NSCLIENT, "DIRECT BOLUS FAIL: id=${bs.id} amt=${bs.amount}")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                aapsLogger.error(LTag.NSCLIENT, "Direct bolus sync error", e)
+            }
+        }
     }
 
     @OpenForTesting
