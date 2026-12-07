@@ -272,8 +272,12 @@ class DataSyncSelectorV3 @Inject constructor(
                     carb.first.onlyNsIdAdded(carb.second)                                  ->
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring Carbs. Only NS id changed ID: ${carb.second.id} ")
                     // without nsId = create new
-                    carb.first.ids.nightscoutId == null                                    ->
-                        cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairCarbs(carb.first, carb.second.id), "$startId/$lastDbId") == true
+                    carb.first.ids.nightscoutId == null                                    -> {
+                        val carbsForNs = carb.first.copy(
+                            notes = (carb.first.notes ?: "").let { if (it.isBlank()) "Carb Correction" else it }
+                        )
+                        cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairCarbs(carbsForNs, carb.second.id), "$startId/$lastDbId") == true
+                    }
                     // with nsId = update if it's modified record
                     carb.first.ids.nightscoutId != null && carb.first.id != carb.second.id ->
                         cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairCarbs(carb.first, carb.second.id), "$startId/$lastDbId") == true
