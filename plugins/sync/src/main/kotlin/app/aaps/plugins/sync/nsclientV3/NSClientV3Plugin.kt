@@ -628,9 +628,24 @@ class NSClientV3Plugin @Inject constructor(
                 }
                 is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs().also { nsCarb ->
                     try {
-                        val field = nsCarb.javaClass.getDeclaredField("eventType").apply { isAccessible = true }
-                        field.set(nsCarb, "Carb Correction")
-                    } catch (_: Exception) {}
+                        val setter = nsCarb.javaClass.methods.firstOrNull { it.name == "setEventType" && it.parameterTypes.size == 1 }
+                        if (setter != null) {
+                            setter.invoke(nsCarb, "Carb Correction")
+                        } else {
+                            var cls: Class<*>? = nsCarb.javaClass
+                            while (cls != null) {
+                                val f = cls.declaredFields.firstOrNull { it.name == "eventType" }
+                                if (f != null) {
+                                    f.isAccessible = true
+                                    f.set(nsCarb, "Carb Correction")
+                                    break
+                                }
+                                cls = cls.superclass
+                            }
+                        }
+                    } catch (e: Exception) {
+                        aapsLogger.warn(LTag.NSCLIENT, "Failed to set Carb Correction eventType: ${e.message}")
+                    }
                 }
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toNSBolusWizard()
                 is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toNSTemporaryTarget()
