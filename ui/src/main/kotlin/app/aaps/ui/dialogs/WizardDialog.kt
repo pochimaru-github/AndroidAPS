@@ -322,7 +322,7 @@ class WizardDialog : DaggerDialogFragment() {
                         } else {
                             "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(-diff)}U 少ないです"
                         }
-                        confirmLines.add(diffLabel.formatColor(context, rh, app.aaps.core.ui.R.attr.warningColor))
+                        confirmLines.add("<font color='#FFB74D'>$diffLabel</font>")
                     }
                 }
                 if (carbsToRecord > 0) {
