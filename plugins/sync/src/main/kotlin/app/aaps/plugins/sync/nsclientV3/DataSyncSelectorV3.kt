@@ -168,8 +168,13 @@ class DataSyncSelectorV3 @Inject constructor(
                     bolus.first.onlyNsIdAdded(bolus.second)                                   ->
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Only NS id changed: ${bolus.second.id} ")
                     // without nsId = create new
-                    bolus.first.ids.nightscoutId == null                                      ->
-                        cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(bolus.first, bolus.second.id), " $startId/$lastDbId") == true
+                    bolus.first.ids.nightscoutId == null                                      -> {
+                        val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(bolus.first, bolus.second.id), " $startId/$lastDbId") == true
+                        if (!added) {
+                            rxBus.send(app.aaps.plugins.sync.nsShared.events.EventNSClientNewLog("► BOLUS FAIL", "id=${bolus.second.id} amt=${bolus.first.amount}"))
+                        }
+                        cont = added
+                    }
                     // with nsId = update if it's modified record
                     bolus.first.ids.nightscoutId != null && bolus.first.id != bolus.second.id ->
                         cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(bolus.first, bolus.second.id), "$startId/$lastDbId") == true
