@@ -354,8 +354,74 @@ class GraphData @Inject constructor(
         graph.viewport.setMaxX(endTime.toDouble())
         graph.viewport.setMinX(fromTime.toDouble())
         graph.viewport.isXAxisBoundsManual = true
-        graph.gridLabelRenderer.labelFormatter = TimeAsXAxisLabelFormatter("HH:mm")
-        graph.gridLabelRenderer.numHorizontalLabels = 7 // only 7 because of the space
+        graph.gridLabelRenderer.isHorizontalLabelsVisible = false
+        graph.gridLabelRenderer.gridStyle = com.jjoe64.graphview.GridLabelRenderer.GridStyle.HORIZONTAL
+
+        val hourMs = 3600_000L
+        val spanHours = ((endTime - fromTime) / hourMs).toInt().coerceAtLeast(1)
+        val stepHours = when {
+            spanHours <= 6  -> 1
+            spanHours <= 12 -> 2
+            spanHours <= 18 -> 3
+            else            -> 4
+        }
+        val stepMs = stepHours * hourMs
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = fromTime
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        var tickMs = cal.timeInMillis
+        while (tickMs < fromTime) {
+            tickMs += hourMs
+        }
+        if (stepHours > 1) {
+            while (tickMs <= endTime) {
+                val h = java.util.Calendar.getInstance().apply { timeInMillis = tickMs }.get(java.util.Calendar.HOUR_OF_DAY)
+                if (h % stepHours == 0) break
+                tickMs += hourMs
+            }
+        }
+
+        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
+            timeZone = java.util.TimeZone.getDefault()
+        }
+        val gridPaint = Paint().apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+            color = rh.gac(graph.context, app.aaps.core.ui.R.attr.graphGrid)
+        }
+        val labelPoints = ArrayList<DataPointWithLabelInterface>()
+        val topY = getConfiguredMaxY()
+        var cur = tickMs
+        while (cur <= endTime) {
+            val vLine = LineGraphSeries(
+                arrayOf(
+                    DataPoint(cur.toDouble(), 0.0),
+                    DataPoint(cur.toDouble(), topY)
+                )
+            ).apply {
+                isDrawDataPoints = false
+                setCustomPaint(gridPaint)
+            }
+            addSeries(vLine)
+
+            val labelText = timeFmt.format(java.util.Date(cur))
+            val xVal = cur.toDouble()
+            labelPoints.add(object : DataPointWithLabelInterface {
+                override fun getX(): Double = xVal
+                override fun getY(): Double = 2.0
+                override var label: String = labelText
+                override var color: Int = android.graphics.Color.LTGRAY
+            })
+            cur += stepMs
+        }
+        if (labelPoints.isNotEmpty()) {
+            addSeries(PointsWithLabelGraphSeries(labelPoints.toTypedArray()).apply {
+                color = android.graphics.Color.TRANSPARENT
+            })
+        }
     }
 
     private fun addSeries(s: Series<*>) = series.add(s)
