@@ -351,6 +351,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         handler.postDelayed(refreshLoop, 60 * 1000L)
 
         refreshAll()
+        handler.postDelayed({ refreshAll() }, 600L)
+        handler.postDelayed({ refreshAll() }, 2000L)
         updatePumpStatus()
         updateCalcProgress()
 
