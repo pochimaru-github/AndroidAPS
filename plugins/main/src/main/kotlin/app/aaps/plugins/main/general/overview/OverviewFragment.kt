@@ -875,7 +875,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val contentWidth = (contentRight - contentLeft).toFloat()
                 if (contentWidth <= 0f) return
 
-                val labelY = (graph.bottom - graph.paddingBottom - 2).toFloat()
+                val offsetPx = 5f * resources.displayMetrics.density
+                val labelY = (graph.bottom - graph.paddingBottom + offsetPx).toFloat()
                 val hourMs = 3600_000L
                 val spanHours = ((maxX - minX) / hourMs).toInt().coerceAtLeast(1)
                 val stepHours = when {
@@ -919,6 +920,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             isClickable = false
             isFocusable = false
         }
+        parent.clipChildren = false
+        parent.clipToPadding = false
         val lp = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         parent.addView(overlay, lp)
     }
