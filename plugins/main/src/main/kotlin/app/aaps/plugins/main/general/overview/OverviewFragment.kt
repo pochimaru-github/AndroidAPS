@@ -856,7 +856,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
         val overlay = object : View(graph.context) {
             private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = graph.gridLabelRenderer.horizontalLabelsColor
+                color = graph.gridLabelRenderer.verticalLabelsColor
                 textSize = graph.gridLabelRenderer.textSize
                 textAlign = android.graphics.Paint.Align.CENTER
             }
@@ -875,8 +875,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val contentWidth = (contentRight - contentLeft).toFloat()
                 if (contentWidth <= 0f) return
 
-                val offsetPx = 5f * resources.displayMetrics.density
-                val labelY = (graph.bottom - graph.paddingBottom + offsetPx).toFloat()
+                val labelY = (graph.bottom - graph.paddingBottom - 4f * resources.displayMetrics.density)
                 val hourMs = 3600_000L
                 val spanHours = ((maxX - minX) / hourMs).toInt().coerceAtLeast(1)
                 val stepHours = when {
