@@ -402,25 +402,7 @@ class GraphData @Inject constructor(
             cur += stepMs
         }
 
-        val timeFmt = java.text.SimpleDateFormat("HH:00", java.util.Locale.getDefault()).apply {
-            timeZone = java.util.TimeZone.getDefault()
-        }
-        graph.gridLabelRenderer.isHorizontalLabelsVisible = true
-        graph.gridLabelRenderer.labelFormatter = object : com.jjoe64.graphview.DefaultLabelFormatter() {
-            override fun formatLabel(value: Double, isValueX: Boolean): String {
-                return if (isValueX) {
-                    val v = value.toLong()
-                    if (v <= fromTime + 60_000L || v >= endTime - 60_000L) {
-                        ""
-                    } else {
-                        timeFmt.format(java.util.Date(v))
-                    }
-                } else {
-                    super.formatLabel(value, isValueX)
-                }
-            }
-        }
-        graph.gridLabelRenderer.numHorizontalLabels = spanHours + 1
+        graph.gridLabelRenderer.isHorizontalLabelsVisible = false
     }
 
     private fun addSeries(s: Series<*>) = series.add(s)
