@@ -354,6 +354,7 @@ class GraphData @Inject constructor(
         graph.viewport.setMaxX(endTime.toDouble())
         graph.viewport.setMinX(fromTime.toDouble())
         graph.viewport.isXAxisBoundsManual = true
+        graph.gridLabelRenderer.isHorizontalLabelsVisible = false
         graph.gridLabelRenderer.gridStyle = com.jjoe64.graphview.GridLabelRenderer.GridStyle.HORIZONTAL
 
         val hourMs = 3600_000L
@@ -383,11 +384,11 @@ class GraphData @Inject constructor(
             }
         }
 
-        val gridPaint = Paint().apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1f
-            color = rh.gac(graph.context, app.aaps.core.ui.R.attr.graphGrid)
+        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
+            timeZone = java.util.TimeZone.getDefault()
         }
+        val lineColor = android.graphics.Color.argb(90, 180, 180, 180)
+        val labelPoints = ArrayList<DataPointWithLabelInterface>()
         val topY = getConfiguredMaxY()
         var cur = tickMs
         while (cur <= endTime) {
@@ -398,25 +399,32 @@ class GraphData @Inject constructor(
                 )
             ).apply {
                 isDrawDataPoints = false
-                setCustomPaint(gridPaint)
+                color = lineColor
+                thickness = 2
             }
             addSeries(vLine)
+
+            val labelText = timeFmt.format(java.util.Date(cur))
+            val xVal = cur.toDouble()
+            labelPoints.add(object : DataPointWithLabelInterface {
+                private var yVal: Double = 2.0
+                override fun getX(): Double = xVal
+                override fun getY(): Double = yVal
+                override fun setY(y: Double) { yVal = y }
+                override val label: String = labelText
+                override val duration: Long = 0L
+                override val shape: app.aaps.core.graph.data.Shape = app.aaps.core.graph.data.Shape.CIRCLE
+                override val size: Float = 0f
+                override val paintStyle: Paint.Style = Paint.Style.FILL
+                override fun color(context: Context?): Int = android.graphics.Color.TRANSPARENT
+            })
             cur += stepMs
         }
-
-        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
-            timeZone = java.util.TimeZone.getDefault()
+        if (labelPoints.isNotEmpty()) {
+            addSeries(PointsWithLabelGraphSeries(labelPoints.toTypedArray()).apply {
+                color = android.graphics.Color.TRANSPARENT
+            })
         }
-        graph.gridLabelRenderer.labelFormatter = object : com.jjoe64.graphview.DefaultLabelFormatter() {
-            override fun formatLabel(value: Double, isValueX: Boolean): String {
-                return if (isValueX) {
-                    timeFmt.format(java.util.Date(value.toLong()))
-                } else {
-                    super.formatLabel(value, isValueX)
-                }
-            }
-        }
-        graph.gridLabelRenderer.numHorizontalLabels = 7 // only 7 because of the space
     }
 
     private fun addSeries(s: Series<*>) = series.add(s)
