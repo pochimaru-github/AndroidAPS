@@ -414,6 +414,7 @@ class GraphData @Inject constructor(
                 override fun getY(): Double = 2.0
                 override var label: String = labelText
                 override val duration: Long = 0L
+                override val paintStyle: Paint.Style = Paint.Style.FILL
             })
             cur += stepMs
         }
