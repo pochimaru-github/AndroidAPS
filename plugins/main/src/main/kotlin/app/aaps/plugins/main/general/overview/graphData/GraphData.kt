@@ -421,6 +421,7 @@ class GraphData @Inject constructor(
             }
         }
         graph.gridLabelRenderer.numHorizontalLabels = spanHours + 1
+    }
 
     private fun addSeries(s: Series<*>) = series.add(s)
 
