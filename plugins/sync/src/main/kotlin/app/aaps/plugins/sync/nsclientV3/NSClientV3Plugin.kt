@@ -626,25 +626,14 @@ class NSClientV3Plugin @Inject constructor(
                         dataPair.value.copy(icfg = null).toNSBolus()
                     }
                 }
-                is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs().also { nsCarb ->
+                is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs().let { nsCarb ->
                     try {
-                        val setter = nsCarb.javaClass.methods.firstOrNull { it.name == "setEventType" && it.parameterTypes.size == 1 }
-                        if (setter != null) {
-                            setter.invoke(nsCarb, "Carb Correction")
-                        } else {
-                            var cls: Class<*>? = nsCarb.javaClass
-                            while (cls != null) {
-                                val f = cls.declaredFields.firstOrNull { it.name == "eventType" }
-                                if (f != null) {
-                                    f.isAccessible = true
-                                    f.set(nsCarb, "Carb Correction")
-                                    break
-                                }
-                                cls = cls.superclass
-                            }
-                        }
+                        val jsonObj = gson.toJsonTree(nsCarb).asJsonObject
+                        jsonObj.addProperty("eventType", "Carb Correction")
+                        gson.fromJson(jsonObj, nsCarb.javaClass)
                     } catch (e: Exception) {
                         aapsLogger.warn(LTag.NSCLIENT, "Failed to set Carb Correction eventType: ${e.message}")
+                        nsCarb
                     }
                 }
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toNSBolusWizard()
@@ -699,6 +688,26 @@ class NSClientV3Plugin @Inject constructor(
                     is DataSyncSelector.PairBolus                  -> {
                         dataPair.value.ids.nightscoutId = it
                         storeDataForDb.addToNsIdBoluses(dataPair.value)
+                        try {
+                            val ts = dataPair.value.timestamp
+                            val m = persistenceLayer.javaClass.methods.firstOrNull { method ->
+                                method.name.contains("Bolus", ignoreCase = true) &&
+                                    method.parameterTypes.size == 3 &&
+                                    method.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                                    method.parameterTypes[1] == Long::class.javaPrimitiveType &&
+                                    method.parameterTypes[2] == Boolean::class.javaPrimitiveType
+                            }
+                            val rawRes = m?.invoke(persistenceLayer, ts - 15_000L, ts + 15_000L, false)
+                            val resolved = if (rawRes is io.reactivex.rxjava3.core.Single<*>) rawRes.blockingGet() else rawRes
+                            @Suppress("UNCHECKED_CAST")
+                            val peers = (resolved as? List<app.aaps.core.data.model.BS>) ?: emptyList()
+                            for (peer in peers) {
+                                if (peer.id != dataPair.value.id && peer.ids.nightscoutId == null) {
+                                    peer.ids.nightscoutId = it
+                                    storeDataForDb.addToNsIdBoluses(peer)
+                                }
+                            }
+                        } catch (_: Exception) {}
                     }
                     is DataSyncSelector.PairCarbs                  -> {
                         dataPair.value.ids.nightscoutId = it
