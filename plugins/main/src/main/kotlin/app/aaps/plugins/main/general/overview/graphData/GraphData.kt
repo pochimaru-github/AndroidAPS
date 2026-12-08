@@ -402,7 +402,9 @@ class GraphData @Inject constructor(
             cur += stepMs
         }
 
-        graph.gridLabelRenderer.isHorizontalLabelsVisible = false
+        graph.gridLabelRenderer.isHorizontalLabelsVisible = true
+        graph.gridLabelRenderer.horizontalLabelsColor = android.graphics.Color.TRANSPARENT
+        graph.gridLabelRenderer.numHorizontalLabels = 2
     }
 
     private fun addSeries(s: Series<*>) = series.add(s)
