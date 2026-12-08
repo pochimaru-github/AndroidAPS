@@ -453,6 +453,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
             val graphData = graphDataProvider.get().with(binding.graphsLayout.bgGraph, overviewData)
             graphData.formatAxis(overviewData.fromTime, displayEndTime)
+            ensureHourlyAxisLabelOverlay(binding.graphsLayout.bgGraph)
             
             try {
                 val profile = profileFunction.getProfile()
@@ -843,6 +844,83 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         } catch (e: Exception) {
             fabricPrivacy.logException(e)
         }
+    }
+
+    private fun ensureHourlyAxisLabelOverlay(graph: GraphView) {
+        val parent = graph.parent as? ViewGroup ?: return
+        val overlayTag = "mdi_hourly_x_axis_overlay"
+        val existing = parent.findViewWithTag<View>(overlayTag)
+        if (existing != null) {
+            existing.invalidate()
+            return
+        }
+        val overlay = object : View(graph.context) {
+            private val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = graph.gridLabelRenderer.horizontalLabelsColor
+                textSize = graph.gridLabelRenderer.textSize
+                textAlign = android.graphics.Paint.Align.CENTER
+            }
+            private val timeFmt = java.text.SimpleDateFormat("HH:00", java.util.Locale.getDefault()).apply {
+                timeZone = java.util.TimeZone.getDefault()
+            }
+
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                val minX = graph.viewport.getMinX(false)
+                val maxX = graph.viewport.getMaxX(false)
+                if (minX.isNaN() || maxX.isNaN() || maxX <= minX) return
+
+                val contentLeft = graph.left + graph.paddingLeft + graph.gridLabelRenderer.labelVerticalWidth + graph.gridLabelRenderer.padding
+                val contentRight = graph.right - graph.paddingRight - graph.gridLabelRenderer.padding
+                val contentWidth = (contentRight - contentLeft).toFloat()
+                if (contentWidth <= 0f) return
+
+                val labelY = (graph.bottom - graph.paddingBottom - 2).toFloat()
+                val hourMs = 3600_000L
+                val spanHours = ((maxX - minX) / hourMs).toInt().coerceAtLeast(1)
+                val stepHours = when {
+                    spanHours <= 6  -> 1
+                    spanHours <= 12 -> 2
+                    spanHours <= 18 -> 3
+                    else            -> 4
+                }
+                val stepMs = stepHours * hourMs
+                val cal = java.util.Calendar.getInstance().apply {
+                    timeInMillis = minX.toLong()
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }
+                var tickMs = cal.timeInMillis
+                while (tickMs < minX.toLong()) {
+                    tickMs += hourMs
+                }
+                if (stepHours > 1) {
+                    while (tickMs <= maxX.toLong()) {
+                        val h = java.util.Calendar.getInstance().apply { timeInMillis = tickMs }.get(java.util.Calendar.HOUR_OF_DAY)
+                        if (h % stepHours == 0) break
+                        tickMs += hourMs
+                    }
+                }
+
+                val halfTextW = textPaint.measureText("00:00") * 0.5f
+                var cur = tickMs
+                while (cur <= maxX.toLong()) {
+                    val ratio = ((cur.toDouble() - minX) / (maxX - minX)).toFloat()
+                    val xPx = contentLeft + ratio * contentWidth
+                    if (xPx - halfTextW >= contentLeft && xPx + halfTextW <= contentRight) {
+                        canvas.drawText(timeFmt.format(java.util.Date(cur)), xPx, labelY, textPaint)
+                    }
+                    cur += stepMs
+                }
+            }
+        }.apply {
+            tag = overlayTag
+            isClickable = false
+            isFocusable = false
+        }
+        val lp = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        parent.addView(overlay, lp)
     }
 
     private fun showYAxisMaxDialog() {
