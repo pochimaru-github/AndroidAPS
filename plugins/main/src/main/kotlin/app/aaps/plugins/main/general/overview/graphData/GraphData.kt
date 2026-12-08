@@ -354,7 +354,6 @@ class GraphData @Inject constructor(
         graph.viewport.setMaxX(endTime.toDouble())
         graph.viewport.setMinX(fromTime.toDouble())
         graph.viewport.isXAxisBoundsManual = true
-        graph.gridLabelRenderer.isHorizontalLabelsVisible = false
         graph.gridLabelRenderer.gridStyle = com.jjoe64.graphview.GridLabelRenderer.GridStyle.HORIZONTAL
 
         val hourMs = 3600_000L
@@ -384,15 +383,11 @@ class GraphData @Inject constructor(
             }
         }
 
-        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
-            timeZone = java.util.TimeZone.getDefault()
-        }
         val gridPaint = Paint().apply {
             style = Paint.Style.STROKE
             strokeWidth = 1f
             color = rh.gac(graph.context, app.aaps.core.ui.R.attr.graphGrid)
         }
-        val labelPoints = ArrayList<DataPointWithLabelInterface>()
         val topY = getConfiguredMaxY()
         var cur = tickMs
         while (cur <= endTime) {
@@ -406,23 +401,22 @@ class GraphData @Inject constructor(
                 setCustomPaint(gridPaint)
             }
             addSeries(vLine)
-
-            val labelText = timeFmt.format(java.util.Date(cur))
-            val xVal = cur.toDouble()
-            labelPoints.add(object : DataPointWithLabelInterface {
-                override fun getX(): Double = xVal
-                override fun getY(): Double = 2.0
-                override var label: String = labelText
-                override val duration: Long = 0L
-                override val paintStyle: Paint.Style = Paint.Style.FILL
-            })
             cur += stepMs
         }
-        if (labelPoints.isNotEmpty()) {
-            addSeries(PointsWithLabelGraphSeries(labelPoints.toTypedArray()).apply {
-                color = android.graphics.Color.TRANSPARENT
-            })
+
+        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
+            timeZone = java.util.TimeZone.getDefault()
         }
+        graph.gridLabelRenderer.labelFormatter = object : com.jjoe64.graphview.DefaultLabelFormatter() {
+            override fun formatLabel(value: Double, isValueX: Boolean): String {
+                return if (isValueX) {
+                    timeFmt.format(java.util.Date(value.toLong()))
+                } else {
+                    super.formatLabel(value, isValueX)
+                }
+            }
+        }
+        graph.gridLabelRenderer.numHorizontalLabels = 7 // only 7 because of the space
     }
 
     private fun addSeries(s: Series<*>) = series.add(s)
