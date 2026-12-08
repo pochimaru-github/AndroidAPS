@@ -351,21 +351,10 @@ class GraphData @Inject constructor(
     }
 
     fun formatAxis(fromTime: Long, endTime: Long) {
-        graph.viewport.setMinX(fromTime.toDouble())
         graph.viewport.setMaxX(endTime.toDouble())
+        graph.viewport.setMinX(fromTime.toDouble())
         graph.viewport.isXAxisBoundsManual = true
-        val timeFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).apply {
-            timeZone = java.util.TimeZone.getDefault()
-        }
-        graph.gridLabelRenderer.labelFormatter = object : com.jjoe64.graphview.DefaultLabelFormatter() {
-            override fun formatLabel(value: Double, isValueX: Boolean): String {
-                return if (isValueX) {
-                    timeFmt.format(java.util.Date(value.toLong()))
-                } else {
-                    super.formatLabel(value, isValueX)
-                }
-            }
-        }
+        graph.gridLabelRenderer.labelFormatter = TimeAsXAxisLabelFormatter("HH:mm")
         graph.gridLabelRenderer.numHorizontalLabels = 7 // only 7 because of the space
     }
 
