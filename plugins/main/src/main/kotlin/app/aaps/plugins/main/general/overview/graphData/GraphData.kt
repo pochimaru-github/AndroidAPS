@@ -413,7 +413,7 @@ class GraphData @Inject constructor(
                 override fun getX(): Double = xVal
                 override fun getY(): Double = 2.0
                 override var label: String = labelText
-                override var color: Int = android.graphics.Color.LTGRAY
+                override val duration: Long = 0L
             })
             cur += stepMs
         }
