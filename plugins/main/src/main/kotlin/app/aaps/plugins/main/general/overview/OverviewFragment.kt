@@ -731,8 +731,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             it.parameterTypes[1] == Long::class.javaPrimitiveType &&
                             it.parameterTypes[2] == Boolean::class.javaPrimitiveType
                     }
-                    @Suppress("UNCHECKED_CAST")
-                    (m?.invoke(persistenceLayer, overviewData.fromTime - 7 * 3600_000L, displayEndTime, false) as? List<app.aaps.core.data.model.BS>) ?: emptyList()
+                    val rawRes = m?.invoke(persistenceLayer, overviewData.fromTime - 7 * 3600_000L, displayEndTime, false)
+                    val resolved = when (rawRes) {
+                        is List<*> -> rawRes
+                        is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                        is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                        else -> null
+                    }
+                    resolved?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
                 } catch (_: Exception) {
                     emptyList()
                 }
