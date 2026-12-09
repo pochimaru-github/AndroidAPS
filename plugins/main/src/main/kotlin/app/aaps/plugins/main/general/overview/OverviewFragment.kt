@@ -894,6 +894,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
                     }
                 }
+                binding.infoLayout.baseBasal.text = "ACT_VAL=${overviewMenus.isEnabledIn(OverviewMenus.CharType.ACT)} bol=${boluses.size} bIob=${decimalFormatter.to2Decimal(baseIob)}"
 
                 val spFinal = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
                 val finalMaxMgdl = spFinal.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
