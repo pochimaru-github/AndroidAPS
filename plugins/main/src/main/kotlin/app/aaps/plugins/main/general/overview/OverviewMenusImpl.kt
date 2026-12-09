@@ -114,8 +114,15 @@ class OverviewMenusImpl @Inject constructor(
                 }
             else
                 listOf(
-                    arrayOf(true, true, true, false, false, false, false, false, false, false, false, false, false, false),
-                    arrayOf(false, false, false, false, true, false, false, false, false, false, false, false, false, false),
+                    arrayOf(
+                        _setting[0][0],
+                        _setting[0][1],
+                        _setting[0][2],
+                        _setting[0][3],
+                        _setting[0][4],
+                        false, false, false, false, false, false, false, false, false
+                    ),
+                    arrayOf(false, false, false, false, false, false, false, false, false, false, false, false, false, false),
                     arrayOf(false, false, false, false, false, true, false, false, false, false, false, false, false, false)
                 )
 
