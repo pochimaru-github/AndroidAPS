@@ -882,6 +882,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             actPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), scaledActY.coerceAtLeast(baseMinY)))
                         }
                     }
+                    aapsLogger.warn(
+                        app.aaps.core.interfaces.logging.LTag.UI,
+                        "MDI_ACT_DEBUG: show=$showActiveInsulin boluses=${boluses.size} baseIob=$baseIob maxAct=$maxAct pts=${actPoints.size} minY=${actPoints.minOfOrNull { it.y }} maxY=${actPoints.maxOfOrNull { it.y }}"
+                    )
                     if (actPoints.size >= 2) {
                         val activitySeries = com.jjoe64.graphview.series.LineGraphSeries(actPoints.toTypedArray()).apply {
                             color = android.graphics.Color.WHITE
