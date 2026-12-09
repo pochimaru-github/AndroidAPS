@@ -256,7 +256,7 @@ class ActionsFragment : DaggerFragment() {
         b.historyBrowser.visibility = (profile != null).toVisibility()
         b.fill.visibility = (pump.pumpDescription.isRefillingCapable && pump.isInitialized()).toVisibility()
         b.pumpBatteryChange.visibility = (pump.pumpDescription.isBatteryReplaceable || pump.isBatteryChangeLoggingEnabled()).toVisibility()
-        b.tempTarget.visibility = (profile != null && loop.runningMode.isLoopRunning()).toVisibility()
+        b.tempTarget.visibility = (profile != null).toVisibility()
         b.tddStats.visibility = pump.pumpDescription.supportsTDDs.toVisibility()
         val isPatchPump = pump.pumpDescription.isPatchPump
         b.status.apply {
