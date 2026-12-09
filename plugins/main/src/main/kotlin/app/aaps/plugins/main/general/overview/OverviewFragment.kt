@@ -498,11 +498,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             if (overviewMenus.setting.isEmpty() || overviewMenus.setting[0].none { it }) {
                 overviewMenus.loadGraphConfig()
             }
-            val showPredictions = overviewMenus.isEnabledIn(OverviewMenus.CharType.PRE) == 0
-            val showTreatments = overviewMenus.isEnabledIn(OverviewMenus.CharType.TREAT) == 0
-            val showLongActingBasal = overviewMenus.isEnabledIn(OverviewMenus.CharType.BAS) == 0
-            val showPredictedIob = overviewMenus.isEnabledIn(OverviewMenus.CharType.IOB) == 0
-            val showActiveInsulin = overviewMenus.isEnabledIn(OverviewMenus.CharType.ACT) == 0
+            val showPredictions = overviewMenus.isEnabledIn(OverviewMenus.CharType.PRE) >= 0
+            val showTreatments = overviewMenus.isEnabledIn(OverviewMenus.CharType.TREAT) >= 0
+            val showLongActingBasal = overviewMenus.isEnabledIn(OverviewMenus.CharType.BAS) >= 0
+            val showPredictedIob = overviewMenus.isEnabledIn(OverviewMenus.CharType.IOB) >= 0
+            val showActiveInsulin = overviewMenus.isEnabledIn(OverviewMenus.CharType.ACT) >= 0
 
             graphData.addBgReadings(showPredictions, context)
             graphData.addTargetLine()
@@ -882,10 +882,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             actPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), scaledActY.coerceAtLeast(baseMinY)))
                         }
                     }
-                    aapsLogger.warn(
-                        app.aaps.core.interfaces.logging.LTag.UI,
-                        "MDI_ACT_DEBUG: show=$showActiveInsulin boluses=${boluses.size} baseIob=$baseIob maxAct=$maxAct pts=${actPoints.size} minY=${actPoints.minOfOrNull { it.y }} maxY=${actPoints.maxOfOrNull { it.y }}"
-                    )
                     if (actPoints.size >= 2) {
                         val activitySeries = com.jjoe64.graphview.series.LineGraphSeries(actPoints.toTypedArray()).apply {
                             color = android.graphics.Color.WHITE
@@ -894,7 +890,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
                     }
                 }
-                binding.infoLayout.baseBasal.text = "ACT_VAL=${overviewMenus.isEnabledIn(OverviewMenus.CharType.ACT)} bol=${boluses.size} bIob=${decimalFormatter.to2Decimal(baseIob)}"
 
                 val spFinal = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
                 val finalMaxMgdl = spFinal.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
