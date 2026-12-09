@@ -191,7 +191,7 @@ class DataSyncSelectorV3 @Inject constructor(
             }
         }
 
-        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false).blockingFirst(emptyList())
+        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
         for (b in recentBoluses) {
             if (b.isValid && b.ids.nightscoutId == null && !seenIds.contains(b.id) && b.id > startId) {
                 toCreate.add(Pair(b, b.id))
