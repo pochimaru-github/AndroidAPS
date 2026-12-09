@@ -730,14 +730,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             val getValuesM = overviewData.treatmentsSeries.javaClass.getMethod("getValues", Double::class.javaPrimitiveType, Double::class.javaPrimitiveType)
                             val it = getValuesM.invoke(overviewData.treatmentsSeries, overviewData.fromTime.toDouble(), displayEndTime.toDouble()) as java.util.Iterator<*>
                             while (it.hasNext()) {
-                                var cur: Any? = it.next()
-                                while (cur != null && cur !is app.aaps.core.data.model.BS) {
-                                    val df = cur.javaClass.declaredFields.firstOrNull { f -> f.name == "data" || f.name.contains("delegate") } ?: break
-                                    df.isAccessible = true
-                                    cur = df.get(cur)
-                                }
-                                if (cur is app.aaps.core.data.model.BS && cur.amount > 0.0) {
-                                    fromSeries.add(cur)
+                                val item = it.next() ?: continue
+                                if (item is app.aaps.core.data.model.BS && item.amount > 0.0) {
+                                    fromSeries.add(item)
+                                } else {
+                                    var cls: Class<*>? = item.javaClass
+                                    while (cls != null) {
+                                        for (f in cls.declaredFields) {
+                                            try {
+                                                f.isAccessible = true
+                                                val v = f.get(item)
+                                                if (v is app.aaps.core.data.model.BS && v.amount > 0.0) {
+                                                    fromSeries.add(v)
+                                                }
+                                            } catch (_: Exception) {}
+                                        }
+                                        cls = cls.superclass
+                                    }
                                 }
                             }
                         } catch (_: Exception) {}
@@ -797,7 +806,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     binding.graphsLayout.bgGraph.addSeries(futureIobSeries)
                 }
 
-                if (showActiveInsulin && boluses.isNotEmpty()) {
+                if (showActiveInsulin && (boluses.isNotEmpty() || baseIob > 0.0)) {
                     fun calcOrefActivity(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
                         if (minsSince <= 0.0 || minsSince >= endMins || bolusAmount <= 0.0) return 0.0
                         val tau = peakMins * (1.0 - peakMins / endMins) / (1.0 - 2.0 * peakMins / endMins)
@@ -812,12 +821,19 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     var curT = overviewData.fromTime
                     while (curT <= displayEndTime) {
                         var sumAct = 0.0
-                        for (b in boluses) {
-                            val mins = (curT - b.timestamp) / 60_000.0
+                        if (boluses.isNotEmpty()) {
+                            for (b in boluses) {
+                                val mins = (curT - b.timestamp) / 60_000.0
+                                if (mins > 0.0) {
+                                    val peakM = ((b.icfg?.peak ?: (75 * 60_000L)) / 60_000.0).coerceIn(20.0, 180.0)
+                                    val endM = ((b.icfg?.insulinEndTime ?: (5 * 3600_000L)) / 60_000.0).coerceIn(120.0, 480.0)
+                                    sumAct += calcOrefActivity(b.amount, mins, peakM, endM)
+                                }
+                            }
+                        } else {
+                            val mins = (curT - (nowMs - 60_000L)) / 60_000.0
                             if (mins > 0.0) {
-                                val peakM = ((b.icfg?.peak ?: (75 * 60_000L)) / 60_000.0).coerceIn(20.0, 180.0)
-                                val endM = ((b.icfg?.insulinEndTime ?: (5 * 3600_000L)) / 60_000.0).coerceIn(120.0, 480.0)
-                                sumAct += calcOrefActivity(b.amount, mins, peakM, endM)
+                                sumAct += calcOrefActivity(baseIob, mins, 75.0, 300.0)
                             }
                         }
                         rawActList.add(Pair(curT, sumAct))
@@ -825,7 +841,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         curT += actStepMs
                     }
 
-                    val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: overviewData.fromTime
+                    val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: (nowMs - 60_000L)
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                     if (firstBolusTs >= overviewData.fromTime) {
                         actPoints.add(com.jjoe64.graphview.series.DataPoint(firstBolusTs.toDouble(), baseMinY))
@@ -839,11 +855,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (actPoints.size >= 2) {
                         val activitySeries = com.jjoe64.graphview.series.LineGraphSeries(actPoints.toTypedArray()).apply {
                             color = android.graphics.Color.WHITE
-                            thickness = 5
+                            thickness = 6
                         }
                         binding.graphsLayout.bgGraph.addSeries(activitySeries)
                     }
                 }
+
                 val spFinal = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
                 val finalMaxMgdl = spFinal.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
                 val isMgdl = profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL
