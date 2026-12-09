@@ -645,6 +645,9 @@ class DataSyncSelectorV3 @Inject constructor(
         }
     }
 
+    private var lastUploadedPsTimestamp: Long = 0L
+    private var lastUploadedPsSignature: String = ""
+
     @OpenForTesting
     fun confirmLastProfileSwitchIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(NsclientLongKey.ProfileSwitchLastSyncedId)) {
@@ -667,6 +670,8 @@ class DataSyncSelectorV3 @Inject constructor(
             queueCounter.pssRemaining = lastDbId - startId
             rxBus.send(EventNSClientUpdateGuiQueue())
             persistenceLayer.getNextSyncElementProfileSwitch(startId).blockingGet()?.let { ps ->
+                val sig = "${ps.first.profileName}_${ps.first.percentage}_${ps.first.timeshift}"
+                val isDuplicateRecent = sig == lastUploadedPsSignature && kotlin.math.abs(ps.first.timestamp - lastUploadedPsTimestamp) <= 30_000L
                 when {
                     // new record with existing NS id => must be coming from NS => ignore
                     ps.first.id == ps.second.id && ps.first.ids.nightscoutId != null ->
@@ -674,9 +679,20 @@ class DataSyncSelectorV3 @Inject constructor(
                     // only NsId changed, no need to upload
                     ps.first.onlyNsIdAdded(ps.second)                                ->
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring ProfileSwitch. Only NS id changed ID: ${ps.second.id} ")
+                    // skip duplicate ProfileSwitch generated within 30s
+                    ps.first.ids.nightscoutId == null && isDuplicateRecent           -> {
+                        aapsLogger.info(LTag.NSCLIENT, "Skipping duplicate ProfileSwitch within 30s: ${ps.second.id}")
+                        cont = true
+                    }
                     // without nsId = create new
-                    ps.first.ids.nightscoutId == null                                ->
-                        cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairProfileSwitch(ps.first, ps.second.id), "$startId/$lastDbId") == true
+                    ps.first.ids.nightscoutId == null                                -> {
+                        val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairProfileSwitch(ps.first, ps.second.id), "$startId/$lastDbId") == true
+                        if (added) {
+                            lastUploadedPsTimestamp = ps.first.timestamp
+                            lastUploadedPsSignature = sig
+                        }
+                        cont = added
+                    }
                     // with nsId = update
                     ps.first.ids.nightscoutId != null                                ->
                         cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairProfileSwitch(ps.first, ps.second.id), "$startId/$lastDbId") == true
