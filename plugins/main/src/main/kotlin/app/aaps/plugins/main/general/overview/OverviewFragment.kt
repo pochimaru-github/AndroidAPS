@@ -445,7 +445,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     }
 
     @Volatile private var cachedGraphBoluses: List<app.aaps.core.data.model.BS> = emptyList()
-    @Volatile private var cachedGraphCarbs: List<app.aaps.core.data.model.C> = emptyList()
+    @Volatile private var cachedGraphCarbs: List<Pair<Long, Double>> = emptyList()
 
     private fun updateGraph() {
         if (!isAdded || _binding == null) return
@@ -460,14 +460,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     is io.reactivex.rxjava3.core.Single<*> -> (rawBoluses.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
                     else -> emptyList()
                 }
-                cachedGraphCarbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowBg - halfBg - 4 * 3600_000L, nowBg + halfBg, true)
+                val rawCarbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowBg - halfBg - 4 * 3600_000L, nowBg + halfBg, true)
+                cachedGraphCarbs = rawCarbs.mapNotNull { c ->
+                    if (c.amount > 0.0) Pair(c.timestamp, c.amount) else null
+                }
             } catch (_: Exception) {}
             runOnUiThread {
                 drawGraphOnUi()
             }
         }
     }
-
 
     private fun drawGraphOnUi() {
         if (!isAdded || _binding == null) return
@@ -681,11 +683,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 data class CarbEntry(val ts: Long, val amt: Double, val durMs: Long)
                 val activeCarbs = ArrayList<CarbEntry>()
                 try {
-                    val carbsList = cachedGraphCarbs
-                    for (item in carbsList) {
-                        if (item.amount > 0.0) {
-                            val durMs = (item.amount * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
-                            activeCarbs.add(CarbEntry(item.timestamp, item.amount, durMs))
+                    for ((cTs, cAmt) in cachedGraphCarbs) {
+                        if (cAmt > 0.0) {
+                            val durMs = (cAmt * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
+                            activeCarbs.add(CarbEntry(cTs, cAmt, durMs))
                         }
                     }
                 } catch (_: Exception) {}
