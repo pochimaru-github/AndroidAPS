@@ -289,8 +289,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .toObservable(EventRefreshOverview::class.java)
             .observeOn(aapsSchedulers.io)
             .subscribe({
-                           if (it.now) refreshAll()
-                           else scheduleUpdateGUI()
+                           if (it.now) {
+                               refreshAll()
+                               handler.postDelayed({
+                                   runOnUiThread { updateGraph() }
+                               }, 250L)
+                           } else scheduleUpdateGUI()
                        }, fabricPrivacy::logException)
         disposable += rxBus
             .toObservable(EventAcceptOpenLoopChange::class.java)
@@ -794,8 +798,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: overviewData.fromTime
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                    if (firstBolusTs >= overviewData.fromTime) {
+                        actPoints.add(com.jjoe64.graphview.series.DataPoint(firstBolusTs.toDouble(), baseMinY))
+                    }
                     for ((ts, actVal) in rawActList) {
-                        if (ts >= firstBolusTs) {
+                        if (ts > firstBolusTs) {
                             val scaledActY = baseMinY + (actVal / maxAct) * bandHeight
                             actPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), scaledActY.coerceAtLeast(baseMinY)))
                         }
