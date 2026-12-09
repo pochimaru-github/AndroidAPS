@@ -495,6 +495,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
             } catch (_: Exception) {}
 
+            if (overviewMenus.setting.isEmpty() || overviewMenus.setting[0].none { it }) {
+                overviewMenus.loadGraphConfig()
+            }
             val showPredictions = overviewMenus.isEnabledIn(OverviewMenus.CharType.PRE) == 0
             val showTreatments = overviewMenus.isEnabledIn(OverviewMenus.CharType.TREAT) == 0
             val showLongActingBasal = overviewMenus.isEnabledIn(OverviewMenus.CharType.BAS) == 0
