@@ -79,7 +79,7 @@ class InsulinDialog : DialogFragmentWithDate() {
     private var regularPicker: NumberPicker? = null
     private var basalPicker: NumberPicker? = null
     private var basalTypeBtn: Button? = null
-    private var minutesAgoPicker: NumberPicker? = null
+    private var customTimeEditText: EditText? = null
     private var isTresiba = false
 
     private val prefsName = "mdi_custom_insulin_prefs"
@@ -125,7 +125,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         savedInstanceState.putDouble("rapidAmount", binding.carbs.value)
         savedInstanceState.putDouble("regularAmount", regularPicker?.value ?: 0.0)
         savedInstanceState.putDouble("basalAmount", basalPicker?.value ?: 0.0)
-        savedInstanceState.putDouble("minutesAgo", minutesAgoPicker?.value ?: 0.0)
+        savedInstanceState.putString("customTimeStr", customTimeEditText?.text?.toString() ?: "")
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -303,10 +303,10 @@ class InsulinDialog : DialogFragmentWithDate() {
             basalPicker = basP
             rowsParent.addView(createXmlMatchedRow(basalContainer, basP, "U"), insertIdx + 1)
 
-            // 5行目：Time Offset（-360〜+360 min・5分刻み・時計アイコン付き）
-            val initMinsOffset = savedInstanceState?.getDouble("minutesAgo") ?: 0.0
+            // 5行目：Time (HH:MM)（xDrip+形式: 1234 -> 12:34、過去6時間以内・空欄時は現在時刻扱い）
+            val initTimeStr = savedInstanceState?.getString("customTimeStr") ?: ""
             val minsLabel = TextView(requireContext()).apply {
-                text = "Time Offset"
+                text = "Time (HH:MM)"
                 setTextColor(labelTextColor)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refLabelTextSizePx)
                 typeface = refLabelTypeface
@@ -317,16 +317,31 @@ class InsulinDialog : DialogFragmentWithDate() {
                 setCompoundDrawables(null, null, clockDrawable, null)
                 compoundDrawablePadding = rh.dpToPx(4)
             }
-            val minsP = NumberPicker(requireContext()).apply {
-                setParams(initMinsOffset, -360.0, 360.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher)
-                setOnValueChangedListener { timeOffset: Double ->
-                    val newTime = eventTimeOriginal + timeOffset.toLong() * 1000 * 60
-                    updateDateTime(newTime)
-                }
+            val timeEt = EditText(requireContext()).apply {
+                hint = "Now (HH:MM)"
+                setTextColor(labelTextColor)
+                setHintTextColor(android.graphics.Color.GRAY)
+                textSize = 16f
+                gravity = Gravity.CENTER
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                filters = arrayOf(android.text.InputFilter.LengthFilter(5))
+                setSelectAllOnFocus(true)
+                if (initTimeStr.isNotEmpty()) setText(initTimeStr)
             }
-            fixPickerEditText(minsP, minsP, "0")
-            minutesAgoPicker = minsP
-            rowsParent.addView(createXmlMatchedRow(minsLabel, minsP, "min"), insertIdx + 2)
+            attachXdripTimeFormatter(timeEt)
+            customTimeEditText = timeEt
+
+            val timeRow = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = rh.dpToPx(2) }
+                addView(minsLabel, LinearLayout.LayoutParams(labelWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(timeEt, LinearLayout.LayoutParams(pickerWidthPx, pickerHeightPx))
+            }
+            rowsParent.addView(timeRow, insertIdx + 2)
         }
 
         binding.recordOnly.isChecked = true
@@ -341,8 +356,70 @@ class InsulinDialog : DialogFragmentWithDate() {
         regularPicker = null
         basalPicker = null
         basalTypeBtn = null
-        minutesAgoPicker = null
+        customTimeEditText = null
         _binding = null
+    }
+
+    private fun attachXdripTimeFormatter(editText: EditText) {
+        editText.addTextChangedListener(object : TextWatcher {
+            private var isFormatting = false
+            private var prevDigits = ""
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                if (!isFormatting) prevDigits = s?.toString()?.filter { it.isDigit() } ?: ""
+            }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (isFormatting || s == null) return
+                isFormatting = true
+                try {
+                    val digits = s.toString().filter { it.isDigit() }.take(4)
+                    val formatted = when {
+                        digits.length >= 3 -> "${digits.substring(0, 2)}:${digits.substring(2)}"
+                        digits.length == 2 && prevDigits.length < 2 -> "$digits:"
+                        else -> digits
+                    }
+                    if (s.toString() != formatted) {
+                        s.replace(0, s.length, formatted)
+                    }
+                } finally {
+                    isFormatting = false
+                }
+            }
+        })
+        editText.setOnFocusChangeListener { v, hasFocus ->
+            if (!hasFocus && v is EditText) {
+                val digits = v.text.toString().filter { it.isDigit() }
+                if (digits.length == 3) {
+                    v.setText("0${digits[0]}:${digits.substring(1)}")
+                }
+            } else if (hasFocus && v is EditText) {
+                v.post { v.selectAll() }
+            }
+        }
+    }
+
+    private fun resolvePastXdripTime(rawInput: String, nowMs: Long): Long? {
+        val digits = rawInput.filter { it.isDigit() }
+        val (hour, minute) = when (digits.length) {
+            3 -> (digits.substring(0, 1).toIntOrNull() ?: return null) to (digits.substring(1, 3).toIntOrNull() ?: return null)
+            4 -> (digits.substring(0, 2).toIntOrNull() ?: return null) to (digits.substring(2, 4).toIntOrNull() ?: return null)
+            else -> return null
+        }
+        if (hour !in 0..23 || minute !in 0..59) return null
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        var candidate = cal.timeInMillis
+        if (candidate > nowMs + 60_000L) {
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+            candidate = cal.timeInMillis
+        }
+        val diffMins = (nowMs - candidate) / 60_000L
+        return if (diffMins in 0..360) candidate else null
     }
 
     override fun submit(): Boolean {
@@ -374,49 +451,31 @@ class InsulinDialog : DialogFragmentWithDate() {
             actions.add("$basalName : " + "${decimalFormatter.to1Decimal(basalUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
 
-        val timeOffset = (minutesAgoPicker?.value ?: 0.0).toInt().coerceIn(-360, 360)
-        if (timeOffset > 0) {
-            actions.add(rh.gs(app.aaps.core.ui.R.string.alarminxmin, timeOffset).formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+        val rawTimeStr = customTimeEditText?.text?.toString()?.trim() ?: ""
+        var parsedCustomPastTs: Long? = null
+        if (rawTimeStr.isNotEmpty()) {
+            val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
+            if (resolved == null) {
+                ToastUtils.errorToast(ctx, "過去6時間以内の24時間時刻 (HH:MM) を入力してください")
+                return false
+            }
+            parsedCustomPastTs = resolved
         }
-        if (eventTimeChanged || timeOffset != 0) {
+
+        if (parsedCustomPastTs != null) {
+            actions.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(parsedCustomPastTs))
+        } else if (eventTimeChanged) {
             actions.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(eventTime))
         }
 
         if (totalSelected > 0.0) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
-                    if (timeOffset > 0) {
-                        // 未来予定の場合はDBに自動登録せず、設定内容を記載した時計アラームのみをセット
-                        try {
-                            val cal = java.util.Calendar.getInstance()
-                            cal.add(java.util.Calendar.MINUTE, timeOffset)
-                            val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
-                            val minute = cal.get(java.util.Calendar.MINUTE)
-                            val parts = mutableListOf<String>()
-                            if (ultraUnits > 0.0) parts.add("Ultra-Rapid ${decimalFormatter.to1Decimal(ultraUnits)}U")
-                            if (rapidUnits > 0.0) parts.add("Rapid ${decimalFormatter.to1Decimal(rapidUnits)}U")
-                            if (regUnits > 0.0) parts.add("Regular ${decimalFormatter.to1Decimal(regUnits)}U")
-                            if (basalUnits > 0.0) parts.add("${if (isTresiba) "Tresiba" else "Lantus"} ${decimalFormatter.to1Decimal(basalUnits)}U")
-                            val alarmMsg = "Insulin: ${parts.joinToString(" + ")}"
-                            val intent = android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM).apply {
-                                putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
-                                putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute)
-                                putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, alarmMsg)
-                                putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
-                            }
-                            activity.startActivity(intent)
-                            ToastUtils.okToast(ctx, "Alarm set: ${String.format("%02d:%02d", hour, minute)} ($alarmMsg)")
-                        } catch (e: Exception) {
-                            aapsLogger.error(LTag.APS, "Failed to set insulin alarm", e)
-                        }
-                        return@showConfirmation
-                    }
-
-                    // 確認ダイアログのOKを押した瞬間の1分前（-60,000ms）を基準時刻に統一
-                    val time = if (eventTimeChanged) {
-                        eventTime - 60_000L
-                    } else {
-                        System.currentTimeMillis() - 60_000L + timeOffset * 60_000L
+                    // 空欄時は確認ダイアログOK押下時刻の1分前、時刻指定時は指定時刻を基準に統一
+                    val time = when {
+                        parsedCustomPastTs != null -> parsedCustomPastTs
+                        eventTimeChanged -> eventTime - 60_000L
+                        else -> System.currentTimeMillis() - 60_000L
                     }
                     val saveList = mutableListOf<Completable>()
                     if (ultraUnits > 0.0) {
