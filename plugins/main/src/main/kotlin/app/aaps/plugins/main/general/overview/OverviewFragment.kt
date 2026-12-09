@@ -727,7 +727,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     } else {
                         val fromSeries = ArrayList<app.aaps.core.data.model.BS>()
                         try {
-                            val it = overviewData.treatmentsSeries.getValues(overviewData.fromTime.toDouble(), displayEndTime.toDouble())
+                            val getValuesM = overviewData.treatmentsSeries.javaClass.getMethod("getValues", Double::class.javaPrimitiveType, Double::class.javaPrimitiveType)
+                            val it = getValuesM.invoke(overviewData.treatmentsSeries, overviewData.fromTime.toDouble(), displayEndTime.toDouble()) as java.util.Iterator<*>
                             while (it.hasNext()) {
                                 var cur: Any? = it.next()
                                 while (cur != null && cur !is app.aaps.core.data.model.BS) {
