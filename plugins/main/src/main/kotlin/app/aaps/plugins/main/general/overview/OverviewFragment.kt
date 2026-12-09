@@ -444,7 +444,26 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private fun updateSensitivity() {
     }
 
+    @Volatile private var cachedGraphBoluses: List<app.aaps.core.data.model.BS> = emptyList()
+    @Volatile private var cachedGraphCarbs: List<app.aaps.core.data.model.C> = emptyList()
+
     private fun updateGraph() {
+        if (!isAdded || _binding == null) return
+        handler.post {
+            try {
+                val nowBg = dateUtil.now()
+                val hBg = overviewData.rangeToDisplay.coerceIn(1, 24)
+                val halfBg = (hBg * 3600_000L) / 2L
+                cachedGraphBoluses = persistenceLayer.getBolusesFromTimeToTime(nowBg - halfBg - 7 * 3600_000L, nowBg + halfBg, true)
+                cachedGraphCarbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowBg - halfBg - 4 * 3600_000L, nowBg + halfBg, true)
+            } catch (_: Exception) {}
+            runOnUiThread {
+                drawGraphOnUi()
+            }
+        }
+    }
+
+    private fun drawGraphOnUi() {
         if (!isAdded || _binding == null) return
         try {
             val hours = overviewData.rangeToDisplay.coerceIn(1, 24)
@@ -656,7 +675,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 data class CarbEntry(val ts: Long, val amt: Double, val durMs: Long)
                 val activeCarbs = ArrayList<CarbEntry>()
                 try {
-                    val carbsList = persistenceLayer.getCarbsFromTimeToTimeExpanded(overviewData.fromTime - 4 * 3600_000L, displayEndTime, true)
+                    val carbsList = cachedGraphCarbs
                     for (item in carbsList) {
                         if (item.amount > 0.0) {
                             val durMs = (item.amount * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
@@ -753,6 +772,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         fromSeries
                     }
                 }
+
 
                 fun calcOrefIob(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
                     if (minsSince < 0.0 || bolusAmount <= 0.0) return 0.0
@@ -1050,7 +1070,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (cobVal <= 0.0) {
             try {
                 val nowMs = dateUtil.now()
-                val carbsList = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowMs - 4 * 3600_000L, nowMs + 60 * 60_000L, true)
+                anded(nowMs - 4 * 3600_000L, nowMs + 60 * 60_000L, true)
                 var fallbackCob = 0.0
                 for (item in carbsList) {
                     val elapsedMins = (nowMs - item.timestamp) / 60_000.0
