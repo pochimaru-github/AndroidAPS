@@ -168,9 +168,11 @@ class DataSyncSelectorV3 @Inject constructor(
         }
 
         val toCreate = ArrayList<Pair<app.aaps.core.data.model.BS, Long>>()
+        val seenIds = HashSet<Long>()
         for (item in pendingList) {
             val b = item.first
             val maxId = item.second
+            seenIds.add(b.id)
             when {
                 b.id == maxId && b.ids.nightscoutId != null -> {
                     aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Loaded from NS: $maxId")
@@ -186,6 +188,14 @@ class DataSyncSelectorV3 @Inject constructor(
                 else -> {
                     confirmLastBolusIdIfGreater(maxId)
                 }
+            }
+        }
+
+        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false).blockingGet() ?: emptyList()
+        for (b in recentBoluses) {
+            if (b.isValid && b.ids.nightscoutId == null && !seenIds.contains(b.id) && b.id > startId) {
+                toCreate.add(Pair(b, b.id))
+                seenIds.add(b.id)
             }
         }
 
