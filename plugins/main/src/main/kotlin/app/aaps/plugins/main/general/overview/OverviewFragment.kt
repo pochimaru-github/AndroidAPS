@@ -454,7 +454,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val nowBg = dateUtil.now()
                 val hBg = overviewData.rangeToDisplay.coerceIn(1, 24)
                 val halfBg = (hBg * 3600_000L) / 2L
-                cachedGraphBoluses = persistenceLayer.getBolusesFromTimeToTime(nowBg - halfBg - 7 * 3600_000L, nowBg + halfBg, true)
+                val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(nowBg - halfBg - 7 * 3600_000L, nowBg + halfBg, true)
+                cachedGraphBoluses = when (rawBoluses) {
+                    is List<*> -> rawBoluses.filterIsInstance<app.aaps.core.data.model.BS>()
+                    is io.reactivex.rxjava3.core.Single<*> -> (rawBoluses.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
+                    else -> emptyList()
+                }
                 cachedGraphCarbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowBg - halfBg - 4 * 3600_000L, nowBg + halfBg, true)
             } catch (_: Exception) {}
             runOnUiThread {
@@ -462,6 +467,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             }
         }
     }
+
 
     private fun drawGraphOnUi() {
         if (!isAdded || _binding == null) return
@@ -1070,7 +1076,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (cobVal <= 0.0) {
             try {
                 val nowMs = dateUtil.now()
-                anded(nowMs - 4 * 3600_000L, nowMs + 60 * 60_000L, true)
+                val carbsList = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowMs - 4 * 3600_000L, nowMs + 60 * 60_000L, true)
                 var fallbackCob = 0.0
                 for (item in carbsList) {
                     val elapsedMins = (nowMs - item.timestamp) / 60_000.0
