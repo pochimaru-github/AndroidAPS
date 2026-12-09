@@ -349,17 +349,19 @@ class WizardDialog : DaggerDialogFragment() {
                     val nowTs = baseNowMs - 60_000L + timeOffsetVal * 60_000L
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
-                        val bsLyumjev = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
-                            amount = lyumjevNow,
-                            type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "Ultra-Rapid (MDI)",
+                        val bsLyumjev = DetailedBolusInfo().apply {
+                            eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                            insulin = lyumjevNow
+                            context = this@WizardDialog.context
+                            notes = "Ultra-Rapid (MDI)"
+                            timestamp = nowTs
+                        }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg(
                                 insulinLabel = "Ultra-Rapid",
                                 insulinEndTime = 5 * 3600_000L,
                                 peak = 45 * 60_000L
                             )
-                        )
+                        }
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
                                 bolus = bsLyumjev,
@@ -370,17 +372,19 @@ class WizardDialog : DaggerDialogFragment() {
                         )
                     }
                     if (novoRapidNow > 0.0) {
-                        val bsNovoRapid = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
-                            amount = novoRapidNow,
-                            type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "Rapid (MDI)",
+                        val bsNovoRapid = DetailedBolusInfo().apply {
+                            eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                            insulin = novoRapidNow
+                            context = this@WizardDialog.context
+                            notes = "Rapid (MDI)"
+                            timestamp = nowTs
+                        }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg(
                                 insulinLabel = "Rapid",
                                 insulinEndTime = 5 * 3600_000L,
                                 peak = 75 * 60_000L
                             )
-                        )
+                        }
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
                                 bolus = bsNovoRapid,
@@ -391,17 +395,19 @@ class WizardDialog : DaggerDialogFragment() {
                         )
                     }
                     if (humulinRNow > 0.0) {
-                        val bsHumulinR = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
-                            amount = humulinRNow,
-                            type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "Regular (MDI)",
+                        val bsHumulinR = DetailedBolusInfo().apply {
+                            eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                            insulin = humulinRNow
+                            context = this@WizardDialog.context
+                            notes = "Regular (MDI)"
+                            timestamp = nowTs
+                        }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg(
                                 insulinLabel = "Regular",
                                 insulinEndTime = 7 * 3600_000L,
                                 peak = 120 * 60_000L
                             )
-                        )
+                        }
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
                                 bolus = bsHumulinR,
