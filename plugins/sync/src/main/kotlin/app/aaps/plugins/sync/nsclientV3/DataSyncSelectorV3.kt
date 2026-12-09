@@ -707,12 +707,12 @@ class DataSyncSelectorV3 @Inject constructor(
                     // only NsId changed, no need to upload
                     ps.first.onlyNsIdAdded(ps.second)                                ->
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring EffectiveProfileSwitch. Only NS id changed ID: ${ps.second.id} ")
-                    // without nsId = create new
+                    // without nsId = skip duplicate upload in MDI mode (ProfileSwitch already sent)
                     ps.first.ids.nightscoutId == null                                ->
-                        cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairEffectiveProfileSwitch(ps.first, ps.second.id), "$startId/$lastDbId") == true
-                    // with nsId = update
+                        cont = true
+                    // with nsId = skip duplicate update in MDI mode
                     ps.first.ids.nightscoutId != null                                ->
-                        cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairEffectiveProfileSwitch(ps.first, ps.second.id), "$startId/$lastDbId") == true
+                        cont = true
                 }
                 if (cont) confirmLastEffectiveProfileSwitchIdIfGreater(ps.second.id)
             } ?: run {
