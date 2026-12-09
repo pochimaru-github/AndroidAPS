@@ -347,6 +347,9 @@ class WizardDialog : DaggerDialogFragment() {
                     // 確認ダイアログのOKを押した瞬間の時刻を基準とし、インスリンのみ1分前（-60,000ms）で保存
                     val baseNowMs = System.currentTimeMillis()
                     val nowTs = baseNowMs - 60_000L + timeOffsetVal * 60_000L
+                    val activePump = activePlugin.activePump
+                    val pType = activePump.pumpDescription.pumpType
+                    val pSerial = activePump.serialNumber()
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
@@ -358,7 +361,10 @@ class WizardDialog : DaggerDialogFragment() {
                                 insulinLabel = "Ultra-Rapid",
                                 insulinEndTime = 5 * 3600_000L,
                                 peak = 45 * 60_000L
-                            )
+                            ),
+                            pumpId = nowTs,
+                            pumpType = pType,
+                            pumpSerial = pSerial
                         )
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
@@ -379,7 +385,10 @@ class WizardDialog : DaggerDialogFragment() {
                                 insulinLabel = "Rapid",
                                 insulinEndTime = 5 * 3600_000L,
                                 peak = 75 * 60_000L
-                            )
+                            ),
+                            pumpId = nowTs + 1L,
+                            pumpType = pType,
+                            pumpSerial = pSerial
                         )
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
@@ -400,7 +409,10 @@ class WizardDialog : DaggerDialogFragment() {
                                 insulinLabel = "Regular",
                                 insulinEndTime = 7 * 3600_000L,
                                 peak = 120 * 60_000L
-                            )
+                            ),
+                            pumpId = nowTs + 2L,
+                            pumpType = pType,
+                            pumpSerial = pSerial
                         )
                         saveList.add(
                             persistenceLayer.insertOrUpdateBolus(
