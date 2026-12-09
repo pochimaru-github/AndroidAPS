@@ -290,10 +290,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .observeOn(aapsSchedulers.io)
             .subscribe({
                            if (it.now) {
+                               rxBus.send(EventPreferenceChange(IntNonKey.RangeToDisplay.key))
                                refreshAll()
                                handler.postDelayed({
                                    runOnUiThread { updateGraph() }
-                               }, 250L)
+                               }, 300L)
                            } else scheduleUpdateGUI()
                        }, fabricPrivacy::logException)
         disposable += rxBus
@@ -710,10 +711,37 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             // 4. 未来IOB減衰カーブ（水色・5h/7h個別DIA合算）＋ インスリン活性カーブ（白色ピーク山）
             try {
                 val nowMs = dateUtil.now()
-                val boluses: List<app.aaps.core.data.model.BS> = try {
-                    persistenceLayer.getBolusesFromTimeToTime(overviewData.fromTime - 7 * 3600_000L, displayEndTime, true)
-                } catch (_: Exception) {
-                    emptyList()
+                val boluses: List<app.aaps.core.data.model.BS> = run {
+                    val directList = try {
+                        val res: Any? = persistenceLayer.getBolusesFromTimeToTime(overviewData.fromTime - 7 * 3600_000L, displayEndTime, true)
+                        when (res) {
+                            is List<*> -> res.filterIsInstance<app.aaps.core.data.model.BS>()
+                            is io.reactivex.rxjava3.core.Single<*> -> (res.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
+                            else -> emptyList()
+                        }
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    if (directList.isNotEmpty()) {
+                        directList
+                    } else {
+                        val fromSeries = ArrayList<app.aaps.core.data.model.BS>()
+                        try {
+                            val it = overviewData.treatmentsSeries.getValues(overviewData.fromTime.toDouble(), displayEndTime.toDouble())
+                            while (it.hasNext()) {
+                                var cur: Any? = it.next()
+                                while (cur != null && cur !is app.aaps.core.data.model.BS) {
+                                    val df = cur.javaClass.declaredFields.firstOrNull { f -> f.name == "data" || f.name.contains("delegate") } ?: break
+                                    df.isAccessible = true
+                                    cur = df.get(cur)
+                                }
+                                if (cur is app.aaps.core.data.model.BS && cur.amount > 0.0) {
+                                    fromSeries.add(cur)
+                                }
+                            }
+                        } catch (_: Exception) {}
+                        fromSeries
+                    }
                 }
 
                 fun calcOrefIob(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
