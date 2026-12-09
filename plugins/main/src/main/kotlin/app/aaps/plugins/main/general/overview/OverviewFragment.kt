@@ -501,11 +501,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             if (overviewMenus.setting.isEmpty() || overviewMenus.setting[0].none { it }) {
                 overviewMenus.loadGraphConfig()
             }
-            val showPredictions = overviewMenus.isEnabledIn(OverviewMenus.CharType.PRE) >= 0
-            val showTreatments = overviewMenus.isEnabledIn(OverviewMenus.CharType.TREAT) >= 0
-            val showLongActingBasal = overviewMenus.isEnabledIn(OverviewMenus.CharType.BAS) >= 0
-            val showPredictedIob = overviewMenus.isEnabledIn(OverviewMenus.CharType.IOB) >= 0
-            val showActiveInsulin = overviewMenus.isEnabledIn(OverviewMenus.CharType.ACT) >= 0
+            val mainGraphFlags = overviewMenus.setting.firstOrNull()
+            val showPredictions = mainGraphFlags?.getOrNull(0) ?: (overviewMenus.isEnabledIn(OverviewMenus.CharType.PRE) >= 0)
+            val showTreatments = mainGraphFlags?.getOrNull(1) ?: (overviewMenus.isEnabledIn(OverviewMenus.CharType.TREAT) >= 0)
+            val showLongActingBasal = mainGraphFlags?.getOrNull(2) ?: (overviewMenus.isEnabledIn(OverviewMenus.CharType.BAS) >= 0)
+            val showPredictedIob = mainGraphFlags?.getOrNull(3) ?: true
+            val showActiveInsulin = mainGraphFlags?.getOrNull(4) ?: true
 
             graphData.addBgReadings(showPredictions, context)
             graphData.addTargetLine()
