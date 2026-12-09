@@ -255,7 +255,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .subscribe({ updateSensitivity() }, fabricPrivacy::logException)
         disposable += activePlugin.activeOverview.overviewBus
             .toObservable(EventUpdateOverviewGraph::class.java)
-            .debounce(1L, TimeUnit.SECONDS)
             .observeOn(aapsSchedulers.main)
             .subscribe({ updateGraph() }, fabricPrivacy::logException)
         disposable += rxBus
@@ -351,8 +350,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         handler.postDelayed(refreshLoop, 60 * 1000L)
 
         refreshAll()
-        handler.postDelayed({ refreshAll() }, 600L)
-        handler.postDelayed({ refreshAll() }, 2000L)
         updatePumpStatus()
         updateCalcProgress()
 
@@ -654,25 +651,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 data class CarbEntry(val ts: Long, val amt: Double, val durMs: Long)
                 val activeCarbs = ArrayList<CarbEntry>()
                 try {
-                    val m = persistenceLayer.javaClass.methods.firstOrNull {
-                        it.name.contains("Carbs", ignoreCase = true) &&
-                            it.parameterTypes.size == 3 &&
-                            it.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                            it.parameterTypes[1] == Long::class.javaPrimitiveType &&
-                            it.parameterTypes[2] == Boolean::class.javaPrimitiveType
-                    }
-                    val carbsList = m?.invoke(persistenceLayer, overviewData.fromTime - 4 * 3600_000L, displayEndTime, false) as? List<*>
-                    if (!carbsList.isNullOrEmpty()) {
-                        for (item in carbsList) {
-                            if (item == null) continue
-                            val tsField = item.javaClass.getDeclaredField("timestamp").apply { isAccessible = true }
-                            val amtField = item.javaClass.getDeclaredField("amount").apply { isAccessible = true }
-                            val cTs = (tsField.get(item) as? Long) ?: continue
-                            val cAmt = (amtField.get(item) as? Double) ?: continue
-                            if (cAmt > 0.0) {
-                                val durMs = (cAmt * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
-                                activeCarbs.add(CarbEntry(cTs, cAmt, durMs))
-                            }
+                    val carbsList = persistenceLayer.getCarbsFromTimeToTimeExpanded(overviewData.fromTime - 4 * 3600_000L, displayEndTime, true)
+                    for (item in carbsList) {
+                        if (item.amount > 0.0) {
+                            val durMs = (item.amount * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
+                            activeCarbs.add(CarbEntry(item.timestamp, item.amount, durMs))
                         }
                     }
                 } catch (_: Exception) {}
@@ -724,21 +707,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             try {
                 val nowMs = dateUtil.now()
                 val boluses: List<app.aaps.core.data.model.BS> = try {
-                    val m = persistenceLayer.javaClass.methods.firstOrNull {
-                        it.name.contains("Bolus", ignoreCase = true) &&
-                            it.parameterTypes.size == 3 &&
-                            it.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                            it.parameterTypes[1] == Long::class.javaPrimitiveType &&
-                            it.parameterTypes[2] == Boolean::class.javaPrimitiveType
-                    }
-                    val rawRes = m?.invoke(persistenceLayer, overviewData.fromTime - 7 * 3600_000L, displayEndTime, false)
-                    val resolved = when (rawRes) {
-                        is List<*> -> rawRes
-                        is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
-                        is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
-                        else -> null
-                    }
-                    resolved?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
+                    persistenceLayer.getBolusesFromTimeToTime(overviewData.fromTime - 7 * 3600_000L, displayEndTime, true)
                 } catch (_: Exception) {
                     emptyList()
                 }
@@ -764,7 +733,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val stepMs = 5 * 60 * 1000L
                 val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound, baseIob)
                 val iobStartTs = if (boluses.isNotEmpty()) {
-                    maxOf(overviewData.fromTime, (boluses.minOfOrNull { it.timestamp } ?: nowMs) - 5 * 60 * 1000L)
+                    maxOf(overviewData.fromTime, boluses.minOfOrNull { it.timestamp } ?: nowMs)
                 } else {
                     nowMs
                 }
@@ -826,7 +795,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: overviewData.fromTime
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                     for ((ts, actVal) in rawActList) {
-                        if (ts >= firstBolusTs - 5 * 60 * 1000L) {
+                        if (ts >= firstBolusTs) {
                             val scaledActY = baseMinY + (actVal / maxAct) * bandHeight
                             actPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), scaledActY.coerceAtLeast(baseMinY)))
                         }
@@ -1028,31 +997,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (cobVal <= 0.0) {
             try {
                 val nowMs = dateUtil.now()
-                val m = persistenceLayer.javaClass.methods.firstOrNull {
-                    it.name.contains("Carbs", ignoreCase = true) &&
-                        it.parameterTypes.size == 3 &&
-                        it.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                        it.parameterTypes[1] == Long::class.javaPrimitiveType &&
-                        it.parameterTypes[2] == Boolean::class.javaPrimitiveType
-                }
-                val carbsList = m?.invoke(persistenceLayer, nowMs - 4 * 3600_000L, nowMs + 60 * 60_000L, false) as? List<*>
-                if (!carbsList.isNullOrEmpty()) {
-                    var fallbackCob = 0.0
-                    for (item in carbsList) {
-                        if (item == null) continue
-                        val tsField = item.javaClass.getDeclaredField("timestamp").apply { isAccessible = true }
-                        val amtField = item.javaClass.getDeclaredField("amount").apply { isAccessible = true }
-                        val cTs = (tsField.get(item) as? Long) ?: continue
-                        val cAmt = (amtField.get(item) as? Double) ?: continue
-                        val elapsedMins = (nowMs - cTs) / 60_000.0
-                        val durMins = (cAmt * 4.5).coerceIn(60.0, 240.0)
-                        if (elapsedMins in -60.0..durMins && cAmt > 0.0) {
-                            val remain = if (elapsedMins <= 0.0) cAmt else cAmt * (1.0 - elapsedMins / durMins)
-                            fallbackCob += remain.coerceAtLeast(0.0)
-                        }
+                val carbsList = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowMs - 4 * 3600_000L, nowMs + 60 * 60_000L, true)
+                var fallbackCob = 0.0
+                for (item in carbsList) {
+                    val elapsedMins = (nowMs - item.timestamp) / 60_000.0
+                    val durMins = (item.amount * 4.5).coerceIn(60.0, 240.0)
+                    if (elapsedMins in -60.0..durMins && item.amount > 0.0) {
+                        val remain = if (elapsedMins <= 0.0) item.amount else item.amount * (1.0 - elapsedMins / durMins)
+                        fallbackCob += remain.coerceAtLeast(0.0)
                     }
-                    if (fallbackCob > 0.0) cobVal = fallbackCob
                 }
+                if (fallbackCob > 0.0) cobVal = fallbackCob
             } catch (_: Exception) {}
         }
         val finalCobVal = cobVal
