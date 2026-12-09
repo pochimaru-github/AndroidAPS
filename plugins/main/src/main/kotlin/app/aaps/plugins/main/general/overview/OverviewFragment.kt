@@ -511,7 +511,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val showActiveInsulin = mainGraphFlags?.getOrNull(4) ?: true
 
             graphData.addBgReadings(showPredictions, context)
-            graphData.addTargetLine()
             if (showLongActingBasal) {
                 graphData.addBasals()
             }
