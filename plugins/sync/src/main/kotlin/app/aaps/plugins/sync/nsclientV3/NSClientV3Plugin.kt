@@ -859,7 +859,11 @@ class NSClientV3Plugin @Inject constructor(
         rxBus.send(EventNSClientNewLog("● RUN", "Starting upload $origin"))
         Thread {
             try {
+                if (origin == "NEW_DATA") {
+                    Thread.sleep(400L)
+                }
                 kotlinx.coroutines.runBlocking {
+
                     val client = nsAndroidClient
                     if (client != null && client.lastStatus == null) {
                         client.getStatus()
