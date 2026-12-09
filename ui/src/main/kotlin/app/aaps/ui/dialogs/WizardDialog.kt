@@ -106,8 +106,7 @@ class WizardDialog : DaggerDialogFragment() {
     private var threeColGrid: android.widget.LinearLayout? = null
     private var singleRapidPicker: app.aaps.core.ui.elements.NumberPicker? = null
     private var singleRegularPicker: app.aaps.core.ui.elements.NumberPicker? = null
-    private var wizardTimeOffsetMins = 0
-    private var wizardTimeOffsetPicker: app.aaps.core.ui.elements.NumberPicker? = null
+    private var wizardCustomTimeEditText: android.widget.EditText? = null
     private var splitCount = 2
     private var splitManualUnitsEdited = false
     private var lastCalculatedTotalPen = -1.0
@@ -276,9 +275,19 @@ class WizardDialog : DaggerDialogFragment() {
                 val capturedT3 = split3DelayMinutes
                 val capturedCount = splitCount
                 val carbTimeVal = SafeParse.stringToInt(binding.carbTimeInput.text)
-                val rawOffsetParsed = SafeParse.stringToDouble(wizardTimeOffsetPicker?.text ?: wizardTimeOffsetMins.toString()).toInt()
-                val timeOffsetVal = (if (rawOffsetParsed > 0) -rawOffsetParsed else rawOffsetParsed).coerceIn(-360, 0)
-                wizardTimeOffsetMins = timeOffsetVal
+                val rawTimeStr = wizardCustomTimeEditText?.text?.toString()?.trim() ?: ""
+                var parsedCustomPastTs: Long? = null
+                var timeOffsetVal = 0
+                if (rawTimeStr.isNotEmpty()) {
+                    val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
+                    if (resolved == null) {
+                        okClicked = false
+                        ToastUtils.errorToast(ctx, "過去6時間以内の24時間時刻 (HH:MM) を入力してください")
+                        return@setOnClickListener
+                    }
+                    parsedCustomPastTs = resolved
+                    timeOffsetVal = ((resolved - System.currentTimeMillis()) / 60_000L).toInt()
+                }
                 val carbsToRecord = SafeParse.stringToInt(binding.carbsInput.text)
                 val hasSplitAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
 
@@ -328,8 +337,8 @@ class WizardDialog : DaggerDialogFragment() {
                 if (carbsToRecord > 0) {
                     confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
                 }
-                val previewEventTs = System.currentTimeMillis() - 60_000L + timeOffsetVal * 60_000L
-                if (timeOffsetVal < 0) {
+                val previewEventTs = parsedCustomPastTs ?: (System.currentTimeMillis() - 60_000L)
+                if (parsedCustomPastTs != null) {
                     confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(previewEventTs))
                 }
                 if (hasSplitAlarms) {
@@ -344,9 +353,9 @@ class WizardDialog : DaggerDialogFragment() {
                     val novoRapidNow = calcNovoRapid
                     val humulinRNow = calcHumulinR
 
-                    // 確認ダイアログのOKを押した瞬間の時刻を基準とし、インスリンのみ1分前（-60,000ms）で保存
+                    // 空欄時は確定時刻の1分前、時刻指定時は指定時刻を基準に保存
                     val baseNowMs = System.currentTimeMillis()
-                    val nowTs = baseNowMs - 60_000L + timeOffsetVal * 60_000L
+                    val nowTs = parsedCustomPastTs ?: (baseNowMs - 60_000L)
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
@@ -438,7 +447,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
 
                     if (carbsToRecord > 0) {
-                        val carbTs = baseNowMs + (carbTimeVal + timeOffsetVal) * 60_000L
+                        val carbTs = (parsedCustomPastTs ?: baseNowMs) + carbTimeVal * 60_000L
                         val detailedCarbInfo = app.aaps.core.interfaces.pump.DetailedBolusInfo().also {
                             it.eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
                             it.carbs = carbsToRecord.toDouble()
@@ -927,42 +936,20 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-        // Time Offset（-360〜0 min・5分刻み・符号なし入力時は自動でマイナス扱い）行をmdiHybridPanel下部に追加
-        if (wizardTimeOffsetPicker == null) {
-            val offsetPicker = app.aaps.core.ui.elements.NumberPicker(requireContext())
-            val offsetWatcher = object : TextWatcher {
-                override fun afterTextChanged(s: Editable) {}
-                override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
-                    if (isUpdatingPickers) return
-                    val raw = s.toString().trim()
-                    if (raw.isEmpty() || raw == "-") return
-                    val parsed = SafeParse.stringToDouble(raw).toInt()
-                    val negVal = if (parsed > 0) -parsed else parsed
-                    wizardTimeOffsetMins = negVal.coerceIn(-360, 0)
-                    offsetPicker.currentValue = wizardTimeOffsetMins.toDouble()
-                }
+        // Time (HH:MM)（xDrip+形式: 1234 -> 12:34、空欄時は現在時刻扱い）行をmdiHybridPanel下部に追加
+        if (wizardCustomTimeEditText == null) {
+            val timeEt = android.widget.EditText(requireContext()).apply {
+                hint = "Now (HH:MM)"
+                setTextColor(binding.singleResultText.currentTextColor)
+                setHintTextColor(android.graphics.Color.GRAY)
+                textSize = 16f
+                gravity = android.view.Gravity.CENTER
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                filters = arrayOf(android.text.InputFilter.LengthFilter(5))
+                setSelectAllOnFocus(true)
+                layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(130), rh.dpToPx(40))
             }
-            offsetPicker.setParams(0.0, -360.0, 0.0, 5.0, DecimalFormat("0"), true, binding.okcancel.ok, offsetWatcher)
-
-            val offsetEt = offsetPicker.findViewById<android.widget.EditText>(offsetPicker.editTextId)
-            offsetEt?.setOnFocusChangeListener { v, hasFocus ->
-                if (!hasFocus && v is android.widget.EditText) {
-                    val raw = v.text.toString().trim()
-                    if (raw.isNotEmpty() && raw != "-") {
-                        val parsed = SafeParse.stringToDouble(raw).toInt()
-                        val negVal = (if (parsed > 0) -parsed else parsed).coerceIn(-360, 0)
-                        wizardTimeOffsetMins = negVal
-                        isUpdatingPickers = true
-                        offsetPicker.currentValue = negVal.toDouble()
-                        v.setText(negVal.toString())
-                        v.setSelection(v.text?.length ?: 0)
-                        isUpdatingPickers = false
-                    }
-                } else if (hasFocus && v is android.widget.EditText) {
-                    v.post { v.selectAll() }
-                }
-            }
+            attachXdripTimeFormatter(timeEt)
 
             val offsetRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
@@ -972,7 +959,7 @@ class WizardDialog : DaggerDialogFragment() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = rh.dpToPx(6) }
                 val lbl = android.widget.TextView(requireContext()).apply {
-                    text = "Time Offset (min)"
+                    text = "Time (HH:MM)"
                     setTextColor(binding.singleResultText.currentTextColor)
                     textSize = 15f
                     val clockDrawable = androidx.core.content.ContextCompat.getDrawable(requireContext(), android.R.drawable.ic_lock_idle_alarm)?.mutate()
@@ -985,10 +972,10 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                 }
                 addView(lbl)
-                addView(offsetPicker)
+                addView(timeEt)
             }
             binding.mdiHybridPanel.addView(offsetRow)
-            wizardTimeOffsetPicker = offsetPicker
+            wizardCustomTimeEditText = timeEt
         }
 
         listOfNotNull(
@@ -1049,8 +1036,70 @@ class WizardDialog : DaggerDialogFragment() {
         threeColGrid = null
         singleRapidPicker = null
         singleRegularPicker = null
-        wizardTimeOffsetPicker = null
+        wizardCustomTimeEditText = null
         _binding = null
+    }
+
+    private fun attachXdripTimeFormatter(editText: android.widget.EditText) {
+        editText.addTextChangedListener(object : TextWatcher {
+            private var isFormatting = false
+            private var prevDigits = ""
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                if (!isFormatting) prevDigits = s?.toString()?.filter { it.isDigit() } ?: ""
+            }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (isFormatting || s == null) return
+                isFormatting = true
+                try {
+                    val digits = s.toString().filter { it.isDigit() }.take(4)
+                    val formatted = when {
+                        digits.length >= 3 -> "${digits.substring(0, 2)}:${digits.substring(2)}"
+                        digits.length == 2 && prevDigits.length < 2 -> "$digits:"
+                        else -> digits
+                    }
+                    if (s.toString() != formatted) {
+                        s.replace(0, s.length, formatted)
+                    }
+                } finally {
+                    isFormatting = false
+                }
+            }
+        })
+        editText.setOnFocusChangeListener { v, hasFocus ->
+            if (!hasFocus && v is android.widget.EditText) {
+                val digits = v.text.toString().filter { it.isDigit() }
+                if (digits.length == 3) {
+                    v.setText("0${digits[0]}:${digits.substring(1)}")
+                }
+            } else if (hasFocus && v is android.widget.EditText) {
+                v.post { v.selectAll() }
+            }
+        }
+    }
+
+    private fun resolvePastXdripTime(rawInput: String, nowMs: Long): Long? {
+        val digits = rawInput.filter { it.isDigit() }
+        val (hour, minute) = when (digits.length) {
+            3 -> (digits.substring(0, 1).toIntOrNull() ?: return null) to (digits.substring(1, 3).toIntOrNull() ?: return null)
+            4 -> (digits.substring(0, 2).toIntOrNull() ?: return null) to (digits.substring(2, 4).toIntOrNull() ?: return null)
+            else -> return null
+        }
+        if (hour !in 0..23 || minute !in 0..59) return null
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        var candidate = cal.timeInMillis
+        if (candidate > nowMs + 60_000L) {
+            cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+            candidate = cal.timeInMillis
+        }
+        val diffMins = (nowMs - candidate) / 60_000L
+        return if (diffMins in 0..360) candidate else null
     }
 
     private fun onCheckedChanged(buttonView: CompoundButton, @Suppress("unused") state: Boolean) {
