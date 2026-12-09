@@ -79,6 +79,7 @@ class OverviewMenusImpl @Inject constructor(
         CharTypeData.PRE.visibility = { true }
         CharTypeData.DEVSLOPE.visibility = { config.isDev() }
         CharTypeData.VAR_SENS.visibility = { preferences.get(BooleanKey.ApsUseDynamicSensitivity) || (preferences.get(BooleanKey.ApsUseAutoIsfWeights) && config.isDev()) }
+        loadGraphConfig()
     }
 
     companion object {
