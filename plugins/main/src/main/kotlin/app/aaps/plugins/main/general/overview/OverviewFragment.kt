@@ -332,7 +332,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .observeOn(aapsSchedulers.io)
             .subscribe({
                 updateTemporaryTarget()
-                runOnUiThread { updateGraph() }
+                binding.graphsLayout.bgGraph.postDelayed({
+                    if (isAdded) updateGraph()
+                }, 500L)
             }, fabricPrivacy::logException)
         disposable += rxBus
             .toObservable(EventExtendedBolusChange::class.java)
