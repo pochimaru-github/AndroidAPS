@@ -378,7 +378,23 @@ class XdripPlugin @Inject constructor(
         val array = JSONArray()
         for (dataPair in dataPairs) {
             when (dataPair) {
-                is DataSyncSelector.PairBolus                  -> dataPair.value.toJson(true, dateUtil)
+                is DataSyncSelector.PairBolus                  -> {
+                    val json = dataPair.value.toJson(true, dateUtil)
+                    val label = dataPair.value.icfg?.insulinLabel ?: ""
+                    val notes = dataPair.value.notes ?: ""
+                    val mappedInsulinName = when {
+                        label.contains("Ultra-Rapid", ignoreCase = true) || notes.contains("Ultra-Rapid", ignoreCase = true) -> "Fiasp"
+                        label.contains("Rapid", ignoreCase = true) || notes.contains("Rapid", ignoreCase = true)             -> "Novorapid"
+                        label.contains("Regular", ignoreCase = true) || notes.contains("Regular", ignoreCase = true)         -> "Actrapid"
+                        label.contains("Tresiba", ignoreCase = true) || notes.contains("Tresiba", ignoreCase = true)         -> "Tresiba"
+                        label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
+                        else                                                                                                 -> null
+                    }
+                    if (mappedInsulinName != null) {
+                        json.put("insulinName", mappedInsulinName)
+                    }
+                    json
+                }
                 is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
                 is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toJson(true, dateUtil, profileUtil)
