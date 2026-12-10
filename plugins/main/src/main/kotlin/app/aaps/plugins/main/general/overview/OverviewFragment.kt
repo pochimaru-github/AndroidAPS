@@ -322,7 +322,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         disposable += rxBus
             .toObservable(EventInitializationChanged::class.java)
             .observeOn(aapsSchedulers.main)
-            .subscribe({ processButtonsVisibility() }, fabricPrivacy::logException)
+            .subscribe({
+                processButtonsVisibility()
+                updateGraph()
+            }, fabricPrivacy::logException)
         disposable += rxBus
             .toObservable(EventEffectiveProfileSwitchChanged::class.java)
             .observeOn(aapsSchedulers.io)
@@ -492,15 +495,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             ensureHourlyAxisLabelOverlay(binding.graphsLayout.bgGraph)
             
             try {
-                val profile = profileFunction.getProfile()
-                if (profile != null) {
-                    val spTir = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
+                val ctxSafe = context
+                if (ctxSafe != null) {
+                    val spTir = ctxSafe.getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
                     val tirLowMgdl = spTir.getFloat("tir_low_mgdl", 70f).toDouble()
                     val tirHighMgdl = spTir.getFloat("tir_high_mgdl", 180f).toDouble()
                     graphData.addInRangeArea(overviewData.fromTime, displayEndTime, tirLowMgdl, tirHighMgdl)
                 }
             } catch (_: Exception) {}
-
             if (overviewMenus.setting.isEmpty() || overviewMenus.setting[0].none { it }) {
                 overviewMenus.loadGraphConfig()
             }
@@ -997,16 +999,19 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val curMax = sp.getFloat("y_axis_max_mgdl", 280f).toInt()
         val curTirLow = sp.getFloat("tir_low_mgdl", 70f).toInt()
         val curTirHigh = sp.getFloat("tir_high_mgdl", 180f).toInt()
-
         val container = android.widget.LinearLayout(ctxSafe).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(rh.dpToPx(20), rh.dpToPx(12), rh.dpToPx(20), rh.dpToPx(4))
+            setPadding(rh.dpToPx(20), rh.dpToPx(22), rh.dpToPx(20), rh.dpToPx(8))
         }
 
         val yLabel = TextView(ctxSafe).apply {
             text = "Y-Axis Max (mg/dL)"
             textSize = 17f
             setTypeface(null, android.graphics.Typeface.BOLD)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = rh.dpToPx(4) }
         }
         val ySpinner = android.widget.Spinner(ctxSafe)
         val yValues = floatArrayOf(160f, 200f, 240f, 280f, 320f, 360f, 400f, 500f, 600f)
@@ -1015,9 +1020,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         ySpinner.setSelection(yValues.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 3 })
 
         val tirLabel = TextView(ctxSafe).apply {
-            text = "\nTime In Range (TIR) 目標帯 (mg/dL)\n※プロファイルのTarget BGとは独立設定"
+            text = "Time In Range (TIR) 目標帯 (mg/dL)\n※プロファイルのTarget BGとは独立設定"
             textSize = 17f
             setTypeface(null, android.graphics.Typeface.BOLD)
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = rh.dpToPx(18)
+                bottomMargin = rh.dpToPx(4)
+            }
         }
         val tirPresetSpinner = android.widget.Spinner(ctxSafe)
         val tirPresets = arrayOf("70 - 180 mg/dL (Standard)", "70 - 140 mg/dL (Tight)", "Custom (下限・上限を手動指定)")
@@ -1028,6 +1040,33 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             else -> 2
         }
         tirPresetSpinner.setSelection(initPresetIdx)
+
+        fun setupTirNumberBox(et: android.widget.EditText) {
+            et.setSelectAllOnFocus(true)
+            et.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            et.setOnFocusChangeListener { v, hasFocus ->
+                if (hasFocus && v is android.widget.EditText) {
+                    v.post { v.selectAll() }
+                }
+            }
+            et.setOnClickListener { v ->
+                if (v is android.widget.EditText) v.selectAll()
+            }
+            et.setOnEditorActionListener { v, actionId, event ->
+                val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                    (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+                if (isConfirm && v is android.widget.EditText) {
+                    val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                    v.clearFocus()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
 
         val customRow = android.widget.LinearLayout(ctxSafe).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
@@ -1042,6 +1081,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             setText(curTirLow.toString())
             layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(84), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        setupTirNumberBox(lowEt)
         val dashTv = TextView(ctxSafe).apply {
             text = "  -  "
             textSize = 17f
@@ -1054,6 +1094,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             setText(curTirHigh.toString())
             layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(84), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        setupTirNumberBox(highEt)
         customRow.addView(lowEt)
         customRow.addView(dashTv)
         customRow.addView(highEt)
