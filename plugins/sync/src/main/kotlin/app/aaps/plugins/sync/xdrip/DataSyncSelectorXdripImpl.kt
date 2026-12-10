@@ -193,7 +193,8 @@ class DataSyncSelectorXdripImpl @Inject constructor(
     }
 
     private fun processChangedBoluses() {
-        var progress: String
+        var progress = "0/0"
+        val seenIds = HashSet<Long>()
         while (true) {
             val lastDbId = persistenceLayer.getLastBolusId() ?: 0L
             if (!isEnabled) return
@@ -205,12 +206,24 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             queueCounter.bolusesRemaining = lastDbId - startId
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementBolus(startId).blockingGet()?.let { bolus ->
+                seenIds.add(bolus.second.id)
                 aapsLogger.info(LTag.XDRIP, "Loading Bolus data Start: $startId ${bolus.first} forID: ${bolus.second.id} ")
                 if (!isOld(bolus.first.timestamp))
                     preparedTreatments.add(DataSyncSelector.PairBolus(bolus.first, bolus.second.id))
                 sendTreatments(force = false, progress)
                 confirmLastBolusIdIfGreater(bolus.second.id)
             } ?: break
+        }
+        val startIdAfter = preferences.get(XdripLongKey.BolusLastSyncedId)
+        val lastDbIdAfter = persistenceLayer.getLastBolusId() ?: 0L
+        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
+        for (b in recentBoluses) {
+            if (b.isValid && !seenIds.contains(b.id) && b.id > startIdAfter && !isOld(b.timestamp)) {
+                preparedTreatments.add(DataSyncSelector.PairBolus(b, b.id))
+                seenIds.add(b.id)
+                confirmLastBolusIdIfGreater(b.id)
+                progress = "${b.id}/$lastDbIdAfter"
+            }
         }
         sendTreatments(force = true, progress)
     }
