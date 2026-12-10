@@ -288,7 +288,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
                     if (resolved == null) {
                         okClicked = false
-                        ToastUtils.errorToast(ctx, "過去12時間以内の24時間時刻 (HH:MM) を入力してください")
+                        ToastUtils.errorToast(ctx, "過去24時間以内の24時間時刻 (HH:MM) を入力してください")
                         return@setOnClickListener
                     }
                     parsedCustomPastTs = resolved
@@ -1074,7 +1074,7 @@ class WizardDialog : DaggerDialogFragment() {
                 v.setSelection(v.text.length)
             }
             if (resolvePastXdripTime(v.text.toString(), System.currentTimeMillis()) == null) {
-                ToastUtils.errorToast(ctx, "過去12時間以内の24時間時刻 (HH:MM) を入力してください")
+                ToastUtils.errorToast(ctx, "過去24時間以内の24時間時刻 (HH:MM) を入力してください")
             }
         }
 
@@ -1123,7 +1123,7 @@ class WizardDialog : DaggerDialogFragment() {
             candidate = cal.timeInMillis
         }
         val diffMins = (nowMs - candidate) / 60_000L
-        return if (diffMins in 0..725) candidate else null
+        return if (diffMins in 0..1445) candidate else null
     }
 
     private fun onCheckedChanged(buttonView: CompoundButton, @Suppress("unused") state: Boolean) {
