@@ -275,6 +275,12 @@ class WizardDialog : DaggerDialogFragment() {
                 val capturedT3 = split3DelayMinutes
                 val capturedCount = splitCount
                 val carbTimeVal = SafeParse.stringToInt(binding.carbTimeInput.text)
+                wizardCustomTimeEditText?.let { et ->
+                    val d = et.text?.toString()?.filter { it.isDigit() } ?: ""
+                    if (d.length == 3) {
+                        et.setText("0${d[0]}:${d.substring(1)}")
+                    }
+                }
                 val rawTimeStr = wizardCustomTimeEditText?.text?.toString()?.trim() ?: ""
                 var parsedCustomPastTs: Long? = null
                 var timeOffsetVal = 0
@@ -876,6 +882,21 @@ class WizardDialog : DaggerDialogFragment() {
         fun enableDirectInput(picker: app.aaps.core.ui.elements.NumberPicker) {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
             if (editText != null) {
+                editText.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                editText.setOnEditorActionListener { v, actionId, event ->
+                    val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                        actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                        actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                        (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+                    if (isConfirm && v is android.widget.EditText) {
+                        val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                        imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                        v.clearFocus()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 val originalListener = editText.onFocusChangeListener
                 editText.setOnFocusChangeListener { v, hasFocus ->
                     if (!hasFocus && v is android.widget.EditText) {
@@ -955,6 +976,9 @@ class WizardDialog : DaggerDialogFragment() {
         }
 
         listOfNotNull(
+            binding.bgInput,
+            binding.carbsInput,
+            binding.correctionInput,
             binding.carbTimeInput,
             binding.singleUltraPicker,
             singleRapidPicker,
@@ -1100,10 +1124,10 @@ class WizardDialog : DaggerDialogFragment() {
             candidate = cal.timeInMillis
         }
         val diffMins = (nowMs - candidate) / 60_000L
-        return if (diffMins in 0..720) candidate else null
+        return if (diffMins in 0..725) candidate else null
     }
 
-    private fun onCheckedChanged(buttonView: CompoundButton, @Suppress("unused") state: Boolean) {
+kedChanged(buttonView: CompoundButton, @Suppress("unused") state: Boolean) {
         saveCheckedStates()
         binding.ttCheckbox.isEnabled = binding.bgCheckbox.isChecked && persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now()) != null
         binding.ttCheckboxIcon.visibility = binding.ttCheckbox.isEnabled.toVisibility()
