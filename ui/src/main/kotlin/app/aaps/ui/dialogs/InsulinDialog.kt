@@ -339,6 +339,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 textSize = 16f
                 gravity = Gravity.CENTER
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789:")
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                 filters = arrayOf(android.text.InputFilter.LengthFilter(5))
                 setSelectAllOnFocus(true)
