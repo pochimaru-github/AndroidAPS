@@ -337,12 +337,18 @@ class WizardDialog : DaggerDialogFragment() {
                 if (carbsToRecord > 0) {
                     confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
                 }
-                val previewEventTs = parsedCustomPastTs ?: (System.currentTimeMillis() - 60_000L)
+                val previewEventTs = parsedCustomPastTs ?: System.currentTimeMillis()
                 if (parsedCustomPastTs != null) {
                     confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(previewEventTs))
                 }
                 if (hasSplitAlarms) {
-                    confirmLines.add("Split Alarms: ON (${scheduledSplitSteps.size} scheduled)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                    val baseForAlarm = parsedCustomPastTs ?: System.currentTimeMillis()
+                    scheduledSplitSteps.forEach { step ->
+                        val alarmTs = baseForAlarm + step.delayMinutes * 60_000L
+                        val cal = java.util.Calendar.getInstance().apply { timeInMillis = alarmTs }
+                        val hhmm = String.format("%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
+                        confirmLines.add("Alarm #${step.stepNumber} (${step.insulinType} ${decimalFormatter.to1Decimal(step.units)}U): $hhmm (+${step.delayMinutes}m)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                    }
                 }
 
                 val executeAfterConfirm = {
@@ -353,9 +359,9 @@ class WizardDialog : DaggerDialogFragment() {
                     val novoRapidNow = calcNovoRapid
                     val humulinRNow = calcHumulinR
 
-                    // 空欄時は確定時刻の1分前、時刻指定時は指定時刻を基準に保存
+                    // 空欄時・時刻指定時ともにインスリンは基準時刻の1分前、カーボは基準時刻そのまま
                     val baseNowMs = System.currentTimeMillis()
-                    val nowTs = parsedCustomPastTs ?: (baseNowMs - 60_000L)
+                    val nowTs = (parsedCustomPastTs ?: baseNowMs) - 60_000L
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
@@ -945,6 +951,7 @@ class WizardDialog : DaggerDialogFragment() {
                 textSize = 16f
                 gravity = android.view.Gravity.CENTER
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                 filters = arrayOf(android.text.InputFilter.LengthFilter(5))
                 setSelectAllOnFocus(true)
                 layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(130), rh.dpToPx(40))
@@ -1074,6 +1081,21 @@ class WizardDialog : DaggerDialogFragment() {
                 }
             } else if (hasFocus && v is android.widget.EditText) {
                 v.post { v.selectAll() }
+            }
+        }
+        editText.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && v is android.widget.EditText) {
+                val digits = v.text.toString().filter { it.isDigit() }
+                if (digits.length == 3) {
+                    v.setText("0${digits[0]}:${digits.substring(1)}")
+                    v.setSelection(v.text.length)
+                }
+                val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                v.clearFocus()
+                true
+            } else {
+                false
             }
         }
     }
