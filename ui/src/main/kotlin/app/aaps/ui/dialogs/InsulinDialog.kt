@@ -412,7 +412,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 v.setSelection(v.text.length)
             }
             if (resolvePastXdripTime(v.text.toString(), System.currentTimeMillis()) == null) {
-                ToastUtils.errorToast(ctx, "過去24時間以内の24時間時刻 (HH:MM) を入力してください")
+                ToastUtils.errorToast(ctx, "未来の時刻は入力できません（過去18時間以内の HH:MM を入力してください）")
             }
         }
 
@@ -457,11 +457,13 @@ class InsulinDialog : DialogFragmentWithDate() {
         }
         var candidate = cal.timeInMillis
         if (candidate > nowMs + 60_000L) {
+            // +1分〜+6時間先は明確な未来時刻としてエラー、それ以上先（例：昼に前夜23:50入力）のみ前日扱い
+            if (candidate - nowMs <= 6 * 3600_000L) return null
             cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
             candidate = cal.timeInMillis
         }
         val diffMins = (nowMs - candidate) / 60_000L
-        return if (diffMins in 0..1445) candidate else null
+        return if (diffMins in 0..1080) candidate else null
     }
 
     override fun submit(): Boolean {
@@ -498,7 +500,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (rawTimeStr.isNotEmpty()) {
             val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
             if (resolved == null) {
-                ToastUtils.errorToast(ctx, "過去24時間以内の24時間時刻 (HH:MM) を入力してください")
+                ToastUtils.errorToast(ctx, "未来の時刻は入力できません（過去18時間以内の HH:MM を入力してください）")
                 return false
             }
             parsedCustomPastTs = resolved
