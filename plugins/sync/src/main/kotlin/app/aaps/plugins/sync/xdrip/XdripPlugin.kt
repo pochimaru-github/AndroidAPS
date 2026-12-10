@@ -377,11 +377,37 @@ class XdripPlugin @Inject constructor(
     private fun sendTreatments(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
         val array = JSONArray()
         for (dataPair in dataPairs) {
-            when (dataPair) {
-                is DataSyncSelector.PairBolus                  -> {
-                    val json = dataPair.value.toJson(true, dateUtil)
+            if (dataPair is DataSyncSelector.PairBolus) {
+                val baseJson = dataPair.value.toJson(true, dateUtil)
+                val notes = dataPair.value.notes ?: ""
+                val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
+                val matches = breakdownRegex.findAll(notes).toList()
+                if (matches.isNotEmpty()) {
+                    matches.forEachIndexed { idx, m ->
+                        val rawType = m.groupValues[1]
+                        val units = m.groupValues[2].toDoubleOrNull() ?: 0.0
+                        if (units > 0.0) {
+                            val mappedName = when {
+                                rawType.equals("Ultra-Rapid", ignoreCase = true) -> "Fiasp"
+                                rawType.equals("Rapid", ignoreCase = true)       -> "Novorapid"
+                                rawType.equals("Regular", ignoreCase = true)     -> "Actrapid"
+                                rawType.equals("Tresiba", ignoreCase = true)     -> "Tresiba"
+                                rawType.equals("Lantus", ignoreCase = true)      -> "Lantus"
+                                else                                             -> rawType
+                            }
+                            val itemJson = org.json.JSONObject(baseJson.toString()).apply {
+                                put("insulin", units)
+                                put("insulinName", mappedName)
+                                put("notes", "$rawType ${decimalFormatter.to1Decimal(units)}U")
+                                if (has("_id")) {
+                                    put("_id", "${getString("_id")}_$idx")
+                                }
+                            }
+                            array.put(itemJson)
+                        }
+                    }
+                } else {
                     val label = dataPair.value.icfg?.insulinLabel ?: ""
-                    val notes = dataPair.value.notes ?: ""
                     val mappedInsulinName = when {
                         label.contains("Ultra-Rapid", ignoreCase = true) || notes.contains("Ultra-Rapid", ignoreCase = true) -> "Fiasp"
                         label.contains("Rapid", ignoreCase = true) || notes.contains("Rapid", ignoreCase = true)             -> "Novorapid"
@@ -391,10 +417,13 @@ class XdripPlugin @Inject constructor(
                         else                                                                                                 -> null
                     }
                     if (mappedInsulinName != null) {
-                        json.put("insulinName", mappedInsulinName)
+                        baseJson.put("insulinName", mappedInsulinName)
                     }
-                    json
+                    array.put(baseJson)
                 }
+                continue
+            }
+            when (dataPair) {
                 is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
                 is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toJson(true, dateUtil, profileUtil)
