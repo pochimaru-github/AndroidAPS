@@ -376,14 +376,31 @@ class XdripPlugin @Inject constructor(
 
     private fun sendTreatments(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
         val array = JSONArray()
+        var bolusIndexOffset = 0
         for (dataPair in dataPairs) {
             if (dataPair is DataSyncSelector.PairBolus) {
                 val baseJson = dataPair.value.toJson(true, dateUtil)
                 val notes = dataPair.value.notes ?: ""
                 val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
                 val matches = breakdownRegex.findAll(notes).toList()
+
+                fun applyXdripInsulinFields(targetJson: org.json.JSONObject, mappedName: String?, noteText: String, offsetIdx: Int) {
+                    if (mappedName != null) {
+                        targetJson.put("insulinName", mappedName)
+                        targetJson.put("insulinType", mappedName)
+                    }
+                    targetJson.put("notes", noteText)
+                    val shiftedTs = dataPair.value.timestamp + offsetIdx * 1000L
+                    targetJson.put("mills", shiftedTs)
+                    targetJson.put("date", shiftedTs)
+                    targetJson.put("created_at", dateUtil.toISOString(shiftedTs))
+                    val uid = "mdi_${dataPair.value.id}_${shiftedTs}_$offsetIdx"
+                    targetJson.put("_id", uid)
+                    targetJson.put("uuid", uid)
+                }
+
                 if (matches.isNotEmpty()) {
-                    matches.forEachIndexed { idx, m ->
+                    matches.forEach { m ->
                         val rawType = m.groupValues[1]
                         val units = m.groupValues[2].toDoubleOrNull() ?: 0.0
                         if (units > 0.0) {
@@ -397,12 +414,9 @@ class XdripPlugin @Inject constructor(
                             }
                             val itemJson = org.json.JSONObject(baseJson.toString()).apply {
                                 put("insulin", units)
-                                put("insulinName", mappedName)
-                                put("notes", "$rawType ${decimalFormatter.to1Decimal(units)}U")
-                                if (has("_id")) {
-                                    put("_id", "${getString("_id")}_$idx")
-                                }
                             }
+                            applyXdripInsulinFields(itemJson, mappedName, "$rawType ${decimalFormatter.to1Decimal(units)}U", bolusIndexOffset)
+                            bolusIndexOffset++
                             array.put(itemJson)
                         }
                     }
@@ -416,9 +430,8 @@ class XdripPlugin @Inject constructor(
                         label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
                         else                                                                                                 -> null
                     }
-                    if (mappedInsulinName != null) {
-                        baseJson.put("insulinName", mappedInsulinName)
-                    }
+                    applyXdripInsulinFields(baseJson, mappedInsulinName, notes, bolusIndexOffset)
+                    bolusIndexOffset++
                     array.put(baseJson)
                 }
                 continue
