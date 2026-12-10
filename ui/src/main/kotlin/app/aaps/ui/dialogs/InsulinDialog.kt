@@ -387,23 +387,33 @@ class InsulinDialog : DialogFragmentWithDate() {
                 }
             }
         })
+        fun finalizeAndValidateTimeInput(v: EditText) {
+            val raw = v.text.toString().trim()
+            if (raw.isEmpty()) return
+            val digits = raw.filter { it.isDigit() }
+            if (digits.length == 3) {
+                v.setText("0${digits[0]}:${digits.substring(1)}")
+                v.setSelection(v.text.length)
+            }
+            if (resolvePastXdripTime(v.text.toString(), System.currentTimeMillis()) == null) {
+                ToastUtils.errorToast(ctx, "過去12時間以内の24時間時刻 (HH:MM) を入力してください")
+            }
+        }
+
         editText.setOnFocusChangeListener { v, hasFocus ->
             if (!hasFocus && v is EditText) {
-                val digits = v.text.toString().filter { it.isDigit() }
-                if (digits.length == 3) {
-                    v.setText("0${digits[0]}:${digits.substring(1)}")
-                }
+                finalizeAndValidateTimeInput(v)
             } else if (hasFocus && v is EditText) {
                 v.post { v.selectAll() }
             }
         }
-        editText.setOnEditorActionListener { v, actionId, _ ->
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && v is EditText) {
-                val digits = v.text.toString().filter { it.isDigit() }
-                if (digits.length == 3) {
-                    v.setText("0${digits[0]}:${digits.substring(1)}")
-                    v.setSelection(v.text.length)
-                }
+        editText.setOnEditorActionListener { v, actionId, event ->
+            val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+            if (isConfirm && v is EditText) {
+                finalizeAndValidateTimeInput(v)
                 val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                 imm?.hideSoftInputFromWindow(v.windowToken, 0)
                 v.clearFocus()
@@ -435,7 +445,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             candidate = cal.timeInMillis
         }
         val diffMins = (nowMs - candidate) / 60_000L
-        return if (diffMins in 0..360) candidate else null
+        return if (diffMins in 0..720) candidate else null
     }
 
     override fun submit(): Boolean {
@@ -472,7 +482,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (rawTimeStr.isNotEmpty()) {
             val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
             if (resolved == null) {
-                ToastUtils.errorToast(ctx, "過去6時間以内の24時間時刻 (HH:MM) を入力してください")
+                ToastUtils.errorToast(ctx, "過去12時間以内の24時間時刻 (HH:MM) を入力してください")
                 return false
             }
             parsedCustomPastTs = resolved
