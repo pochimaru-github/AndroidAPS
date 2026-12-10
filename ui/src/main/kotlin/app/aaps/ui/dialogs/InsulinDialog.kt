@@ -168,6 +168,21 @@ class InsulinDialog : DialogFragmentWithDate() {
                     c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
                     c.setTextColor(labelTextColor)
                     c.setSelectAllOnFocus(true)
+                    c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                    c.setOnEditorActionListener { v, actionId, event ->
+                        val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                            (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+                        if (isConfirm && v is EditText) {
+                            val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                            imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                            v.clearFocus()
+                            true
+                        } else {
+                            false
+                        }
+                    }
                     c.setOnFocusChangeListener { v, hasFocus ->
                         if (hasFocus && v is EditText) v.post { v.selectAll() }
                     }
@@ -445,7 +460,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             candidate = cal.timeInMillis
         }
         val diffMins = (nowMs - candidate) / 60_000L
-        return if (diffMins in 0..720) candidate else null
+        return if (diffMins in 0..725) candidate else null
     }
 
     override fun submit(): Boolean {
