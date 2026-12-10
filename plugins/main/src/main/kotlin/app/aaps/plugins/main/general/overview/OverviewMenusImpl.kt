@@ -206,6 +206,9 @@ class OverviewMenusImpl @Inject constructor(
                             ・Predicted IOB Decay (MDI)（水色線）：残存インスリン（IOB）の減衰予測カーブ
                             ・Active Insulin Curve (MDI)（白色線）：インスリン活性（効きの強さ・ピーク時間）カーブ
 
+                            【グラフ設定（右上 ▼ または時間幅ボタン長押し）】
+                            ・Y-Axis Max（縦軸上限）と Time In Range（TIR 目標帯：70–180 / 70–140 / カスタム）をプロファイルの Target BG とは独立して変更できます。
+
                             【下段 Graph 1〜4：サブグラフ追加表示】
                             ・メイングラフの下に最大4段まで追加グラフを表示できます（1〜4の列にチェックを入れると該当段に表示）。
                             ・Absolute insulin：総インスリン量推移
