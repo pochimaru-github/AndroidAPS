@@ -95,6 +95,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
                 rxBus.send(EventXdripNewLog("SKIP", "isEnabled = false"))
                 return
             }
+            kotlinx.coroutines.delay(500L)
             processChangedBoluses()
             processChangedCarbs()
             processChangedTempTargets()
@@ -214,16 +215,18 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             } ?: break
         }
         val lastDbIdAfter = persistenceLayer.getLastBolusId() ?: 0L
-        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 600_000L, dateUtil.now() + 60_000L, false)
+        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
         for (b in recentBoluses) {
-            if (b.isValid && !seenIds.contains(b.id) && !sessionSentBolusIds.contains(b.id) && !isOld(b.timestamp)) {
-                preparedTreatments.add(DataSyncSelector.PairBolus(b, b.id))
-                seenIds.add(b.id)
-                sessionSentBolusIds.add(b.id)
-                confirmLastBolusIdIfGreater(b.id)
-                progress = "${b.id}/$lastDbIdAfter"
+            val key = if (b.id > 0L) b.id else b.timestamp
+            if (b.isValid && !seenIds.contains(key) && !sessionSentBolusIds.contains(key) && !isOld(b.timestamp)) {
+                preparedTreatments.add(DataSyncSelector.PairBolus(b, key))
+                seenIds.add(key)
+                sessionSentBolusIds.add(key)
+                if (b.id > 0L) confirmLastBolusIdIfGreater(b.id)
+                progress = "$key/$lastDbIdAfter"
             }
         }
+        rxBus.send(EventXdripNewLog("DEBUG", "Bolus scan: recent=${recentBoluses.size}, prep=${preparedTreatments.size}"))
         sendTreatments(force = true, progress)
     }
 
@@ -269,6 +272,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
                 progress = "${nextC.second.id}/$lastDbIdAfter"
             }
         }
+        rxBus.send(EventXdripNewLog("DEBUG", "Carbs scan: lastId=$lastDbIdAfter, prep=${preparedTreatments.size}"))
         sendTreatments(force = true, progress)
     }
 
