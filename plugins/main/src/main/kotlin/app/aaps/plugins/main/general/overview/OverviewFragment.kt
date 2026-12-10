@@ -1005,7 +1005,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
 
         val yLabel = TextView(ctxSafe).apply {
-            text = "Y-Axis Max (mg/dL)"
+            text = "▶ Y-Axis Max (mg/dL)"
             textSize = 17f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -1020,7 +1020,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         ySpinner.setSelection(yValues.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 3 })
 
         val tirLabel = TextView(ctxSafe).apply {
-            text = "Time In Range (TIR) 目標帯 (mg/dL)\n※プロファイルのTarget BGとは独立設定"
+            text = "▶ Time In Range (TIR) 目標帯 (mg/dL)\n※ProfileのTarget BGとは独立設定"
             textSize = 17f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = android.widget.LinearLayout.LayoutParams(
