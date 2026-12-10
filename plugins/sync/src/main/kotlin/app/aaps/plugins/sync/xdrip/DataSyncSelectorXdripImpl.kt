@@ -90,13 +90,13 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             }
             running = true
         }
-        try {
-            if (!isEnabled) {
-                rxBus.send(EventXdripNewLog("SKIP", "isEnabled = false"))
-                return
-            }
-            kotlinx.coroutines.delay(500L)
-            processChangedBoluses()
+      try {
+          rxBus.send(EventXdripNewLog("RUN", "doUpload isEnabled=$isEnabled"))
+          if (!isEnabled) {
+              return
+          }
+          kotlinx.coroutines.delay(500L)
+          processChangedBoluses()
             processChangedCarbs()
             processChangedTempTargets()
             processChangedTherapyEvents()
@@ -226,9 +226,9 @@ class DataSyncSelectorXdripImpl @Inject constructor(
                 progress = "$key/$lastDbIdAfter"
             }
         }
-        rxBus.send(EventXdripNewLog("DEBUG", "Bolus scan: recent=${recentBoluses.size}, prep=${preparedTreatments.size}"))
-        sendTreatments(force = true, progress)
-    }
+      rxBus.send(EventXdripNewLog("RUN", "Bolus scan: recent=${recentBoluses.size}, prep=${preparedTreatments.size}"))
+      sendTreatments(force = true, progress)
+  }
 
     private fun confirmLastCarbsIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.CarbsLastSyncedId)) {
@@ -272,9 +272,9 @@ class DataSyncSelectorXdripImpl @Inject constructor(
                 progress = "${nextC.second.id}/$lastDbIdAfter"
             }
         }
-        rxBus.send(EventXdripNewLog("DEBUG", "Carbs scan: lastId=$lastDbIdAfter, prep=${preparedTreatments.size}"))
-        sendTreatments(force = true, progress)
-    }
+      rxBus.send(EventXdripNewLog("RUN", "Carbs scan: lastId=$lastDbIdAfter, prep=${preparedTreatments.size}"))
+      sendTreatments(force = true, progress)
+  }
 
     private fun confirmLastBolusCalculatorResultsIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.BolusCalculatorLastSyncedId)) {
