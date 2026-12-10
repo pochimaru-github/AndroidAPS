@@ -494,9 +494,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             try {
                 val profile = profileFunction.getProfile()
                 if (profile != null) {
-                    val lowTarget = profile.getTargetLowMgdl()
-                    val highTarget = profile.getTargetHighMgdl()
-                    graphData.addInRangeArea(overviewData.fromTime, displayEndTime, lowTarget, highTarget)
+                    val spTir = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
+                    val tirLowMgdl = spTir.getFloat("tir_low_mgdl", 70f).toDouble()
+                    val tirHighMgdl = spTir.getFloat("tir_high_mgdl", 180f).toDouble()
+                    graphData.addInRangeArea(overviewData.fromTime, displayEndTime, tirLowMgdl, tirHighMgdl)
                 }
             } catch (_: Exception) {}
 
@@ -994,17 +995,91 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val ctxSafe = context ?: return
         val sp = ctxSafe.getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
         val curMax = sp.getFloat("y_axis_max_mgdl", 280f).toInt()
-        val options = arrayOf("240 mg/dL", "280 mg/dL (Default)", "320 mg/dL", "360 mg/dL", "400 mg/dL")
-        val values = floatArrayOf(240f, 280f, 320f, 360f, 400f)
-        var selectedIdx = values.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 1 }
+        val curTirLow = sp.getFloat("tir_low_mgdl", 70f).toInt()
+        val curTirHigh = sp.getFloat("tir_high_mgdl", 180f).toInt()
+
+        val container = android.widget.LinearLayout(ctxSafe).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(rh.dpToPx(20), rh.dpToPx(12), rh.dpToPx(20), rh.dpToPx(4))
+        }
+
+        val yLabel = TextView(ctxSafe).apply {
+            text = "Y-Axis Max (mg/dL)"
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        val ySpinner = android.widget.Spinner(ctxSafe)
+        val yValues = floatArrayOf(160f, 200f, 240f, 280f, 320f, 360f, 400f, 500f, 600f)
+        val yLabels = yValues.map { if (it.toInt() == 280) "280 mg/dL (Default)" else "${it.toInt()} mg/dL" }
+        ySpinner.adapter = android.widget.ArrayAdapter(ctxSafe, android.R.layout.simple_spinner_dropdown_item, yLabels)
+        ySpinner.setSelection(yValues.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 3 })
+
+        val tirLabel = TextView(ctxSafe).apply {
+            text = "\nTime In Range (TIR) 目標帯 (mg/dL)\n※プロファイルのTarget BGとは独立設定"
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        val tirPresetSpinner = android.widget.Spinner(ctxSafe)
+        val tirPresets = arrayOf("70 - 180 mg/dL (Standard)", "70 - 140 mg/dL (Tight)", "80 - 160 mg/dL", "Custom (下限・上限を手動指定)")
+        tirPresetSpinner.adapter = android.widget.ArrayAdapter(ctxSafe, android.R.layout.simple_spinner_dropdown_item, tirPresets)
+        val initPresetIdx = when {
+            curTirLow == 70 && curTirHigh == 180 -> 0
+            curTirLow == 70 && curTirHigh == 140 -> 1
+            curTirLow == 80 && curTirHigh == 160 -> 2
+            else -> 3
+        }
+        tirPresetSpinner.setSelection(initPresetIdx)
+
+        val customRow = android.widget.LinearLayout(ctxSafe).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, rh.dpToPx(6), 0, 0)
+        }
+        val lowEt = android.widget.EditText(ctxSafe).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "Low (70)"
+            setText(curTirLow.toString())
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+        }
+        val dashTv = TextView(ctxSafe).apply { text = "  -  " }
+        val highEt = android.widget.EditText(ctxSafe).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "High (180)"
+            setText(curTirHigh.toString())
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+        }
+        customRow.addView(lowEt)
+        customRow.addView(dashTv)
+        customRow.addView(highEt)
+
+        tirPresetSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                when (pos) {
+                    0 -> { lowEt.setText("70"); highEt.setText("180") }
+                    1 -> { lowEt.setText("70"); highEt.setText("140") }
+                    2 -> { lowEt.setText("80"); highEt.setText("160") }
+                }
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+
+        container.addView(yLabel)
+        container.addView(ySpinner)
+        container.addView(tirLabel)
+        container.addView(tirPresetSpinner)
+        container.addView(customRow)
 
         androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
-            .setTitle("Graph Y-Axis Max (mg/dL)")
-            .setSingleChoiceItems(options, selectedIdx) { _, which ->
-                selectedIdx = which
-            }
+            .setTitle("Graph Y-Axis & Time In Range")
+            .setView(container)
             .setPositiveButton("OK") { dialog, _ ->
-                sp.edit().putFloat("y_axis_max_mgdl", values[selectedIdx]).apply()
+                val newLow = (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(50, 150)
+                val newHigh = (highEt.text.toString().toIntOrNull() ?: 180).coerceIn(newLow + 10, 300)
+                sp.edit()
+                    .putFloat("y_axis_max_mgdl", yValues[ySpinner.selectedItemPosition])
+                    .putFloat("tir_low_mgdl", newLow.toFloat())
+                    .putFloat("tir_high_mgdl", newHigh.toFloat())
+                    .apply()
                 dialog.dismiss()
                 updateGraph()
             }
