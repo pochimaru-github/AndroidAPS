@@ -1127,7 +1127,7 @@ class WizardDialog : DaggerDialogFragment() {
         return if (diffMins in 0..725) candidate else null
     }
 
-kedChanged(buttonView: CompoundButton, @Suppress("unused") state: Boolean) {
+    private fun onCheckedChanged(buttonView: CompoundButton, @Suppress("unused") state: Boolean) {
         saveCheckedStates()
         binding.ttCheckbox.isEnabled = binding.bgCheckbox.isChecked && persistenceLayer.getTemporaryTargetActiveAt(dateUtil.now()) != null
         binding.ttCheckboxIcon.visibility = binding.ttCheckbox.isEnabled.toVisibility()
