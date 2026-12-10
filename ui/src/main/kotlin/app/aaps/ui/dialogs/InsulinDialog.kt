@@ -324,6 +324,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 textSize = 16f
                 gravity = Gravity.CENTER
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                 filters = arrayOf(android.text.InputFilter.LengthFilter(5))
                 setSelectAllOnFocus(true)
                 if (initTimeStr.isNotEmpty()) setText(initTimeStr)
@@ -394,6 +395,21 @@ class InsulinDialog : DialogFragmentWithDate() {
                 }
             } else if (hasFocus && v is EditText) {
                 v.post { v.selectAll() }
+            }
+        }
+        editText.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && v is EditText) {
+                val digits = v.text.toString().filter { it.isDigit() }
+                if (digits.length == 3) {
+                    v.setText("0${digits[0]}:${digits.substring(1)}")
+                    v.setSelection(v.text.length)
+                }
+                val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                v.clearFocus()
+                true
+            } else {
+                false
             }
         }
     }
@@ -471,9 +487,9 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (totalSelected > 0.0) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
-                    // 空欄時は確認ダイアログOK押下時刻の1分前、時刻指定時は指定時刻を基準に統一
+                    // 空欄時・時刻指定時ともに基準時刻の1分前（-60,000ms）で統一
                     val time = when {
-                        parsedCustomPastTs != null -> parsedCustomPastTs
+                        parsedCustomPastTs != null -> parsedCustomPastTs - 60_000L
                         eventTimeChanged -> eventTime - 60_000L
                         else -> System.currentTimeMillis() - 60_000L
                     }
