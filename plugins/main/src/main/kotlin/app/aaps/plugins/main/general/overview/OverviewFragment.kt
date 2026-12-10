@@ -1005,7 +1005,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
         val yLabel = TextView(ctxSafe).apply {
             text = "Y-Axis Max (mg/dL)"
-            textSize = 14f
+            textSize = 17f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
         val ySpinner = android.widget.Spinner(ctxSafe)
@@ -1016,37 +1016,43 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
         val tirLabel = TextView(ctxSafe).apply {
             text = "\nTime In Range (TIR) 目標帯 (mg/dL)\n※プロファイルのTarget BGとは独立設定"
-            textSize = 14f
+            textSize = 17f
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
         val tirPresetSpinner = android.widget.Spinner(ctxSafe)
-        val tirPresets = arrayOf("70 - 180 mg/dL (Standard)", "70 - 140 mg/dL (Tight)", "80 - 160 mg/dL", "Custom (下限・上限を手動指定)")
+        val tirPresets = arrayOf("70 - 180 mg/dL (Standard)", "70 - 140 mg/dL (Tight)", "Custom (下限・上限を手動指定)")
         tirPresetSpinner.adapter = android.widget.ArrayAdapter(ctxSafe, android.R.layout.simple_spinner_dropdown_item, tirPresets)
         val initPresetIdx = when {
             curTirLow == 70 && curTirHigh == 180 -> 0
             curTirLow == 70 && curTirHigh == 140 -> 1
-            curTirLow == 80 && curTirHigh == 160 -> 2
-            else -> 3
+            else -> 2
         }
         tirPresetSpinner.setSelection(initPresetIdx)
 
         val customRow = android.widget.LinearLayout(ctxSafe).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(0, rh.dpToPx(6), 0, 0)
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, rh.dpToPx(8), 0, 0)
         }
         val lowEt = android.widget.EditText(ctxSafe).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            hint = "Low (70)"
+            gravity = android.view.Gravity.CENTER
+            textSize = 17f
+            hint = "70"
             setText(curTirLow.toString())
-            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+            layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(84), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        val dashTv = TextView(ctxSafe).apply { text = "  -  " }
+        val dashTv = TextView(ctxSafe).apply {
+            text = "  -  "
+            textSize = 17f
+        }
         val highEt = android.widget.EditText(ctxSafe).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            hint = "High (180)"
+            gravity = android.view.Gravity.CENTER
+            textSize = 17f
+            hint = "180"
             setText(curTirHigh.toString())
-            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+            layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(84), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         customRow.addView(lowEt)
         customRow.addView(dashTv)
@@ -1057,7 +1063,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 when (pos) {
                     0 -> { lowEt.setText("70"); highEt.setText("180") }
                     1 -> { lowEt.setText("70"); highEt.setText("140") }
-                    2 -> { lowEt.setText("80"); highEt.setText("160") }
                 }
             }
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
@@ -1228,7 +1233,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 } else {
                     val profile = profileFunction.getProfile()
                     if (profile != null) {
-                        val targetVal = decimalFormatter.to1Decimal(profile.getTargetLowMgdl())
+                        val targetVal = decimalFormatter.to1Decimal(profile.getTargetMgdl())
                         val unitStr = profileFunction.getUnits().toString()
                         b.tempTarget.text = "$targetVal $unitStr"
                     } else {
