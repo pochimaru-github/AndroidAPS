@@ -79,6 +79,8 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private var running = false
     private val sync = Any()
+    private val sessionSentBolusIds = HashSet<Long>()
+    private val sessionSentCarbIds = HashSet<Long>()
 
     override suspend fun doUpload() {
         synchronized(sync) {
@@ -89,20 +91,22 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             running = true
         }
         try {
-            if (isEnabled) {
-                processChangedBoluses()
-                processChangedCarbs()
-                processChangedTempTargets()
-                processChangedTherapyEvents()
-                processChangedProfileSwitches()
-                processChangedExtendedBoluses()
-                val gvStart = preferences.get(XdripLongKey.GlucoseValueLastSyncedId)
-                val gvLast = persistenceLayer.getLastGlucoseValueId() ?: 0L
-                if (gvStart == 0L && gvLast > 0L) {
-                    confirmLastGlucoseValueIdIfGreater(gvLast)
-                } else {
-                    processChangedGlucoseValues()
-                }
+            if (!isEnabled) {
+                rxBus.send(EventXdripNewLog("SKIP", "isEnabled = false"))
+                return
+            }
+            processChangedBoluses()
+            processChangedCarbs()
+            processChangedTempTargets()
+            processChangedTherapyEvents()
+            processChangedProfileSwitches()
+            processChangedExtendedBoluses()
+            val gvStart = preferences.get(XdripLongKey.GlucoseValueLastSyncedId)
+            val gvLast = persistenceLayer.getLastGlucoseValueId() ?: 0L
+            if (gvStart == 0L && gvLast > 0L) {
+                confirmLastGlucoseValueIdIfGreater(gvLast)
+            } else {
+                processChangedGlucoseValues()
             }
         } finally {
             running = false
@@ -209,13 +213,13 @@ class DataSyncSelectorXdripImpl @Inject constructor(
                 confirmLastBolusIdIfGreater(bolus.second.id)
             } ?: break
         }
-        val startIdAfter = preferences.get(XdripLongKey.BolusLastSyncedId)
         val lastDbIdAfter = persistenceLayer.getLastBolusId() ?: 0L
-        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
+        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 600_000L, dateUtil.now() + 60_000L, false)
         for (b in recentBoluses) {
-            if (b.isValid && !seenIds.contains(b.id) && b.id > startIdAfter && !isOld(b.timestamp)) {
+            if (b.isValid && !seenIds.contains(b.id) && !sessionSentBolusIds.contains(b.id) && !isOld(b.timestamp)) {
                 preparedTreatments.add(DataSyncSelector.PairBolus(b, b.id))
                 seenIds.add(b.id)
+                sessionSentBolusIds.add(b.id)
                 confirmLastBolusIdIfGreater(b.id)
                 progress = "${b.id}/$lastDbIdAfter"
             }
@@ -231,7 +235,8 @@ class DataSyncSelectorXdripImpl @Inject constructor(
     }
 
     private fun processChangedCarbs() {
-        var progress: String
+        var progress = "0/0"
+        val seenIds = HashSet<Long>()
         while (true) {
             val lastDbId = persistenceLayer.getLastCarbsId() ?: 0L
             if (!isEnabled) return
@@ -243,12 +248,26 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             queueCounter.carbsRemaining = lastDbId - startId
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementCarbs(startId).blockingGet()?.let { carb ->
+                seenIds.add(carb.second.id)
                 aapsLogger.info(LTag.XDRIP, "Loading Carbs data Start: $startId ${carb.first} forID: ${carb.second.id} ")
                 if (!isOld(carb.first.timestamp))
                     preparedTreatments.add(DataSyncSelector.PairCarbs(carb.first, carb.second.id))
                 sendTreatments(force = false, progress)
                 confirmLastCarbsIdIfGreater(carb.second.id)
             } ?: break
+        }
+        val lastDbIdAfter = persistenceLayer.getLastCarbsId() ?: 0L
+        var scanCarbId = (lastDbIdAfter - 5L).coerceAtLeast(0L)
+        while (scanCarbId < lastDbIdAfter) {
+            val nextC = persistenceLayer.getNextSyncElementCarbs(scanCarbId).blockingGet() ?: break
+            scanCarbId = nextC.second.id
+            if (nextC.first.isValid && !seenIds.contains(nextC.second.id) && !sessionSentCarbIds.contains(nextC.second.id) && !isOld(nextC.first.timestamp)) {
+                preparedTreatments.add(DataSyncSelector.PairCarbs(nextC.first, nextC.second.id))
+                seenIds.add(nextC.second.id)
+                sessionSentCarbIds.add(nextC.second.id)
+                confirmLastCarbsIdIfGreater(nextC.second.id)
+                progress = "${nextC.second.id}/$lastDbIdAfter"
+            }
         }
         sendTreatments(force = true, progress)
     }
