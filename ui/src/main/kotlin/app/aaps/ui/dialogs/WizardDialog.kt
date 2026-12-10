@@ -288,7 +288,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
                     if (resolved == null) {
                         okClicked = false
-                        ToastUtils.errorToast(ctx, "過去24時間以内の24時間時刻 (HH:MM) を入力してください")
+                        ToastUtils.errorToast(ctx, "未来の時刻は入力できません（過去18時間以内の HH:MM を入力してください）")
                         return@setOnClickListener
                     }
                     parsedCustomPastTs = resolved
@@ -1074,10 +1074,9 @@ class WizardDialog : DaggerDialogFragment() {
                 v.setSelection(v.text.length)
             }
             if (resolvePastXdripTime(v.text.toString(), System.currentTimeMillis()) == null) {
-                ToastUtils.errorToast(ctx, "過去24時間以内の24時間時刻 (HH:MM) を入力してください")
+                ToastUtils.errorToast(ctx, "未来の時刻は入力できません（過去18時間以内の HH:MM を入力してください）")
             }
         }
-
         editText.setOnFocusChangeListener { v, hasFocus ->
             if (!hasFocus && v is android.widget.EditText) {
                 finalizeAndValidateTimeInput(v)
@@ -1119,11 +1118,13 @@ class WizardDialog : DaggerDialogFragment() {
         }
         var candidate = cal.timeInMillis
         if (candidate > nowMs + 60_000L) {
+            // +1分〜+6時間先は明確な未来時刻としてエラー、それ以上先（例：昼に前夜23:50入力）のみ前日扱い
+            if (candidate - nowMs <= 6 * 3600_000L) return null
             cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
             candidate = cal.timeInMillis
         }
         val diffMins = (nowMs - candidate) / 60_000L
-        return if (diffMins in 0..1445) candidate else null
+        return if (diffMins in 0..1080) candidate else null
     }
 
     private fun onCheckedChanged(buttonView: CompoundButton, @Suppress("unused") state: Boolean) {
@@ -1365,8 +1366,9 @@ class WizardDialog : DaggerDialogFragment() {
             ・Units（単位）・Delay（分後）は直接入力可能で、Set Split Alarms をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。
             ・食後の後打ちをしたい場合は、1回目を 0.0U にして2回目に単位数と Delay を設定すると、食事だけ先に記録して指定時間後にアラームを鳴らせます（鳴動後は INSULIN 画面から手動で入力してください）。
 
-            【Time Offset（入力忘れ遡り・時計アイコン）】
-            ・マイナス値（-360〜0 min、例：-15）：すでに食事もインスリンも済ませたのに両方まとめて入力し忘れた際、過去の時刻へ遡って同時保存します。
+            【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】
+            ・空欄（Now）：インスリンは確定時刻の1分前、カーボは現在時刻で保存します。
+            ・時刻入力（例：1234 → 12:34、930 → 09:30）：過去の打ち忘れ・食事を遡って記録できます（日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の1分前でインスリン、指定時刻でカーボを保存します。
         """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
