@@ -901,9 +901,7 @@ class WizardDialog : DaggerDialogFragment() {
                 editText.setOnFocusChangeListener { v, hasFocus ->
                     if (!hasFocus && v is android.widget.EditText) {
                         val parsed = SafeParse.stringToDouble(v.text.toString().trim())
-                        isUpdatingPickers = true
                         picker.value = parsed
-                        isUpdatingPickers = false
                     }
                     originalListener?.onFocusChange(v, hasFocus)
                     if (!hasFocus) {
@@ -941,6 +939,7 @@ class WizardDialog : DaggerDialogFragment() {
                 textSize = 16f
                 gravity = android.view.Gravity.CENTER
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789:")
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                 filters = arrayOf(android.text.InputFilter.LengthFilter(5))
                 setSelectAllOnFocus(true)
@@ -1232,6 +1231,8 @@ class WizardDialog : DaggerDialogFragment() {
             binding.ttCheckboxIcon.visibility = binding.ttCheckbox.isEnabled.toVisibility()
             binding.iobInsulin.text = rh.gs(app.aaps.core.ui.R.string.format_insulin_units, -bolusIob.iob - basalIob.basaliob)
 
+            singleManualEdited = false
+            splitManualUnitsEdited = false
             calculateInsulin()
         }
     }
