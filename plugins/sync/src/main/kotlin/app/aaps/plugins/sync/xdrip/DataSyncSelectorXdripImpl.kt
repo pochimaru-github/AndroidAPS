@@ -231,8 +231,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
     }
 
     private fun processChangedCarbs() {
-        var progress = "0/0"
-        val seenIds = HashSet<Long>()
+        var progress: String
         while (true) {
             val lastDbId = persistenceLayer.getLastCarbsId() ?: 0L
             if (!isEnabled) return
@@ -244,24 +243,12 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             queueCounter.carbsRemaining = lastDbId - startId
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementCarbs(startId).blockingGet()?.let { carb ->
-                seenIds.add(carb.second.id)
                 aapsLogger.info(LTag.XDRIP, "Loading Carbs data Start: $startId ${carb.first} forID: ${carb.second.id} ")
                 if (!isOld(carb.first.timestamp))
                     preparedTreatments.add(DataSyncSelector.PairCarbs(carb.first, carb.second.id))
                 sendTreatments(force = false, progress)
                 confirmLastCarbsIdIfGreater(carb.second.id)
             } ?: break
-        }
-        val startIdAfter = preferences.get(XdripLongKey.CarbsLastSyncedId)
-        val lastDbIdAfter = persistenceLayer.getLastCarbsId() ?: 0L
-        val recentCarbs = persistenceLayer.getCarbsFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
-        for (c in recentCarbs) {
-            if (c.isValid && !seenIds.contains(c.id) && c.id > startIdAfter && !isOld(c.timestamp)) {
-                preparedTreatments.add(DataSyncSelector.PairCarbs(c, c.id))
-                seenIds.add(c.id)
-                confirmLastCarbsIdIfGreater(c.id)
-                progress = "${c.id}/$lastDbIdAfter"
-            }
         }
         sendTreatments(force = true, progress)
     }
