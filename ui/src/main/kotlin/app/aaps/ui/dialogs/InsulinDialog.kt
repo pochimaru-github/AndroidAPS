@@ -412,7 +412,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 v.setSelection(v.text.length)
             }
             if (resolvePastXdripTime(v.text.toString(), System.currentTimeMillis()) == null) {
-                ToastUtils.errorToast(ctx, "過去12時間以内の24時間時刻 (HH:MM) を入力してください")
+                ToastUtils.errorToast(ctx, "過去24時間以内の24時間時刻 (HH:MM) を入力してください")
             }
         }
 
@@ -461,7 +461,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             candidate = cal.timeInMillis
         }
         val diffMins = (nowMs - candidate) / 60_000L
-        return if (diffMins in 0..725) candidate else null
+        return if (diffMins in 0..1445) candidate else null
     }
 
     override fun submit(): Boolean {
@@ -498,7 +498,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (rawTimeStr.isNotEmpty()) {
             val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
             if (resolved == null) {
-                ToastUtils.errorToast(ctx, "過去12時間以内の24時間時刻 (HH:MM) を入力してください")
+                ToastUtils.errorToast(ctx, "過去24時間以内の24時間時刻 (HH:MM) を入力してください")
                 return false
             }
             parsedCustomPastTs = resolved
