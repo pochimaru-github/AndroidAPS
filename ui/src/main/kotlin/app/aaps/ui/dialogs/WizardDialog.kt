@@ -282,7 +282,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
                     if (resolved == null) {
                         okClicked = false
-                        ToastUtils.errorToast(ctx, "過去6時間以内の24時間時刻 (HH:MM) を入力してください")
+                        ToastUtils.errorToast(ctx, "過去12時間以内の24時間時刻 (HH:MM) を入力してください")
                         return@setOnClickListener
                     }
                     parsedCustomPastTs = resolved
@@ -322,17 +322,19 @@ class WizardDialog : DaggerDialogFragment() {
                 if (calcHumulinR > 0.0) {
                     confirmLines.add("Regular : " + "${decimalFormatter.to1Decimal(calcHumulinR)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
-                if (!capturedSplitMode) {
-                    val actualSum = floorToHalf(calcLyumjev + calcNovoRapid + calcHumulinR)
-                    val diff = actualSum - capturedTotalPen
-                    if (abs(diff) >= 0.01) {
-                        val diffLabel = if (diff > 0) {
-                            "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(diff)}U 多いです"
-                        } else {
-                            "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(-diff)}U 少ないです"
-                        }
-                        confirmLines.add("<font color='#FFB74D'>$diffLabel</font>")
+                val actualSum = if (!capturedSplitMode) {
+                    floorToHalf(calcLyumjev + calcNovoRapid + calcHumulinR)
+                } else {
+                    floorToHalf(capturedU1 + capturedU2 + (if (capturedCount == 3) capturedU3 else 0.0))
+                }
+                val diff = actualSum - capturedTotalPen
+                if (abs(diff) >= 0.01) {
+                    val diffLabel = if (diff > 0) {
+                        "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(diff)}U 多いです"
+                    } else {
+                        "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(-diff)}U 少ないです"
                     }
+                    confirmLines.add("<font color='#FFB74D'>$diffLabel</font>")
                 }
                 if (carbsToRecord > 0) {
                     confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
@@ -709,21 +711,13 @@ class WizardDialog : DaggerDialogFragment() {
         }
 
         binding.btnSplitTimesToggle.setOnClickListener {
-            val total = getTotalPenSafe()
             if (splitCount == 2) {
                 splitCount = 3
-                splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, total))
-                val maxU2 = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
-                splitUnits2 = floorToHalf(splitUnits2.coerceIn(0.0, maxU2))
-                splitUnits3 = floorToHalf((total - splitUnits1 - splitUnits2).coerceAtLeast(0.0))
-                splitManualUnitsEdited = true
             } else {
                 splitCount = 2
-                splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, total))
-                splitUnits2 = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
                 splitUnits3 = 0.0
-                splitManualUnitsEdited = true
             }
+            splitManualUnitsEdited = false
             calculateInsulin()
         }
 
@@ -741,43 +735,21 @@ class WizardDialog : DaggerDialogFragment() {
                 calculateInsulin()
             }
         }
-        
+
         fun applySplitU1(newVal: Double) {
-            val total = getTotalPenSafe()
             splitManualUnitsEdited = true
-            splitUnits1 = floorToHalf(newVal.coerceIn(0.0, total))
-            val rem = floorToHalf((total - splitUnits1).coerceAtLeast(0.0))
-            if (splitCount == 2) {
-                splitUnits2 = rem
-                splitUnits3 = 0.0
-            } else {
-                splitUnits2 = floorToHalf(splitUnits2.coerceIn(0.0, rem))
-                splitUnits3 = floorToHalf((rem - splitUnits2).coerceAtLeast(0.0))
-            }
+            splitUnits1 = floorToHalf(newVal.coerceIn(0.0, 50.0))
             calculateInsulin()
         }
         fun applySplitU2(newVal: Double) {
-            val total = getTotalPenSafe()
             splitManualUnitsEdited = true
-            splitUnits2 = floorToHalf(newVal.coerceIn(0.0, total))
-            val rem = floorToHalf((total - splitUnits2).coerceAtLeast(0.0))
-            if (splitCount == 2) {
-                splitUnits1 = rem
-                splitUnits3 = 0.0
-            } else {
-                splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, rem))
-                splitUnits3 = floorToHalf((rem - splitUnits1).coerceAtLeast(0.0))
-            }
+            splitUnits2 = floorToHalf(newVal.coerceIn(0.0, 50.0))
             calculateInsulin()
         }
         fun applySplitU3(newVal: Double) {
             if (splitCount != 3) return
-            val total = getTotalPenSafe()
             splitManualUnitsEdited = true
-            splitUnits3 = floorToHalf(newVal.coerceIn(0.0, total))
-            val rem = floorToHalf((total - splitUnits3).coerceAtLeast(0.0))
-            splitUnits1 = floorToHalf(splitUnits1.coerceIn(0.0, rem))
-            splitUnits2 = floorToHalf((rem - splitUnits1).coerceAtLeast(0.0))
+            splitUnits3 = floorToHalf(newVal.coerceIn(0.0, 50.0))
             calculateInsulin()
         }
 
@@ -788,10 +760,9 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty() || raw == "." || raw == "-") return
-                val total = getTotalPenSafe()
                 val parsed = SafeParse.stringToDouble(raw)
                 applySplitU1(parsed)
-                if (parsed > total) {
+                if (parsed < 0.0 || parsed > 50.0) {
                     isUpdatingPickers = true
                     binding.splitU1Picker.value = splitUnits1
                     isUpdatingPickers = false
@@ -805,10 +776,9 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty() || raw == "." || raw == "-") return
-                val total = getTotalPenSafe()
                 val parsed = SafeParse.stringToDouble(raw)
                 applySplitU2(parsed)
-                if (parsed > total) {
+                if (parsed < 0.0 || parsed > 50.0) {
                     isUpdatingPickers = true
                     binding.splitU2Picker.value = splitUnits2
                     isUpdatingPickers = false
@@ -822,10 +792,9 @@ class WizardDialog : DaggerDialogFragment() {
                 if (isUpdatingPickers) return
                 val raw = s.toString().trim()
                 if (raw.isEmpty() || raw == "." || raw == "-") return
-                val total = getTotalPenSafe()
                 val parsed = SafeParse.stringToDouble(raw)
                 applySplitU3(parsed)
-                if (parsed > total) {
+                if (parsed < 0.0 || parsed > 50.0) {
                     isUpdatingPickers = true
                     binding.splitU3Picker.value = splitUnits3
                     isUpdatingPickers = false
@@ -1073,23 +1042,33 @@ class WizardDialog : DaggerDialogFragment() {
                 }
             }
         })
+        fun finalizeAndValidateTimeInput(v: android.widget.EditText) {
+            val raw = v.text.toString().trim()
+            if (raw.isEmpty()) return
+            val digits = raw.filter { it.isDigit() }
+            if (digits.length == 3) {
+                v.setText("0${digits[0]}:${digits.substring(1)}")
+                v.setSelection(v.text.length)
+            }
+            if (resolvePastXdripTime(v.text.toString(), System.currentTimeMillis()) == null) {
+                ToastUtils.errorToast(ctx, "過去12時間以内の24時間時刻 (HH:MM) を入力してください")
+            }
+        }
+
         editText.setOnFocusChangeListener { v, hasFocus ->
             if (!hasFocus && v is android.widget.EditText) {
-                val digits = v.text.toString().filter { it.isDigit() }
-                if (digits.length == 3) {
-                    v.setText("0${digits[0]}:${digits.substring(1)}")
-                }
+                finalizeAndValidateTimeInput(v)
             } else if (hasFocus && v is android.widget.EditText) {
                 v.post { v.selectAll() }
             }
         }
-        editText.setOnEditorActionListener { v, actionId, _ ->
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE && v is android.widget.EditText) {
-                val digits = v.text.toString().filter { it.isDigit() }
-                if (digits.length == 3) {
-                    v.setText("0${digits[0]}:${digits.substring(1)}")
-                    v.setSelection(v.text.length)
-                }
+        editText.setOnEditorActionListener { v, actionId, event ->
+            val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+            if (isConfirm && v is android.widget.EditText) {
+                finalizeAndValidateTimeInput(v)
                 val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                 imm?.hideSoftInputFromWindow(v.windowToken, 0)
                 v.clearFocus()
@@ -1121,7 +1100,7 @@ class WizardDialog : DaggerDialogFragment() {
             candidate = cal.timeInMillis
         }
         val diffMins = (nowMs - candidate) / 60_000L
-        return if (diffMins in 0..360) candidate else null
+        return if (diffMins in 0..720) candidate else null
     }
 
     private fun onCheckedChanged(buttonView: CompoundButton, @Suppress("unused") state: Boolean) {
