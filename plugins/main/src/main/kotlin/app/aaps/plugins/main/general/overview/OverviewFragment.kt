@@ -1020,7 +1020,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         ySpinner.setSelection(yValues.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 3 })
 
         val tirLabel = TextView(ctxSafe).apply {
-            text = " ▶ Time In Range (mg/dL)\n　　※ Profile の Target BGとは独立設定"
+            text = " ▶ Time In Range (mg/dL)"
             textSize = 17f
             setTypeface(null, android.graphics.Typeface.BOLD)
             layoutParams = android.widget.LinearLayout.LayoutParams(
