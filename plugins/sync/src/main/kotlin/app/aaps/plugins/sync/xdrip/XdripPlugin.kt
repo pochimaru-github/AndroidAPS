@@ -474,15 +474,17 @@ class XdripPlugin @Inject constructor(
     }
 
     private fun broadcast(intent: Intent) {
-        context.packageManager.safeQueryBroadcastReceivers(intent, 0).forEach { resolveInfo ->
-            resolveInfo.activityInfo.packageName?.let {
-                intent.setPackage(it)
-                context.sendBroadcast(intent)
-                aapsLogger.debug(LTag.XDRIP, "Sending broadcast " + intent.action + " to: " + it)
-                rxBus.send(EventXdripNewLog("RECIPIENT", it))
-                rxBus.send(EventXdripUpdateGUI())
-                Thread.sleep(100)
-            }
+        val packages = context.packageManager.safeQueryBroadcastReceivers(intent, 0)
+            .mapNotNull { it.activityInfo?.packageName }
+            .toMutableSet()
+        packages.add("com.eveningoutpost.dexdrip")
+        packages.forEach { pkg ->
+            val pkgIntent = Intent(intent).setPackage(pkg)
+            context.sendBroadcast(pkgIntent)
+            aapsLogger.debug(LTag.XDRIP, "Sending broadcast " + pkgIntent.action + " to: " + pkg)
+            rxBus.send(EventXdripNewLog("RECIPIENT", pkg))
+            rxBus.send(EventXdripUpdateGUI())
+            Thread.sleep(100)
         }
     }
 
