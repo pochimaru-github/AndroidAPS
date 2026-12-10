@@ -466,6 +466,11 @@ class XdripPlugin @Inject constructor(
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 .putExtras(Bundle().apply { putString("treatments", array.toString()) })
         )
+        broadcast(
+            Intent("com.eveningoutpost.dexdrip.NewTreatment")
+                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                .putExtras(Bundle().apply { putString("treatments", array.toString()) })
+        )
     }
 
     private fun broadcast(intent: Intent) {
