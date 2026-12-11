@@ -90,13 +90,13 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             }
             running = true
         }
-      try {
-          rxBus.send(EventXdripNewLog("RUN", "doUpload isEnabled=$isEnabled"))
-          if (!isEnabled) {
-              return
-          }
-          kotlinx.coroutines.delay(500L)
-          processChangedBoluses()
+        try {
+            rxBus.send(EventXdripNewLog("RUN", "doUpload isEnabled=$isEnabled"))
+            if (!isEnabled) {
+                return
+            }
+            kotlinx.coroutines.delay(500L)
+            processChangedBoluses()
             processChangedCarbs()
             processChangedTempTargets()
             processChangedTherapyEvents()
@@ -128,6 +128,8 @@ class DataSyncSelectorXdripImpl @Inject constructor(
         preferences.remove(XdripLongKey.EffectiveProfileSwitchLastSyncedId)
         preferences.remove(XdripLongKey.RunningModeLastSyncedId)
         preferences.remove(XdripLongKey.ProfileStoreLastSyncedId)
+        sessionSentBolusIds.clear()
+        sessionSentCarbIds.clear()
 
         val lastDeviceStatusDbId = persistenceLayer.getLastDeviceStatusId()
         if (lastDeviceStatusDbId != null) preferences.put(XdripLongKey.DeviceStatusLastSyncedId, lastDeviceStatusDbId)
@@ -136,7 +138,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastGlucoseValueIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.GlucoseValueLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting GlucoseValue data sync from $lastSynced")
             preferences.put(XdripLongKey.GlucoseValueLastSyncedId, lastSynced)
         }
     }
@@ -187,7 +188,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastBolusIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.BolusLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting Bolus data sync from $lastSynced")
             preferences.put(XdripLongKey.BolusLastSyncedId, lastSynced)
         }
     }
@@ -206,12 +206,17 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             queueCounter.bolusesRemaining = lastDbId - startId
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementBolus(startId).blockingGet()?.let { bolus ->
-                seenIds.add(bolus.second.id)
-                aapsLogger.info(LTag.XDRIP, "Loading Bolus data Start: $startId ${bolus.first} forID: ${bolus.second.id} ")
-                if (!isOld(bolus.first.timestamp))
-                    preparedTreatments.add(DataSyncSelector.PairBolus(bolus.first, bolus.second.id))
-                sendTreatments(force = false, progress)
-                confirmLastBolusIdIfGreater(bolus.second.id)
+                val id = bolus.second.id
+                seenIds.add(id)
+                // ループ経由で処理したIDも送信済みセットに必ず登録し、直後のrecentBolusesスキャンでの二重送信を防止
+                if (!sessionSentBolusIds.contains(id) && !isOld(bolus.first.timestamp)) {
+                    sessionSentBolusIds.add(id)
+                    if (bolus.first.id > 0L) sessionSentBolusIds.add(bolus.first.id)
+                    aapsLogger.info(LTag.XDRIP, "Loading Bolus data Start: $startId ${bolus.first} forID: $id ")
+                    preparedTreatments.add(DataSyncSelector.PairBolus(bolus.first, id))
+                    sendTreatments(force = false, progress)
+                }
+                confirmLastBolusIdIfGreater(id)
             } ?: break
         }
         val lastDbIdAfter = persistenceLayer.getLastBolusId() ?: 0L
@@ -226,13 +231,12 @@ class DataSyncSelectorXdripImpl @Inject constructor(
                 progress = "$key/$lastDbIdAfter"
             }
         }
-      rxBus.send(EventXdripNewLog("RUN", "Bolus scan: recent=${recentBoluses.size}, prep=${preparedTreatments.size}"))
-      sendTreatments(force = true, progress)
-  }
+        rxBus.send(EventXdripNewLog("RUN", "Bolus scan: recent=${recentBoluses.size}, prep=${preparedTreatments.size}"))
+        sendTreatments(force = true, progress)
+    }
 
     private fun confirmLastCarbsIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.CarbsLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting Carbs data sync from $lastSynced")
             preferences.put(XdripLongKey.CarbsLastSyncedId, lastSynced)
         }
     }
@@ -251,12 +255,16 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             queueCounter.carbsRemaining = lastDbId - startId
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementCarbs(startId).blockingGet()?.let { carb ->
-                seenIds.add(carb.second.id)
-                aapsLogger.info(LTag.XDRIP, "Loading Carbs data Start: $startId ${carb.first} forID: ${carb.second.id} ")
-                if (!isOld(carb.first.timestamp))
-                    preparedTreatments.add(DataSyncSelector.PairCarbs(carb.first, carb.second.id))
-                sendTreatments(force = false, progress)
-                confirmLastCarbsIdIfGreater(carb.second.id)
+                val id = carb.second.id
+                seenIds.add(id)
+                if (!sessionSentCarbIds.contains(id) && !isOld(carb.first.timestamp)) {
+                    sessionSentCarbIds.add(id)
+                    if (carb.first.id > 0L) sessionSentCarbIds.add(carb.first.id)
+                    aapsLogger.info(LTag.XDRIP, "Loading Carbs data Start: $startId ${carb.first} forID: $id ")
+                    preparedTreatments.add(DataSyncSelector.PairCarbs(carb.first, id))
+                    sendTreatments(force = false, progress)
+                }
+                confirmLastCarbsIdIfGreater(id)
             } ?: break
         }
         val lastDbIdAfter = persistenceLayer.getLastCarbsId() ?: 0L
@@ -272,13 +280,12 @@ class DataSyncSelectorXdripImpl @Inject constructor(
                 progress = "${nextC.second.id}/$lastDbIdAfter"
             }
         }
-      rxBus.send(EventXdripNewLog("RUN", "Carbs scan: lastId=$lastDbIdAfter, prep=${preparedTreatments.size}"))
-      sendTreatments(force = true, progress)
-  }
+        rxBus.send(EventXdripNewLog("RUN", "Carbs scan: lastId=$lastDbIdAfter, prep=${preparedTreatments.size}"))
+        sendTreatments(force = true, progress)
+    }
 
     private fun confirmLastBolusCalculatorResultsIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.BolusCalculatorLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting BolusCalculatorResult data sync from $lastSynced")
             preferences.put(XdripLongKey.BolusCalculatorLastSyncedId, lastSynced)
         }
     }
@@ -308,7 +315,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastTempTargetsIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.TemporaryTargetLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting TemporaryTarget data sync from $lastSynced")
             preferences.put(XdripLongKey.TemporaryTargetLastSyncedId, lastSynced)
         }
     }
@@ -338,7 +344,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastFoodIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.FoodLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting Food data sync from $lastSynced")
             preferences.put(XdripLongKey.FoodLastSyncedId, lastSynced)
         }
     }
@@ -367,7 +372,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastTherapyEventIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.TherapyEventLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting TherapyEvents data sync from $lastSynced")
             preferences.put(XdripLongKey.TherapyEventLastSyncedId, lastSynced)
         }
     }
@@ -397,7 +401,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastDeviceStatusIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.DeviceStatusLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting DeviceStatus data sync from $lastSynced")
             preferences.put(XdripLongKey.DeviceStatusLastSyncedId, lastSynced)
         }
     }
@@ -423,7 +426,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastTemporaryBasalIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.TemporaryBasalLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting TemporaryBasal data sync from $lastSynced")
             preferences.put(XdripLongKey.TemporaryBasalLastSyncedId, lastSynced)
         }
     }
@@ -453,7 +455,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastExtendedBolusIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.ExtendedBolusLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting ExtendedBolus data sync from $lastSynced")
             preferences.put(XdripLongKey.ExtendedBolusLastSyncedId, lastSynced)
         }
     }
@@ -486,7 +487,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastProfileSwitchIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.ProfileSwitchLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting ProfileSwitch data sync from $lastSynced")
             preferences.put(XdripLongKey.ProfileSwitchLastSyncedId, lastSynced)
         }
     }
@@ -516,7 +516,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastEffectiveProfileSwitchIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.EffectiveProfileSwitchLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting EffectiveProfileSwitch data sync from $lastSynced")
             preferences.put(XdripLongKey.EffectiveProfileSwitchLastSyncedId, lastSynced)
         }
     }
@@ -546,7 +545,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun confirmLastRunningModeIdIfGreater(lastSynced: Long) {
         if (lastSynced > preferences.get(XdripLongKey.RunningModeLastSyncedId)) {
-            //aapsLogger.debug(LTag.XDRIP, "Setting OfflineEvent data sync from $lastSynced")
             preferences.put(XdripLongKey.RunningModeLastSyncedId, lastSynced)
         }
     }
@@ -591,7 +589,6 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             if (activePlugin.activeProfileSource.profile?.allProfilesValid != true) return
             val profileStore = activePlugin.activeProfileSource.profile
             val profileJson = profileStore?.getData() ?: return
-            // add for v3
             if (JsonHelper.safeGetLongAllowNull(profileJson, "date") == null)
                 profileJson.put("date", profileStore.getStartDate())
             val now = dateUtil.now()
