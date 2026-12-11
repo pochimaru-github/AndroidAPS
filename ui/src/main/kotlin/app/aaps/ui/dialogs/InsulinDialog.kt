@@ -277,7 +277,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 }
             }
 
-            fun createXmlMatchedRow(labelView: View, centerView: View, unitStr: String): LinearLayout {
+            fun createXmlMatchedRow(labelView: View, centerView: View, rightView: View): LinearLayout {
                 return LinearLayout(requireContext()).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -288,15 +288,18 @@ class InsulinDialog : DialogFragmentWithDate() {
 
                     addView(labelView, LinearLayout.LayoutParams(labelWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
                     addView(centerView, LinearLayout.LayoutParams(pickerWidthPx, pickerHeightPx))
-                    val unitTv = TextView(requireContext()).apply {
-                        text = unitStr
-                        setTextColor(labelTextColor)
-                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refUnitTextSizePx)
-                        minWidth = unitMinWidthPx
-                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                        setPadding(pad5, 0, pad5, 0)
-                    }
-                    addView(unitTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(rightView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+            }
+
+            fun createUnitTextView(unitStr: String): TextView {
+                return TextView(requireContext()).apply {
+                    text = unitStr
+                    setTextColor(labelTextColor)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refUnitTextSizePx)
+                    minWidth = unitMinWidthPx
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setPadding(pad5, 0, pad5, 0)
                 }
             }
 
@@ -315,9 +318,9 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             fixPickerEditText(regP, regP)
             regularPicker = regP
-            rowsParent.addView(createXmlMatchedRow(regLabel, regP, "U"), insertIdx)
+            rowsParent.addView(createXmlMatchedRow(regLabel, regP, createUnitTextView("U")), insertIdx)
 
-            // 4行目：Basal（Lantus 24h / Tresiba 42h 固定切替ボタン付き・他行と同一labelWidthPx幅でピッカー位置完全統一）
+            // 4行目：Basal（Lantus 24h / Tresiba 42h 固定切替ボタン付き）
             val basalContainer = LinearLayout(requireContext()).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -360,9 +363,9 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             fixPickerEditText(basP, basP)
             basalPicker = basP
-            rowsParent.addView(createXmlMatchedRow(basalContainer, basP, "U"), insertIdx + 1)
+            rowsParent.addView(createXmlMatchedRow(basalContainer, basP, createUnitTextView("U")), insertIdx + 1)
 
-            // 5行目：Time (HH:MM)（xDrip+形式: 1234 -> 12:34、過去18時間以内・空欄時は現在時刻扱い）
+            // 5行目：Time (HH:MM) ＋ 右端にヘルプボタン（[?]）配置
             val initTimeStr = savedInstanceState?.getString("customTimeStr") ?: ""
             val minsLabel = TextView(requireContext()).apply {
                 text = "Time (HH:MM)"
@@ -393,14 +396,48 @@ class InsulinDialog : DialogFragmentWithDate() {
             attachXdripTimeFormatter(timeEt)
             customTimeEditText = timeEt
 
-            // 他4行と完全に同じ3列構成（右端に45dpの空単位枠を配置）で中央列の開始・終了位置を統一
-            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, ""), insertIdx + 2)
+            val helpBtn = Button(requireContext()).apply {
+                text = "?"
+                textSize = 13f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                minWidth = unitMinWidthPx
+                minimumWidth = unitMinWidthPx
+                minHeight = rh.dpToPx(32)
+                minimumHeight = rh.dpToPx(32)
+                setPadding(pad5, 0, pad5, 0)
+                contentDescription = "Help"
+                setOnClickListener { showInsulinHelpDialog() }
+            }
+
+            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, helpBtn), insertIdx + 2)
         }
 
         binding.recordOnly.isChecked = true
         binding.recordOnlyLayout.visibility = View.GONE
         binding.insulinLabel.labelFor = binding.insulin.editTextId
         binding.carbsLabel.labelFor = binding.carbs.editTextId
+    }
+
+    private fun showInsulinHelpDialog() {
+        val act = activity ?: return
+        val helpHtml = """
+            <b>■ インスリン種別と薬物動態設定</b><br/>
+            ・<b>Ultra-Rapid</b>：超速効型（ルムジェブ / フィアスプ等）<br/>
+            　作用時間 5時間 / ピーク 45分（xDrip+：Fiasp）<br/>
+            ・<b>Rapid</b>：速効型アナログ（ノボラピッド / ヒューマログ等）<br/>
+            　作用時間 5時間 / ピーク 75分（xDrip+：Novorapid）<br/>
+            ・<b>Regular</b>：レギュラー（ヒューマリンR等）<br/>
+            　作用時間 7時間 / ピーク 120分（xDrip+：Actrapid）<br/>
+            ・<b>Basal</b>：持効型インスリン（IOB合算なし・独立カーブ描画）<br/>
+            　横のボタンで <b>Lantus（24時間）</b> / <b>Tresiba（42時間）</b> を切替<br/><br/>
+            <b>■ 時刻指定（Time HH:MM）</b><br/>
+            ・過去18時間以内の接種時刻を4桁数字で入力します（例：<code>1230</code> → <code>12:30</code>）。<br/>
+            ・空欄のまま確定すると現在時刻で記録されます。<br/>
+            ・未来の時刻は入力できません。<br/><br/>
+            <b>■ 外部連携（xDrip+ / Nightscout）</b><br/>
+            ・複数種別を同時入力した場合、xDrip+ には1分間隔で種別ごとに分割送信されます。
+        """.trimIndent()
+        OKDialog.show(act, "INSULIN 入力ヘルプ", HtmlHelper.fromHtml(helpHtml))
     }
 
     override fun onDestroyView() {
@@ -493,7 +530,6 @@ class InsulinDialog : DialogFragmentWithDate() {
         }
         var candidate = cal.timeInMillis
         if (candidate > nowMs + 60_000L) {
-            // +1分〜+6時間先は明確な未来時刻としてエラー、それ以上先（例：昼に前夜23:50入力）のみ前日扱い
             if (candidate - nowMs <= 6 * 3600_000L) return null
             cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
             candidate = cal.timeInMillis
@@ -551,7 +587,6 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (totalSelected > 0.0) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
-                    // 空欄時・時刻指定時ともに基準時刻の1分前（-60,000ms）で統一
                     val time = when {
                         parsedCustomPastTs != null -> parsedCustomPastTs - 60_000L
                         eventTimeChanged -> eventTime - 60_000L
