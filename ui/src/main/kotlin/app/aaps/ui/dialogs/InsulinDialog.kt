@@ -332,13 +332,13 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             val typeBtn = Button(requireContext()).apply {
                 text = if (isTresiba) "Tresiba" else "Lantus"
-                textSize = 10f
+                textSize = 12f
                 maxLines = 1
                 minHeight = 0
                 minimumHeight = 0
                 minWidth = 0
                 minimumWidth = 0
-                setPadding(rh.dpToPx(5), rh.dpToPx(3), rh.dpToPx(5), rh.dpToPx(3))
+                setPadding(rh.dpToPx(4), rh.dpToPx(3), rh.dpToPx(4), rh.dpToPx(3))
                 setOnClickListener {
                     isTresiba = !isTresiba
                     sp.edit().putBoolean(keyIsTresiba, isTresiba).apply()
