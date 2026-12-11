@@ -1,6 +1,11 @@
 package app.aaps.ui.dialogs
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -10,8 +15,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import app.aaps.core.data.model.TE
 import app.aaps.core.data.ue.Action
 import app.aaps.core.data.ue.Sources
@@ -82,7 +89,6 @@ class InsulinDialog : DialogFragmentWithDate() {
     private var customTimeEditText: EditText? = null
     private var isTresiba = false
 
-    // ユーザーが数値を入力（>0.0）した順番を保持（0.0に戻されたら自動削除）
     private val inputOrderList = mutableListOf<String>()
 
     private val prefsName = "mdi_custom_insulin_prefs"
@@ -156,6 +162,55 @@ class InsulinDialog : DialogFragmentWithDate() {
         return binding.root
     }
 
+    private fun createCrispInfoIconDrawable(color: Int): Drawable {
+        return object : Drawable() {
+            private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                style = Paint.Style.STROKE
+                strokeWidth = rh.dpToPx(1.5f).toFloat()
+            }
+            private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                style = Paint.Style.FILL
+                strokeCap = Paint.Cap.ROUND
+            }
+
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val cx = b.exactCenterX()
+                val cy = b.exactCenterY()
+                val r = (minOf(b.width(), b.height()) / 2f) - strokePaint.strokeWidth
+                if (r <= 0f) return
+                canvas.drawCircle(cx, cy, r, strokePaint)
+                // 小文字「i」の上の点（ドット）
+                val dotRadius = r * 0.13f
+                canvas.drawCircle(cx, cy - r * 0.42f, dotRadius, fillPaint)
+                // 小文字「i」の縦棒（ドットとの間に十分な余白を確保）
+                val barWidth = r * 0.22f
+                canvas.drawRect(
+                    cx - barWidth / 2f,
+                    cy - r * 0.12f,
+                    cx + barWidth / 2f,
+                    cy + r * 0.52f,
+                    fillPaint
+                )
+            }
+
+            override fun setAlpha(alpha: Int) {
+                strokePaint.alpha = alpha
+                fillPaint.alpha = alpha
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                strokePaint.colorFilter = colorFilter
+                fillPaint.colorFilter = colorFilter
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+        }
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
@@ -227,7 +282,6 @@ class InsulinDialog : DialogFragmentWithDate() {
                             false
                         }
                     }
-                    // 通常タップ・フォーカス時は数値の全選択のみ行い、入力順（タイムスタンプ）は維持
                     c.setOnFocusChangeListener { v, hasFocus ->
                         if (v is EditText) {
                             if (hasFocus) {
@@ -242,7 +296,6 @@ class InsulinDialog : DialogFragmentWithDate() {
                             v.selectAll()
                         }
                     }
-                    // 長押し時のみ 0.0 にリセットして順番履歴から削除
                     c.setOnLongClickListener { v ->
                         if (v is EditText) {
                             if (typeKey != null) {
@@ -440,7 +493,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             basalPicker = basP
             rowsParent.addView(createXmlMatchedRow(basalContainer, basP, createUnitTextView("U")), insertIdx + 1)
 
-            // 5行目：Time (HH:MM) ＋ 右端に [ⓘ] ヘルプボタン配置
+            // 5行目：Time (HH:MM) ＋ 右端に潰れないくっきり丸囲み「i」アイコン配置
             val initTimeStr = savedInstanceState?.getString("customTimeStr") ?: ""
             val minsLabel = TextView(requireContext()).apply {
                 text = "Time (HH:MM)"
@@ -471,15 +524,9 @@ class InsulinDialog : DialogFragmentWithDate() {
             attachXdripTimeFormatter(timeEt)
             customTimeEditText = timeEt
 
-            val infoBtn = TextView(requireContext()).apply {
-                text = "ⓘ"
-                setTextColor(labelTextColor)
-                textSize = 18f
-                typeface = android.graphics.Typeface.DEFAULT
+            val infoContainer = LinearLayout(requireContext()).apply {
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                minWidth = unitMinWidthPx
                 minimumWidth = unitMinWidthPx
-                minHeight = rh.dpToPx(36)
                 minimumHeight = rh.dpToPx(36)
                 setPadding(pad5, 0, pad5, 0)
                 contentDescription = "Info"
@@ -487,8 +534,14 @@ class InsulinDialog : DialogFragmentWithDate() {
                 isFocusable = true
                 setOnClickListener { showInsulinHelpDialog() }
             }
+            val iconSizePx = rh.dpToPx(20)
+            val infoIconView = ImageView(requireContext()).apply {
+                setImageDrawable(createCrispInfoIconDrawable(labelTextColor))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+            infoContainer.addView(infoIconView, LinearLayout.LayoutParams(iconSizePx, iconSizePx))
 
-            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, infoBtn), insertIdx + 2)
+            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, infoContainer), insertIdx + 2)
         }
 
         syncAllInputOrders()
@@ -513,12 +566,16 @@ class InsulinDialog : DialogFragmentWithDate() {
             <b>【数値入力と入力順（xDrip+ 連携）】</b><br/>
             ・各項目は「−／＋」または数値タップ（<code>.5</code>入力対応・整数確定時は自動で <code>.0</code> 表示）で調整できます。<br/>
             ・複数種別を同時入力した場合、<b>数値を入力した順番通りに</b> xDrip+ へ基準時刻の <b>-1分、-2分、-3分…</b> と過去方向へ1分ずつずらした接種時刻で分割登録されます。<br/>
-            ・通常タップで順番を保ったまま単位のみ修正でき、入力欄を <b>長押し</b>（または <code>0.0</code> に変更）すると順番履歴がリセットされます。<br/><br/>
+            ・通常タップで順番を保ったまま単位のみ修正でき、入力欄を <b>長押し</b>（または <code>0.0</code> に変更）すると<b>その項目のみ</b> <code>0.0</code> にリセットされ順番履歴から除外されます（他の項目の数値や順番は維持されます）。<br/><br/>
             <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
             ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b> で保存します。<br/>
             ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れを遡って記録できます（過去18時間以内・日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリンを保存します。
         """.trimIndent()
-        OKDialog.show(act, "インスリン手動入力ガイド", HtmlHelper.fromHtml(helpHtml))
+        AlertDialog.Builder(act)
+            .setTitle("インスリン手動入力ガイド")
+            .setMessage(HtmlHelper.fromHtml(helpHtml))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     override fun onDestroyView() {
@@ -643,10 +700,6 @@ class InsulinDialog : DialogFragmentWithDate() {
                 else -> false
             }
         }
-        fun orderTagFor(type: String): String {
-            val idx = activeOrderedTypes.indexOf(type)
-            return if (idx >= 0) " [#${idx + 1}]" else ""
-        }
 
         if (ultraUnits > 0.0) {
             actions.add("Ultra-Rapid : " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
@@ -682,6 +735,12 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (totalSelected > 0.0) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
+                    // XdripPlugin 側で入力順（-1分, -2分, -3分）を参照できるよう SharedPreferences に保存
+                    requireContext().getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString("last_input_order", activeOrderedTypes.joinToString(","))
+                        .apply()
+
                     val time = when {
                         parsedCustomPastTs != null -> parsedCustomPastTs - 60_000L
                         eventTimeChanged -> eventTime - 60_000L
@@ -693,7 +752,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = ultraUnits
                             context = this@InsulinDialog.context
-                            notes = "Ultra-Rapid (MDI)${orderTagFor("Ultra-Rapid")}"
+                            notes = "Ultra-Rapid (MDI)"
                             timestamp = time
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Ultra-Rapid", 5 * 3600_000L, 45 * 60_000L)
@@ -705,7 +764,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
-                            notes = "Rapid (MDI)${orderTagFor("Rapid")}"
+                            notes = "Rapid (MDI)"
                             timestamp = time
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Rapid", 5 * 3600_000L, 75 * 60_000L)
@@ -717,7 +776,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = regUnits
                             context = this@InsulinDialog.context
-                            notes = "Regular (MDI)${orderTagFor("Regular")}"
+                            notes = "Regular (MDI)"
                             timestamp = time
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Regular", 7 * 3600_000L, 120 * 60_000L)
