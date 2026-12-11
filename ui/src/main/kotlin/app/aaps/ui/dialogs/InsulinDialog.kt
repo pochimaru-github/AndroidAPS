@@ -89,7 +89,7 @@ class InsulinDialog : DialogFragmentWithDate() {
     private val keyIsTresiba = "basal_is_tresiba"
 
     private fun updateInputOrder(typeKey: String, amount: Double) {
-        if (amount > 0.0) {
+        if (amount > 0.001) {
             if (!inputOrderList.contains(typeKey)) {
                 inputOrderList.add(typeKey)
             }
@@ -108,7 +108,7 @@ class InsulinDialog : DialogFragmentWithDate() {
     private val textWatcher: TextWatcher = object : TextWatcher {
         override fun afterTextChanged(s: Editable) {
             _binding?.let {
-                if (s.isEmpty()) s.append("0.0")
+                if (s.isEmpty()) return
                 validateInputs()
                 syncAllInputOrders()
             }
@@ -188,6 +188,22 @@ class InsulinDialog : DialogFragmentWithDate() {
         binding.insulinLabel.setTextColor(labelTextColor)
         binding.carbsLabel.setTextColor(labelTextColor)
 
+        fun formatOneDecimalOnConfirm(picker: NumberPicker, editText: EditText, typeKey: String?) {
+            val raw = editText.text.toString().trim()
+            val parsed = if (raw.isEmpty() || raw == "-" || raw == "." || raw == "-.") 0.0 else SafeParse.stringToDouble(raw)
+            val formatted = String.format(java.util.Locale.US, "%.1f", parsed)
+            picker.currentValue = parsed
+            if (abs(picker.value - parsed) > 0.001) {
+                picker.value = parsed
+            }
+            if (editText.text.toString() != formatted) {
+                editText.setText(formatted)
+            }
+            if (typeKey != null) {
+                updateInputOrder(typeKey, parsed)
+            }
+        }
+
         fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup, typeKey: String?, defaultStr: String = "0.0") {
             for (i in 0 until pickerView.childCount) {
                 val c = pickerView.getChildAt(i)
@@ -202,6 +218,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                             (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                         if (isConfirm && v is EditText) {
+                            formatOneDecimalOnConfirm(picker, v, typeKey)
                             val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                             imm?.hideSoftInputFromWindow(v.windowToken, 0)
                             v.clearFocus()
@@ -212,8 +229,12 @@ class InsulinDialog : DialogFragmentWithDate() {
                     }
                     // 通常タップ・フォーカス時は数値の全選択のみ行い、入力順（タイムスタンプ）は維持
                     c.setOnFocusChangeListener { v, hasFocus ->
-                        if (hasFocus && v is EditText) {
-                            v.post { v.selectAll() }
+                        if (v is EditText) {
+                            if (hasFocus) {
+                                v.post { v.selectAll() }
+                            } else {
+                                formatOneDecimalOnConfirm(picker, v, typeKey)
+                            }
                         }
                     }
                     c.setOnClickListener { v ->
@@ -227,6 +248,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             if (typeKey != null) {
                                 inputOrderList.remove(typeKey)
                             }
+                            picker.currentValue = 0.0
                             picker.value = 0.0
                             if (v.text.toString() != "0.0") {
                                 v.setText("0.0")
@@ -244,10 +266,15 @@ class InsulinDialog : DialogFragmentWithDate() {
                             val typed = SafeParse.stringToDouble(raw)
                             if (c.hasFocus()) {
                                 picker.currentValue = typed
-                            } else if (abs(picker.value - typed) > 0.001) {
-                                picker.value = typed
+                                if (typeKey != null) {
+                                    updateInputOrder(typeKey, typed)
+                                }
+                            } else {
+                                if (abs(picker.value - typed) > 0.001) {
+                                    picker.value = typed
+                                }
+                                syncAllInputOrders()
                             }
-                            syncAllInputOrders()
                         }
                         override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
                         override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
@@ -351,7 +378,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 }
             }
 
-            // 3行目：Regular（ヒューマリンR）
+            // 3行目：Regular（速効）
             val regLabel = TextView(requireContext()).apply {
                 text = "Regular"
                 setTextColor(labelTextColor)
@@ -413,7 +440,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             basalPicker = basP
             rowsParent.addView(createXmlMatchedRow(basalContainer, basP, createUnitTextView("U")), insertIdx + 1)
 
-            // 5行目：Time (HH:MM) ＋ 右端にヘルプボタン（[?]）配置
+            // 5行目：Time (HH:MM) ＋ 右端に [ⓘ] ヘルプボタン配置
             val initTimeStr = savedInstanceState?.getString("customTimeStr") ?: ""
             val minsLabel = TextView(requireContext()).apply {
                 text = "Time (HH:MM)"
@@ -444,20 +471,23 @@ class InsulinDialog : DialogFragmentWithDate() {
             attachXdripTimeFormatter(timeEt)
             customTimeEditText = timeEt
 
-            val helpBtn = Button(requireContext()).apply {
-                text = "?"
-                textSize = 13f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            val infoBtn = TextView(requireContext()).apply {
+                text = "ⓘ"
+                setTextColor(labelTextColor)
+                textSize = 18f
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 minWidth = unitMinWidthPx
                 minimumWidth = unitMinWidthPx
-                minHeight = rh.dpToPx(32)
-                minimumHeight = rh.dpToPx(32)
+                minHeight = rh.dpToPx(36)
+                minimumHeight = rh.dpToPx(36)
                 setPadding(pad5, 0, pad5, 0)
-                contentDescription = "Help"
+                contentDescription = "Info"
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { showInsulinHelpDialog() }
             }
 
-            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, helpBtn), insertIdx + 2)
+            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, infoBtn), insertIdx + 2)
         }
 
         syncAllInputOrders()
@@ -470,24 +500,24 @@ class InsulinDialog : DialogFragmentWithDate() {
     private fun showInsulinHelpDialog() {
         val act = activity ?: return
         val helpHtml = """
-            <b>■ インスリン種別と薬物動態設定</b><br/>
-            ・<b>Ultra-Rapid</b>：超速効型（ルムジェブ / フィアスプ等）<br/>
-            　作用時間 5時間 / ピーク 45分（xDrip+：Fiasp）<br/>
-            ・<b>Rapid</b>：速効型アナログ（ノボラピッド / ヒューマログ等）<br/>
-            　作用時間 5時間 / ピーク 75分（xDrip+：Novorapid）<br/>
-            ・<b>Regular</b>：レギュラー（ヒューマリンR等）<br/>
-            　作用時間 7時間 / ピーク 120分（xDrip+：Actrapid）<br/>
-            ・<b>Basal</b>：持効型インスリン（IOB合算なし・独立カーブ描画）<br/>
-            　横のボタンで <b>Lantus（24時間）</b> / <b>Tresiba（42時間）</b> を切替<br/><br/>
-            <b>■ 時刻指定（Time HH:MM）</b><br/>
-            ・過去18時間以内の接種時刻を4桁数字で入力します（例：<code>1230</code> → <code>12:30</code>）。<br/>
-            ・インスリンの登録時刻は、空欄時は確定時刻の <b>1分前（-1分）</b>、時刻指定時は指定時刻の <b>1分前（-1分）</b> で記録されます（CALCULATE 画面のインスリン登録時刻と共通仕様）。<br/>
-            ・未来の時刻は入力できません。<br/><br/>
-            <b>■ 外部連携（xDrip+ / Nightscout）</b><br/>
+            <b>【インスリン種別と薬物動態設定】</b><br/>
+            ・<b>Ultra-Rapid（超々速効）</b>：ルムジェブ / フィアスプ等<br/>
+            　作用時間 5時間 / ピーク 45分（xDrip+：<code>Fiasp</code>）<br/>
+            ・<b>Rapid（超速効）</b>：ノボラピッド / ヒューマログ等<br/>
+            　作用時間 5時間 / ピーク 75分（xDrip+：<code>Novorapid</code>）<br/>
+            ・<b>Regular（速効）</b>：ヒューマリンR等<br/>
+            　作用時間 7時間 / ピーク 120分（xDrip+：<code>Actrapid</code>）<br/>
+            ・<b>Basal（持効型）</b>：IOB合算なし・独立カーブ描画<br/>
+            　横のボタンで <b>Lantus（24時間）</b> ／ <b>Tresiba（42時間）</b> を切替<br/><br/>
+            <b>【数値入力と入力順（xDrip+ 連携）】</b><br/>
+            ・各項目は「−／＋」または数値タップ（<code>.5</code>入力対応・整数確定時は自動で <code>.0</code> 表示）で調整できます。<br/>
             ・複数種別を同時入力した場合、<b>数値を入力した順番通りに</b> xDrip+ へ基準時刻の <b>-1分、-2分、-3分…</b> と過去方向へ1分ずつずらした接種時刻で分割登録されます。<br/>
-            ・通常タップで順番を保ったまま単位のみ修正でき、入力欄を <b>長押し</b>（または <code>0.0</code> に変更）すると順番履歴がリセットされます。
+            ・通常タップで順番を保ったまま単位のみ修正でき、入力欄を <b>長押し</b>（または <code>0.0</code> に変更）すると順番履歴がリセットされます。<br/><br/>
+            <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
+            ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b> で保存します。<br/>
+            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れを遡って記録できます（過去18時間以内・日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリンを保存します。
         """.trimIndent()
-        OKDialog.show(act, "INSULIN 入力ヘルプ", HtmlHelper.fromHtml(helpHtml))
+        OKDialog.show(act, "インスリン手動入力ガイド", HtmlHelper.fromHtml(helpHtml))
     }
 
     override fun onDestroyView() {
