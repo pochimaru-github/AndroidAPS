@@ -178,10 +178,16 @@ class DataSyncSelectorV3 @Inject constructor(
                     aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Loaded from NS: $maxId")
                     confirmLastBolusIdIfGreater(maxId)
                 }
-                b.ids.nightscoutId != null && b.id != maxId -> {
-                    val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(b, maxId), "$startId/$lastDbId") == true
-                    if (updated) confirmLastBolusIdIfGreater(maxId) else return
-                }
+              b.ids.nightscoutId != null && b.id != maxId -> {
+                  val bolusNotes = b.notes ?: ""
+                  if (bolusNotes == "Ultra-Rapid (MDI)" || bolusNotes == "Rapid (MDI)" || bolusNotes == "Regular (MDI)") {
+                      aapsLogger.info(LTag.NSCLIENT, "Skipping individual MDI Bolus update: $maxId ($bolusNotes)")
+                      confirmLastBolusIdIfGreater(maxId)
+                  } else {
+                      val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(b, maxId), "$startId/$lastDbId") == true
+                      if (updated) confirmLastBolusIdIfGreater(maxId) else return
+                  }
+              }
                 b.ids.nightscoutId == null -> {
                     toCreate.add(item)
                 }
