@@ -563,9 +563,9 @@ class InsulinDialog : DialogFragmentWithDate() {
             　作用時間 7時間 / ピーク 120分（xDrip+：<code>Actrapid</code>）<br/>
             ・<b>Basal（持効型）</b>：IOB合算なし・独立カーブ描画<br/>
             　横のボタンで <b>Lantus（24時間）</b> ／ <b>Tresiba（42時間）</b> を切替<br/><br/>
-            <b>【数値入力と入力順（xDrip+ 連携）】</b><br/>
+            <b>【数値入力と入力順（AAPS / xDrip+ 共通）】</b><br/>
             ・各項目は「−／＋」または数値タップ（<code>.5</code>入力対応・整数確定時は自動で <code>.0</code> 表示）で調整できます。<br/>
-            ・複数種別を同時入力した場合、<b>数値を入力した順番通りに</b> xDrip+ へ基準時刻の <b>-1分、-2分、-3分…</b> と過去方向へ1分ずつずらした接種時刻で分割登録されます。<br/>
+            ・複数種別を同時入力した場合、<b>数値を入力した順番通りに</b> AAPS・xDrip+ ともに基準時刻の <b>-1分、-2分、-3分…</b> と過去方向へ1分ずつずらした接種時刻で登録されます。<br/>
             ・通常タップで順番を保ったまま単位のみ修正でき、入力欄を <b>長押し</b>（または <code>0.0</code> に変更）すると<b>その項目のみ</b> <code>0.0</code> にリセットされ順番履歴から除外されます（他の項目の数値や順番は維持されます）。<br/><br/>
             <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
             ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b> で保存します。<br/>
@@ -735,17 +735,16 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (totalSelected > 0.0) {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
-                    // XdripPlugin 側で入力順（-1分, -2分, -3分）を参照できるよう SharedPreferences に保存
-                    ctx.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-                        .edit()
-                        .putString("last_input_order", activeOrderedTypes.joinToString(","))
-                        .apply()
-
-                    val time = when {
+                    val baseTime = when {
                         parsedCustomPastTs != null -> parsedCustomPastTs - 60_000L
                         eventTimeChanged -> eventTime - 60_000L
                         else -> System.currentTimeMillis() - 60_000L
                     }
+                    fun timeForType(typeKey: String): Long {
+                        val orderIdx = activeOrderedTypes.indexOf(typeKey).coerceAtLeast(0)
+                        return baseTime - (orderIdx * 60_000L)
+                    }
+
                     val saveList = mutableListOf<Completable>()
                     if (ultraUnits > 0.0) {
                         val bolusUltra = DetailedBolusInfo().apply {
@@ -753,7 +752,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = ultraUnits
                             context = this@InsulinDialog.context
                             notes = "Ultra-Rapid (MDI)"
-                            timestamp = time
+                            timestamp = timeForType("Ultra-Rapid")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Ultra-Rapid", 5 * 3600_000L, 45 * 60_000L)
                         }
@@ -765,7 +764,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
                             notes = "Rapid (MDI)"
-                            timestamp = time
+                            timestamp = timeForType("Rapid")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Rapid", 5 * 3600_000L, 75 * 60_000L)
                         }
@@ -777,7 +776,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             insulin = regUnits
                             context = this@InsulinDialog.context
                             notes = "Regular (MDI)"
-                            timestamp = time
+                            timestamp = timeForType("Regular")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Regular", 7 * 3600_000L, 120 * 60_000L)
                         }
@@ -786,13 +785,14 @@ class InsulinDialog : DialogFragmentWithDate() {
                     if (basalUnits > 0.0) {
                         val noteTag = if (isTresiba) "Tresiba: ${decimalFormatter.to1Decimal(basalUnits)}U" else "Lantus: ${decimalFormatter.to1Decimal(basalUnits)}U"
                         val teBasal = TE(
-                            timestamp = time,
+                            timestamp = baseTime,
                             type = TE.Type.NOTE,
                             note = noteTag,
                             glucoseUnit = profileUtil.units
                         )
                         saveList.add(persistenceLayer.insertOrUpdateTherapyEvent(teBasal).ignoreElement())
                     }
+
                     if (saveList.isNotEmpty()) {
                         val appSaver = CompositeDisposable()
                         appSaver += Completable.merge(saveList)
