@@ -432,10 +432,10 @@ class InsulinDialog : DialogFragmentWithDate() {
             　横のボタンで <b>Lantus（24時間）</b> / <b>Tresiba（42時間）</b> を切替<br/><br/>
             <b>■ 時刻指定（Time HH:MM）</b><br/>
             ・過去18時間以内の接種時刻を4桁数字で入力します（例：<code>1230</code> → <code>12:30</code>）。<br/>
-            ・空欄のまま確定すると現在時刻で記録されます。<br/>
+            ・インスリンの登録時刻は、空欄時は確定時刻の <b>1分前（-1分）</b>、時刻指定時は指定時刻の <b>1分前（-1分）</b> で記録されます（CALCULATE 画面のインスリン登録時刻と共通仕様）。<br/>
             ・未来の時刻は入力できません。<br/><br/>
             <b>■ 外部連携（xDrip+ / Nightscout）</b><br/>
-            ・複数種別を同時入力した場合、xDrip+ には1分間隔で種別ごとに分割送信されます。
+            ・複数種別を同時入力した場合、xDrip+ へは基準時刻の <b>-1分、-2分、-3分…</b> と過去方向へ1分ずつずらした接種時刻で種別ごとに分割登録されます（カーボ0分との重複や未来時刻化を防止）。
         """.trimIndent()
         OKDialog.show(act, "INSULIN 入力ヘルプ", HtmlHelper.fromHtml(helpHtml))
     }
