@@ -375,8 +375,21 @@ class XdripPlugin @Inject constructor(
                 val notes = dataPair.value.notes ?: ""
                 val matches = breakdownRegex.findAll(notes).toList()
 
-                fun applyXdripInsulinFields(targetJson: org.json.JSONObject, mappedName: String?, noteText: String, targetTs: Long) {
-                    if (mappedName != null) {
+                fun applyXdripInsulinFields(
+                    targetJson: org.json.JSONObject,
+                    mappedName: String?,
+                    units: Double,
+                    noteText: String,
+                    targetTs: Long
+                ) {
+                    if (mappedName != null && units > 0.0) {
+                        val injArray = JSONArray().put(
+                            org.json.JSONObject().apply {
+                                put("insulin", mappedName)
+                                put("units", units)
+                            }
+                        )
+                        targetJson.put("insulinInjections", injArray.toString())
                         targetJson.put("insulinName", mappedName)
                         targetJson.put("insulinType", mappedName)
                     }
@@ -396,7 +409,7 @@ class XdripPlugin @Inject constructor(
                         val units = m.groupValues[2].toDoubleOrNull() ?: 0.0
                         if (units > 0.0) {
                             val mappedName = when {
-                                rawType.equals("Ultra-Rapid", ignoreCase = true) -> "Fiasp"
+                                rawType.equals("Ultra-Rapid", ignoreCase = true) -> "FIASP"
                                 rawType.equals("Rapid", ignoreCase = true)       -> "Novorapid"
                                 rawType.equals("Regular", ignoreCase = true)     -> "Actrapid"
                                 rawType.equals("Tresiba", ignoreCase = true)     -> "Tresiba"
@@ -407,22 +420,22 @@ class XdripPlugin @Inject constructor(
                                 put("insulin", units)
                             }
                             val shiftedTs = dataPair.value.timestamp - (breakdownOffset++ * 60_000L)
-                            applyXdripInsulinFields(itemJson, mappedName, mappedName, shiftedTs)
+                            applyXdripInsulinFields(itemJson, mappedName, units, mappedName, shiftedTs)
                             array.put(itemJson)
                         }
                     }
                 } else {
                     val label = dataPair.value.icfg?.insulinLabel ?: ""
                     val mappedInsulinName = when {
-                        label.contains("Ultra-Rapid", ignoreCase = true) || notes.contains("Ultra-Rapid", ignoreCase = true) -> "Fiasp"
+                        label.contains("Ultra-Rapid", ignoreCase = true) || notes.contains("Ultra-Rapid", ignoreCase = true) -> "FIASP"
                         label.contains("Rapid", ignoreCase = true) || notes.contains("Rapid", ignoreCase = true)             -> "Novorapid"
                         label.contains("Regular", ignoreCase = true) || notes.contains("Regular", ignoreCase = true)         -> "Actrapid"
                         label.contains("Tresiba", ignoreCase = true) || notes.contains("Tresiba", ignoreCase = true)         -> "Tresiba"
                         label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
                         else                                                                                                 -> null
                     }
-                    // AAPS側ですでに入力順通りに -1分, -2分, -3分 で保存されているため、そのままの timestamp を使用
-                    applyXdripInsulinFields(baseJson, mappedInsulinName, mappedInsulinName ?: notes, dataPair.value.timestamp)
+                    val units = dataPair.value.amount
+                    applyXdripInsulinFields(baseJson, mappedInsulinName, units, mappedInsulinName ?: notes, dataPair.value.timestamp)
                     array.put(baseJson)
                 }
                 continue
