@@ -83,13 +83,13 @@ class DataSyncSelectorXdripImpl @Inject constructor(
     private val sentBolusSignatures = HashSet<String>()
     private val sentCarbSignatures = HashSet<String>()
 
-    private fun bolusSignature(b: app.aaps.core.data.model.Bolus): String {
-        val cleanNotes = (b.notes ?: "").replace(Regex("""\s*\[#\d+]"""), "").trim()
-        return "${b.timestamp}_${b.amount}_$cleanNotes"
+    private fun bolusSignature(timestamp: Long, amount: Double, notes: String?): String {
+        val cleanNotes = (notes ?: "").replace(Regex("""\s*\[#\d+]"""), "").trim()
+        return "${timestamp}_${amount}_$cleanNotes"
     }
 
-    private fun carbSignature(c: app.aaps.core.data.model.Carbs): String {
-        return "${c.timestamp}_${c.amount}_${c.notes ?: ""}"
+    private fun carbSignature(timestamp: Long, amount: Double, notes: String?): String {
+        return "${timestamp}_${amount}_${notes ?: ""}"
     }
 
     override suspend fun doUpload() {
@@ -217,7 +217,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementBolus(startId).blockingGet()?.let { bolus ->
                 val id = bolus.second.id
-                val sig = bolusSignature(bolus.first)
+                val sig = bolusSignature(bolus.first.timestamp, bolus.first.amount, bolus.first.notes)
                 if (!batchSignatures.contains(sig) && !sentBolusSignatures.contains(sig) && !isOld(bolus.first.timestamp)) {
                     batchSignatures.add(sig)
                     sentBolusSignatures.add(sig)
@@ -230,7 +230,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
         val lastDbIdAfter = persistenceLayer.getLastBolusId() ?: 0L
         val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
         for (b in recentBoluses) {
-            val sig = bolusSignature(b)
+            val sig = bolusSignature(b.timestamp, b.amount, b.notes)
             if (b.isValid && !batchSignatures.contains(sig) && !sentBolusSignatures.contains(sig) && !isOld(b.timestamp)) {
                 val key = if (b.id > 0L) b.id else b.timestamp
                 preparedTreatments.add(DataSyncSelector.PairBolus(b, key))
@@ -265,7 +265,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementCarbs(startId).blockingGet()?.let { carb ->
                 val id = carb.second.id
-                val sig = carbSignature(carb.first)
+                val sig = carbSignature(carb.first.timestamp, carb.first.amount, carb.first.notes)
                 if (!batchSignatures.contains(sig) && !sentCarbSignatures.contains(sig) && !isOld(carb.first.timestamp)) {
                     batchSignatures.add(sig)
                     sentCarbSignatures.add(sig)
@@ -280,7 +280,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
         while (scanCarbId < lastDbIdAfter) {
             val nextC = persistenceLayer.getNextSyncElementCarbs(scanCarbId).blockingGet() ?: break
             scanCarbId = nextC.second.id
-            val sig = carbSignature(nextC.first)
+            val sig = carbSignature(nextC.first.timestamp, nextC.first.amount, nextC.first.notes)
             if (nextC.first.isValid && !batchSignatures.contains(sig) && !sentCarbSignatures.contains(sig) && !isOld(nextC.first.timestamp)) {
                 preparedTreatments.add(DataSyncSelector.PairCarbs(nextC.first, nextC.second.id))
                 batchSignatures.add(sig)
