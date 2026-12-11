@@ -549,6 +549,45 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
+        fun applyCrispInfoIcon(btn: android.widget.Button) {
+            val iconColor = btn.currentTextColor
+            val sizePx = rh.dpToPx(20)
+            val drawable = object : android.graphics.drawable.Drawable() {
+                private val strokePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = iconColor
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = rh.dpToPx(1.5f).toFloat()
+                }
+                private val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = iconColor
+                    style = android.graphics.Paint.Style.FILL
+                }
+                override fun draw(canvas: android.graphics.Canvas) {
+                    val b = bounds
+                    val cx = b.exactCenterX()
+                    val cy = b.exactCenterY()
+                    val r = (minOf(b.width(), b.height()) / 2f) - strokePaint.strokeWidth
+                    if (r <= 0f) return
+                    canvas.drawCircle(cx, cy, r, strokePaint)
+                    canvas.drawCircle(cx, cy - r * 0.42f, r * 0.13f, fillPaint)
+                    val bw = r * 0.22f
+                    canvas.drawRect(cx - bw / 2f, cy - r * 0.12f, cx + bw / 2f, cy + r * 0.52f, fillPaint)
+                }
+                override fun setAlpha(alpha: Int) { strokePaint.alpha = alpha; fillPaint.alpha = alpha }
+                override fun setColorFilter(cf: android.graphics.ColorFilter?) { strokePaint.colorFilter = cf; fillPaint.colorFilter = cf }
+                @Deprecated("Deprecated in Java")
+                override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+            }.apply { setBounds(0, 0, sizePx, sizePx) }
+
+            btn.text = ""
+            btn.gravity = android.view.Gravity.CENTER
+            val hPad = ((btn.layoutParams?.width?.takeIf { it > sizePx } ?: rh.dpToPx(36)) - sizePx) / 2
+            btn.setPadding(hPad.coerceAtLeast(0), 0, 0, 0)
+            btn.setCompoundDrawables(drawable, null, null, null)
+        }
+
+        applyCrispInfoIcon(binding.btnMdiHelp)
+        applyCrispInfoIcon(binding.btnAlarmHelp)
         binding.btnMdiHelp.setOnClickListener {
             showMdiHelpDialog()
         }
@@ -1356,24 +1395,22 @@ class WizardDialog : DaggerDialogFragment() {
     }
 
     private fun showMdiHelpDialog() {
-        val message = """
-            【Single（1回打ち・0.5U刻み）】
-            ・Ultra-Rapid（超々速効100%）／ Rapid（超速効100%）／ Regular（速効100%）／ Mix（3種類混合配分）を選択できます。
-            ・Mix選択時は「－／＋」または数値タップ（.5入力対応）で3種類の単位を自由に配分できます。
-
-            【Split（分割打ち・2〜3回分割）】
-            ・Typeボタンをタップするごとに「Ultra-Rapid → Rapid → Regular」が切り替わります。
-            ・Units（単位）・Delay（分後）は直接入力可能で、Set Split Alarms をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。
-            ・食後の後打ちをしたい場合は、1回目を 0.0U にして2回目に単位数と Delay を設定すると、食事だけ先に記録して指定時間後にアラームを鳴らせます（鳴動後は INSULIN 画面から手動で入力してください）。
-
-            【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】
-            ・空欄（Now）：インスリンは確定時刻の1分前、カーボは現在時刻で保存します。
-            ・時刻入力（例：1234 → 12:34、930 → 09:30）：過去の打ち忘れ・食事を遡って記録できます（日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の1分前でインスリン、指定時刻でカーボを保存します。
+        val helpHtml = """
+            <b>【Single（1回打ち・0.5U刻み）】</b><br/>
+            ・<b>Ultra-Rapid（超々速効100%）</b>／<b>Rapid（超速効100%）</b>／<b>Regular（速効100%）</b>／<b>Mix（3種類混合配分）</b>を選択できます。<br/>
+            ・Mix選択時は「−／＋」または数値タップ（<code>.5</code>入力対応）で3種類の単位を自由に配分できます。<br/><br/>
+            <b>【Split（分割打ち・2〜3回分割）】</b><br/>
+            ・Typeボタンをタップするごとに <b>Ultra-Rapid → Rapid → Regular</b> が切り替わります。<br/>
+            ・Units（単位）・Delay（分後）は直接入力可能で、<b>Set Split Alarms</b> をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。<br/>
+            ・食後の後打ちをしたい場合は、1回目を <code>0.0U</code> にして2回目に単位数と Delay を設定すると、食事だけ先に記録して指定時間後にアラームを鳴らせます（鳴動後は INSULIN 画面から手動で入力してください）。<br/><br/>
+            <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
+            ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b>、カーボは現在時刻で保存します。<br/>
+            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食事を遡って記録できます（日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、指定時刻でカーボを保存します。
         """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
-            .setMessage(message)
-            .setPositiveButton("閉じる", null)
+            .setMessage(HtmlHelper.fromHtml(helpHtml))
+            .setPositiveButton(android.R.string.ok, null)
             .show()
     }
 
