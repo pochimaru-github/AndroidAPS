@@ -283,11 +283,11 @@ class InsulinDialog : DialogFragmentWithDate() {
             regularPicker = regP
             rowsParent.addView(createXmlMatchedRow(regLabel, regP, "U"), insertIdx)
 
-          // 4行目：Basal（Lantus 24h / Tresiba 42h 固定切替ボタン付き・横1行レイアウト）
+          // 4行目：Basal（Lantus 24h / Tresiba 42h 固定切替ボタン付き・他行と同一labelWidthPx幅でピッカー位置完全統一）
           val basalContainer = LinearLayout(requireContext()).apply {
               orientation = LinearLayout.HORIZONTAL
               gravity = Gravity.CENTER_VERTICAL
-              setPadding(pad10, pad10, rh.dpToPx(6), pad10)
+              setPadding(pad10, pad10, rh.dpToPx(4), pad10)
           }
           val basalTitle = TextView(requireContext()).apply {
               text = "Basal"
@@ -296,17 +296,17 @@ class InsulinDialog : DialogFragmentWithDate() {
               typeface = refLabelTypeface
           }
           val typeBtn = Button(requireContext()).apply {
-              text = if (isTresiba) "Tresiba (42h)" else "Lantus (24h)"
-              textSize = 11f
+              text = if (isTresiba) "Tresiba" else "Lantus"
+              textSize = 10f
               minHeight = 0
               minimumHeight = 0
               minWidth = 0
               minimumWidth = 0
-              setPadding(rh.dpToPx(8), rh.dpToPx(4), rh.dpToPx(8), rh.dpToPx(4))
+              setPadding(rh.dpToPx(5), rh.dpToPx(3), rh.dpToPx(5), rh.dpToPx(3))
               setOnClickListener {
                   isTresiba = !isTresiba
                   sp.edit().putBoolean(keyIsTresiba, isTresiba).apply()
-                  text = if (isTresiba) "Tresiba (42h)" else "Lantus (24h)"
+                  text = if (isTresiba) "Tresiba" else "Lantus"
               }
           }
           basalTypeBtn = typeBtn
@@ -314,7 +314,7 @@ class InsulinDialog : DialogFragmentWithDate() {
           basalContainer.addView(
               typeBtn,
               LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                  marginStart = rh.dpToPx(6)
+                  marginStart = rh.dpToPx(4)
               }
           )
 
@@ -324,28 +324,7 @@ class InsulinDialog : DialogFragmentWithDate() {
           }
           fixPickerEditText(basP, basP)
           basalPicker = basP
-
-          val basalRow = LinearLayout(requireContext()).apply {
-              orientation = LinearLayout.HORIZONTAL
-              gravity = Gravity.CENTER_VERTICAL
-              layoutParams = LinearLayout.LayoutParams(
-                  ViewGroup.LayoutParams.MATCH_PARENT,
-                  ViewGroup.LayoutParams.WRAP_CONTENT
-              ).apply { topMargin = rh.dpToPx(2) }
-
-              addView(basalContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-              addView(basP, LinearLayout.LayoutParams(pickerWidthPx, pickerHeightPx))
-              val unitTv = TextView(requireContext()).apply {
-                  text = "U"
-                  setTextColor(labelTextColor)
-                  setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refUnitTextSizePx)
-                  minWidth = unitMinWidthPx
-                  gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                  setPadding(pad5, 0, pad5, 0)
-              }
-              addView(unitTv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-          }
-          rowsParent.addView(basalRow, insertIdx + 1)
+          rowsParent.addView(createXmlMatchedRow(basalContainer, basP, "U"), insertIdx + 1)
 
             // 5行目：Time (HH:MM)（xDrip+形式: 1234 -> 12:34、過去6時間以内・空欄時は現在時刻扱い）
             val initTimeStr = savedInstanceState?.getString("customTimeStr") ?: ""
