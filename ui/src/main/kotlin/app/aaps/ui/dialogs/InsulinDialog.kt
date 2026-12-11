@@ -109,6 +109,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         updateInputOrder("Ultra-Rapid", SafeParse.stringToDouble(binding.insulin.text))
         updateInputOrder("Rapid", SafeParse.stringToDouble(binding.carbs.text))
         updateInputOrder("Regular", SafeParse.stringToDouble(regularPicker?.text ?: "0.0"))
+        updateInputOrder("Basal", SafeParse.stringToDouble(basalPicker?.text ?: "0.0"))
     }
 
     private val textWatcher: TextWatcher = object : TextWatcher {
@@ -489,7 +490,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 setParams(initBasal, 0.0, 100.0, mdiStep, DecimalFormat("0.0"), false, binding.okcancel.ok, textWatcher)
                 value = initBasal
             }
-            fixPickerEditText(basP, basP, null)
+            fixPickerEditText(basP, basP, "Basal")
             basalPicker = basP
             rowsParent.addView(createXmlMatchedRow(basalContainer, basP, createUnitTextView("U")), insertIdx + 1)
 
@@ -697,6 +698,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 "Ultra-Rapid" -> ultraUnits > 0.0
                 "Rapid" -> rapidUnits > 0.0
                 "Regular" -> regUnits > 0.0
+                "Basal" -> basalUnits > 0.0
                 else -> false
             }
         }
@@ -785,7 +787,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                     if (basalUnits > 0.0) {
                         val noteTag = if (isTresiba) "Tresiba: ${decimalFormatter.to1Decimal(basalUnits)}U" else "Lantus: ${decimalFormatter.to1Decimal(basalUnits)}U"
                         val teBasal = TE(
-                            timestamp = baseTime,
+                            timestamp = timeForType("Basal"),
                             type = TE.Type.NOTE,
                             note = noteTag,
                             glucoseUnit = profileUtil.units
