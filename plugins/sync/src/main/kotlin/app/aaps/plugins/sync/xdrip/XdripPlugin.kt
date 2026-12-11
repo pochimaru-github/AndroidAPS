@@ -140,7 +140,6 @@ class XdripPlugin @Inject constructor(
             .observeOn(aapsSchedulers.io)
             .subscribe({ event ->
                            sendStatusLine()
-                           // 血糖値データが更新されたことを全体に即時通知し、UIおよびAPS計算を走らせる
                            try {
                                rxBus.send(EventBucketedDataCreated())
                            } catch (_: Exception) {}
@@ -181,7 +180,6 @@ class XdripPlugin @Inject constructor(
     private fun addToLog(ev: EventXdripNewLog) {
         synchronized(listLog) {
             listLog.add(ev)
-            // remove the first line if log is too large
             if (listLog.size >= Constants.MAX_LOG_LINES) {
                 listLog.removeAt(0)
             }
@@ -246,10 +244,8 @@ class XdripPlugin @Inject constructor(
                 executeLoop(origin)
             }
         }
-        // cancel waiting task to prevent sending multiple posts
         scheduledEventPost?.cancel(false)
         val task: Runnable = PostRunnable()
-        // 遅延をなくし、即時実行するよう変更
         scheduledEventPost = eventWorker?.schedule(task, 0, TimeUnit.MILLISECONDS)
     }
 
@@ -258,11 +254,9 @@ class XdripPlugin @Inject constructor(
         if (!loop.runningMode.isLoopRunning() && config.APS)
             status.append(rh.gs(R.string.disabled_loop)).append("\n")
 
-        //Temp basal
         processedTbrEbData.getTempBasalIncludingConvertedExtended(System.currentTimeMillis())?.let {
             status.append(it.toStringShort(rh)).append(" ")
         }
-        //IOB
         val bolusIob = iobCobCalculator.calculateIobFromBolus().round()
         val basalIob = iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round()
         status.append(decimalFormatter.to2Decimal(bolusIob.iob + basalIob.basaliob)).append(rh.gs(app.aaps.core.ui.R.string.insulin_unit_shortname))
@@ -278,7 +272,6 @@ class XdripPlugin @Inject constructor(
                 .append(if (bgi >= 0) "+" else "")
                 .append(decimalFormatter.to2Decimal(bgi))
         }
-        // COB
         status.append(" ").append(iobCobCalculator.getCobInfo("StatusLinePlugin").generateCOBString(decimalFormatter))
         return status.toString()
     }
@@ -373,12 +366,26 @@ class XdripPlugin @Inject constructor(
 
     private fun sendTreatments(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
         val array = JSONArray()
-        var bolusIndexOffset = 0
-        for (dataPair in dataPairs) {
+        var fallbackOffset = 0
+        val orderRegex = Regex("""\[#(\d+)]""")
+        val stripOrderRegex = Regex("""\s*\[#\d+]""")
+        val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
+
+        // PairBolus を入力順タグ（[#1], [#2], [#3]）の昇順で並べ替えて処理
+        val sortedPairs = dataPairs.sortedBy { pair ->
+            if (pair is DataSyncSelector.PairBolus) {
+                orderRegex.find(pair.value.notes ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
+            } else {
+                Int.MAX_VALUE
+            }
+        }
+
+        for (dataPair in sortedPairs) {
             if (dataPair is DataSyncSelector.PairBolus) {
                 val baseJson = dataPair.value.toJson(true, dateUtil)
-                val notes = dataPair.value.notes ?: ""
-                val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
+                val rawNotes = dataPair.value.notes ?: ""
+                val explicitOrderIdx = orderRegex.find(rawNotes)?.groupValues?.get(1)?.toIntOrNull()?.let { (it - 1).coerceAtLeast(0) }
+                val notes = rawNotes.replace(stripOrderRegex, "").trim()
                 val matches = breakdownRegex.findAll(notes).toList()
 
                 fun applyXdripInsulinFields(targetJson: org.json.JSONObject, mappedName: String?, noteText: String, offsetIdx: Int) {
@@ -387,12 +394,14 @@ class XdripPlugin @Inject constructor(
                         targetJson.put("insulinType", mappedName)
                     }
                     targetJson.put("notes", noteText)
-                    // 1種類目: 基準(-1分)、2種類目: -2分、3種類目: -3分 と過去方向へずらす（カーボ0分との重複・未来時刻化を防止）
+                    // 1番目: 基準(-1分)、2番目: -2分、3番目: -3分 と過去方向へ1分ずつずらす
                     val shiftedTs = dataPair.value.timestamp - offsetIdx * 60_000L
                     targetJson.put("mills", shiftedTs)
                     targetJson.put("date", shiftedTs)
                     targetJson.put("created_at", dateUtil.toISOString(shiftedTs))
-                    val uid = "mdi_${dataPair.value.id}_${shiftedTs}_$offsetIdx"
+                    // 再スキャン時でも重複登録されないようボーラスID基準で一意キーを固定
+                    val keyTag = mappedName ?: "bolus"
+                    val uid = "mdi_${dataPair.value.id}_$keyTag"
                     targetJson.put("_id", uid)
                     targetJson.put("uuid", uid)
                 }
@@ -413,8 +422,8 @@ class XdripPlugin @Inject constructor(
                             val itemJson = org.json.JSONObject(baseJson.toString()).apply {
                                 put("insulin", units)
                             }
-                            applyXdripInsulinFields(itemJson, mappedName, mappedName, bolusIndexOffset)
-                            bolusIndexOffset++
+                            val useIdx = explicitOrderIdx ?: fallbackOffset++
+                            applyXdripInsulinFields(itemJson, mappedName, mappedName, useIdx)
                             array.put(itemJson)
                         }
                     }
@@ -428,8 +437,8 @@ class XdripPlugin @Inject constructor(
                         label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
                         else                                                                                                 -> null
                     }
-                    applyXdripInsulinFields(baseJson, mappedInsulinName, mappedInsulinName ?: notes, bolusIndexOffset)
-                    bolusIndexOffset++
+                    val useIdx = explicitOrderIdx ?: fallbackOffset++
+                    applyXdripInsulinFields(baseJson, mappedInsulinName, mappedInsulinName ?: notes, useIdx)
                     array.put(baseJson)
                 }
                 continue
@@ -458,13 +467,10 @@ class XdripPlugin @Inject constructor(
                 array.put(it)
             }
         }
+        if (array.length() == 0) return
         rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} TRs ($progress)"))
         ToastUtils.infoToast(context, "xDrip送信: ${array.length()}件")
-        broadcast(
-            Intent(Intents.ACTION_NEW_FOOD)
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtras(Bundle().apply { putString("treatments", array.toString()) })
-        )
+        // 重複登録防止のため、治療データ専用アクション（NewTreatment）のみに一本化して送信
         broadcast(
             Intent("com.eveningoutpost.dexdrip.NewTreatment")
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
