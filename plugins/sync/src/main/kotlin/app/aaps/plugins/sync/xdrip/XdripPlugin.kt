@@ -366,49 +366,26 @@ class XdripPlugin @Inject constructor(
 
     private fun sendTreatments(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
         val array = JSONArray()
-        var fallbackOffset = 0
+        var breakdownOffset = 0
         val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
 
-        val orderPrefs = context.getSharedPreferences("mdi_custom_insulin_prefs", Context.MODE_PRIVATE)
-        val savedOrderStr = orderPrefs.getString("last_input_order", "") ?: ""
-        val orderList = savedOrderStr.split(",").filter { it.isNotEmpty() }
-
-        fun getOrderIndex(pair: DataSyncSelector.PairBolus): Int {
-            val n = pair.value.notes ?: ""
-            val typeKey = when {
-                n.contains("Ultra-Rapid", ignoreCase = true) -> "Ultra-Rapid"
-                n.contains("Rapid", ignoreCase = true)       -> "Rapid"
-                n.contains("Regular", ignoreCase = true)     -> "Regular"
-                else                                         -> ""
-            }
-            val idx = orderList.indexOf(typeKey)
-            return if (idx >= 0) idx else Int.MAX_VALUE
-        }
-
-        val sortedPairs = dataPairs.sortedBy { pair ->
-            if (pair is DataSyncSelector.PairBolus) getOrderIndex(pair) else Int.MAX_VALUE
-        }
-
-        for (dataPair in sortedPairs) {
+        for (dataPair in dataPairs) {
             if (dataPair is DataSyncSelector.PairBolus) {
                 val baseJson = dataPair.value.toJson(true, dateUtil)
                 val notes = dataPair.value.notes ?: ""
-                val explicitIdx = getOrderIndex(dataPair).takeIf { it != Int.MAX_VALUE }
                 val matches = breakdownRegex.findAll(notes).toList()
 
-                fun applyXdripInsulinFields(targetJson: org.json.JSONObject, mappedName: String?, noteText: String, offsetIdx: Int) {
+                fun applyXdripInsulinFields(targetJson: org.json.JSONObject, mappedName: String?, noteText: String, targetTs: Long) {
                     if (mappedName != null) {
                         targetJson.put("insulinName", mappedName)
                         targetJson.put("insulinType", mappedName)
                     }
                     targetJson.put("notes", noteText)
-                    // 1番目: 基準(-1分)、2番目: -2分、3番目: -3分 と過去方向へ1分ずつずらす
-                    val shiftedTs = dataPair.value.timestamp - offsetIdx * 60_000L
-                    targetJson.put("mills", shiftedTs)
-                    targetJson.put("date", shiftedTs)
-                    targetJson.put("created_at", dateUtil.toISOString(shiftedTs))
+                    targetJson.put("mills", targetTs)
+                    targetJson.put("date", targetTs)
+                    targetJson.put("created_at", dateUtil.toISOString(targetTs))
                     val keyTag = mappedName ?: "bolus"
-                    val uid = "mdi_${shiftedTs}_$keyTag"
+                    val uid = "mdi_${targetTs}_$keyTag"
                     targetJson.put("_id", uid)
                     targetJson.put("uuid", uid)
                 }
@@ -429,8 +406,8 @@ class XdripPlugin @Inject constructor(
                             val itemJson = org.json.JSONObject(baseJson.toString()).apply {
                                 put("insulin", units)
                             }
-                            val useIdx = explicitIdx ?: fallbackOffset++
-                            applyXdripInsulinFields(itemJson, mappedName, mappedName, useIdx)
+                            val shiftedTs = dataPair.value.timestamp - (breakdownOffset++ * 60_000L)
+                            applyXdripInsulinFields(itemJson, mappedName, mappedName, shiftedTs)
                             array.put(itemJson)
                         }
                     }
@@ -444,12 +421,13 @@ class XdripPlugin @Inject constructor(
                         label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
                         else                                                                                                 -> null
                     }
-                    val useIdx = explicitIdx ?: fallbackOffset++
-                    applyXdripInsulinFields(baseJson, mappedInsulinName, mappedInsulinName ?: notes, useIdx)
+                    // AAPS側ですでに入力順通りに -1分, -2分, -3分 で保存されているため、そのままの timestamp を使用
+                    applyXdripInsulinFields(baseJson, mappedInsulinName, mappedInsulinName ?: notes, dataPair.value.timestamp)
                     array.put(baseJson)
                 }
                 continue
             }
+
             when (dataPair) {
                 is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
