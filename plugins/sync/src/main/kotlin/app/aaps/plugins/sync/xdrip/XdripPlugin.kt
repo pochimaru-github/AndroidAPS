@@ -96,7 +96,8 @@ class XdripPlugin @Inject constructor(
     private val dateUtil: DateUtil,
     private val config: Config,
     private val decimalFormatter: DecimalFormatter,
-    private val glucoseStatusProvider: GlucoseStatusProvider
+    private val glucoseStatusProvider: GlucoseStatusProvider,
+    private val dataSyncSelectorXdrip: dagger.Lazy<app.aaps.core.interfaces.sync.DataSyncSelectorXdrip>
 ) : XDripBroadcast, Sync, PluginBaseWithPreferences(
     pluginDescription = PluginDescription()
         .mainType(PluginType.SYNC)
@@ -217,18 +218,17 @@ class XdripPlugin @Inject constructor(
     }
 
     private fun executeLoop(origin: String) {
-        if (workIsRunning(arrayOf(XDRIP_JOB_NAME))) {
-            rxBus.send(EventXdripNewLog("RUN", "Already running $origin"))
-            return
+        rxBus.send(EventXdripNewLog("RUN", "Direct sync start ($origin)"))
+        scope.launch {
+            try {
+                rxBus.send(EventXdripNewLog("UPL", "Start ($origin)"))
+                dataSyncSelectorXdrip.get().doUpload()
+                rxBus.send(EventXdripNewLog("UPL", "End ($origin)"))
+            } catch (e: Exception) {
+                rxBus.send(EventXdripNewLog("ERR", "Sync error: ${e.message}"))
+                aapsLogger.error(LTag.XDRIP, "Direct sync failed", e)
+            }
         }
-        rxBus.send(EventXdripNewLog("RUN", "Starting next round $origin"))
-        WorkManager.getInstance(context)
-            .beginUniqueWork(
-                XDRIP_JOB_NAME,
-                ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequest.Builder(XdripDataSyncWorker::class.java).build()
-            )
-            .enqueue()
     }
 
     private fun workIsRunning(workNames: Array<String>): Boolean {
@@ -461,6 +461,7 @@ class XdripPlugin @Inject constructor(
             }
         }
         rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} TRs ($progress)"))
+        ToastUtils.infoToast(context, "xDrip送信: ${array.length()}件")
         broadcast(
             Intent(Intents.ACTION_NEW_FOOD)
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
