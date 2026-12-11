@@ -79,8 +79,18 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private var running = false
     private val sync = Any()
-    private val sessionSentBolusIds = HashSet<Long>()
-    private val sessionSentCarbIds = HashSet<Long>()
+    // DB上でUPDATEによるID再採番が起きても重複送信しないよう「内容キー（時刻_単位_ノート）」で重複排除
+    private val sentBolusSignatures = HashSet<String>()
+    private val sentCarbSignatures = HashSet<String>()
+
+    private fun bolusSignature(b: app.aaps.core.data.model.Bolus): String {
+        val cleanNotes = (b.notes ?: "").replace(Regex("""\s*\[#\d+]"""), "").trim()
+        return "${b.timestamp}_${b.amount}_$cleanNotes"
+    }
+
+    private fun carbSignature(c: app.aaps.core.data.model.Carbs): String {
+        return "${c.timestamp}_${c.amount}_${c.notes ?: ""}"
+    }
 
     override suspend fun doUpload() {
         synchronized(sync) {
@@ -128,8 +138,8 @@ class DataSyncSelectorXdripImpl @Inject constructor(
         preferences.remove(XdripLongKey.EffectiveProfileSwitchLastSyncedId)
         preferences.remove(XdripLongKey.RunningModeLastSyncedId)
         preferences.remove(XdripLongKey.ProfileStoreLastSyncedId)
-        sessionSentBolusIds.clear()
-        sessionSentCarbIds.clear()
+        sentBolusSignatures.clear()
+        sentCarbSignatures.clear()
 
         val lastDeviceStatusDbId = persistenceLayer.getLastDeviceStatusId()
         if (lastDeviceStatusDbId != null) preferences.put(XdripLongKey.DeviceStatusLastSyncedId, lastDeviceStatusDbId)
@@ -194,7 +204,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun processChangedBoluses() {
         var progress = "0/0"
-        val seenIds = HashSet<Long>()
+        val batchSignatures = HashSet<String>()
         while (true) {
             val lastDbId = persistenceLayer.getLastBolusId() ?: 0L
             if (!isEnabled) return
@@ -207,14 +217,12 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementBolus(startId).blockingGet()?.let { bolus ->
                 val id = bolus.second.id
-                seenIds.add(id)
-                // ループ経由で処理したIDも送信済みセットに必ず登録し、直後のrecentBolusesスキャンでの二重送信を防止
-                if (!sessionSentBolusIds.contains(id) && !isOld(bolus.first.timestamp)) {
-                    sessionSentBolusIds.add(id)
-                    if (bolus.first.id > 0L) sessionSentBolusIds.add(bolus.first.id)
+                val sig = bolusSignature(bolus.first)
+                if (!batchSignatures.contains(sig) && !sentBolusSignatures.contains(sig) && !isOld(bolus.first.timestamp)) {
+                    batchSignatures.add(sig)
+                    sentBolusSignatures.add(sig)
                     aapsLogger.info(LTag.XDRIP, "Loading Bolus data Start: $startId ${bolus.first} forID: $id ")
                     preparedTreatments.add(DataSyncSelector.PairBolus(bolus.first, id))
-                    sendTreatments(force = false, progress)
                 }
                 confirmLastBolusIdIfGreater(id)
             } ?: break
@@ -222,11 +230,12 @@ class DataSyncSelectorXdripImpl @Inject constructor(
         val lastDbIdAfter = persistenceLayer.getLastBolusId() ?: 0L
         val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
         for (b in recentBoluses) {
-            val key = if (b.id > 0L) b.id else b.timestamp
-            if (b.isValid && !seenIds.contains(key) && !sessionSentBolusIds.contains(key) && !isOld(b.timestamp)) {
+            val sig = bolusSignature(b)
+            if (b.isValid && !batchSignatures.contains(sig) && !sentBolusSignatures.contains(sig) && !isOld(b.timestamp)) {
+                val key = if (b.id > 0L) b.id else b.timestamp
                 preparedTreatments.add(DataSyncSelector.PairBolus(b, key))
-                seenIds.add(key)
-                sessionSentBolusIds.add(key)
+                batchSignatures.add(sig)
+                sentBolusSignatures.add(sig)
                 if (b.id > 0L) confirmLastBolusIdIfGreater(b.id)
                 progress = "$key/$lastDbIdAfter"
             }
@@ -243,7 +252,7 @@ class DataSyncSelectorXdripImpl @Inject constructor(
 
     private fun processChangedCarbs() {
         var progress = "0/0"
-        val seenIds = HashSet<Long>()
+        val batchSignatures = HashSet<String>()
         while (true) {
             val lastDbId = persistenceLayer.getLastCarbsId() ?: 0L
             if (!isEnabled) return
@@ -256,13 +265,12 @@ class DataSyncSelectorXdripImpl @Inject constructor(
             progress = "$startId/$lastDbId"
             persistenceLayer.getNextSyncElementCarbs(startId).blockingGet()?.let { carb ->
                 val id = carb.second.id
-                seenIds.add(id)
-                if (!sessionSentCarbIds.contains(id) && !isOld(carb.first.timestamp)) {
-                    sessionSentCarbIds.add(id)
-                    if (carb.first.id > 0L) sessionSentCarbIds.add(carb.first.id)
+                val sig = carbSignature(carb.first)
+                if (!batchSignatures.contains(sig) && !sentCarbSignatures.contains(sig) && !isOld(carb.first.timestamp)) {
+                    batchSignatures.add(sig)
+                    sentCarbSignatures.add(sig)
                     aapsLogger.info(LTag.XDRIP, "Loading Carbs data Start: $startId ${carb.first} forID: $id ")
                     preparedTreatments.add(DataSyncSelector.PairCarbs(carb.first, id))
-                    sendTreatments(force = false, progress)
                 }
                 confirmLastCarbsIdIfGreater(id)
             } ?: break
@@ -272,10 +280,11 @@ class DataSyncSelectorXdripImpl @Inject constructor(
         while (scanCarbId < lastDbIdAfter) {
             val nextC = persistenceLayer.getNextSyncElementCarbs(scanCarbId).blockingGet() ?: break
             scanCarbId = nextC.second.id
-            if (nextC.first.isValid && !seenIds.contains(nextC.second.id) && !sessionSentCarbIds.contains(nextC.second.id) && !isOld(nextC.first.timestamp)) {
+            val sig = carbSignature(nextC.first)
+            if (nextC.first.isValid && !batchSignatures.contains(sig) && !sentCarbSignatures.contains(sig) && !isOld(nextC.first.timestamp)) {
                 preparedTreatments.add(DataSyncSelector.PairCarbs(nextC.first, nextC.second.id))
-                seenIds.add(nextC.second.id)
-                sessionSentCarbIds.add(nextC.second.id)
+                batchSignatures.add(sig)
+                sentCarbSignatures.add(sig)
                 confirmLastCarbsIdIfGreater(nextC.second.id)
                 progress = "${nextC.second.id}/$lastDbIdAfter"
             }
