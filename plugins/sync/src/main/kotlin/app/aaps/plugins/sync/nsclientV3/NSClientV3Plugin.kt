@@ -652,9 +652,17 @@ class NSClientV3Plugin @Inject constructor(
             null
         } ?: return false
 
-        try {
-            val id = if (dataPair.value is HasIDs) (dataPair.value as HasIDs).ids.nightscoutId else ""
-            rxBus.send(
+      try {
+          // 合算送信済みの個別MDIボーラス（notesが "(MDI)" で終わるもの）による上書きUPDATEを抑止
+          if (operation == Operation.UPDATE && dataPair is DataSyncSelector.PairBolus) {
+              val bolusNotes = dataPair.value.notes ?: ""
+              if (bolusNotes == "Ultra-Rapid (MDI)" || bolusNotes == "Rapid (MDI)" || bolusNotes == "Regular (MDI)") {
+                  return true
+              }
+          }
+
+          val id = if (dataPair.value is HasIDs) (dataPair.value as HasIDs).ids.nightscoutId else ""
+          rxBus.send(
                 EventNSClientNewLog(
                     when (operation) {
                         Operation.CREATE -> "► ADD $collection"
