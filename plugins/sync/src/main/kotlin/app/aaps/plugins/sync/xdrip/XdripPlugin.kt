@@ -387,7 +387,8 @@ class XdripPlugin @Inject constructor(
                         targetJson.put("insulinType", mappedName)
                     }
                     targetJson.put("notes", noteText)
-                    val shiftedTs = dataPair.value.timestamp + offsetIdx * 60_000L
+                    // 1種類目: 基準(-1分)、2種類目: -2分、3種類目: -3分 と過去方向へずらす（カーボ0分との重複・未来時刻化を防止）
+                    val shiftedTs = dataPair.value.timestamp - offsetIdx * 60_000L
                     targetJson.put("mills", shiftedTs)
                     targetJson.put("date", shiftedTs)
                     targetJson.put("created_at", dateUtil.toISOString(shiftedTs))
