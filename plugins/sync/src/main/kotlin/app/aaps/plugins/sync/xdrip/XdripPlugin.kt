@@ -1,519 +1,259 @@
-package app.aaps.plugins.sync.xdrip
+package app.aaps.plugins.source
 
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ResolveInfo
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
-import android.text.Spanned
-import androidx.preference.PreferenceCategory
-import androidx.preference.PreferenceManager
-import androidx.preference.PreferenceScreen
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequest
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
-import app.aaps.core.data.configuration.Constants
-import app.aaps.core.data.model.GlucoseUnit
-import app.aaps.core.data.plugin.PluginType
-import app.aaps.core.interfaces.aps.Loop
-import app.aaps.core.interfaces.configuration.Config
-import app.aaps.core.interfaces.db.ProcessedTbrEbData
-import app.aaps.core.interfaces.iob.GlucoseStatusProvider
-import app.aaps.core.interfaces.iob.IobCobCalculator
-import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.data.model.Bolus
+import app.aaps.core.data.model.Carbs
+import app.aaps.core.data.model.TemporaryBasal
 import app.aaps.core.interfaces.logging.LTag
-import app.aaps.core.interfaces.plugin.PluginBaseWithPreferences
+import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginDescription
-import app.aaps.core.interfaces.profile.Profile
-import app.aaps.core.interfaces.profile.ProfileFunction
-import app.aaps.core.interfaces.profile.ProfileUtil
-import app.aaps.core.interfaces.receivers.Intents
+import app.aaps.core.interfaces.plugin.PluginType
 import app.aaps.core.interfaces.resources.ResourceHelper
-import app.aaps.core.interfaces.rx.AapsSchedulers
-import app.aaps.core.interfaces.rx.bus.RxBus
-import app.aaps.core.interfaces.rx.events.EventAppExit
-import app.aaps.core.interfaces.rx.events.EventAppInitialized
-import app.aaps.core.interfaces.rx.events.EventAutosensCalculationFinished
-import app.aaps.core.interfaces.rx.events.EventBucketedDataCreated
-import app.aaps.core.interfaces.rx.events.EventNewBG
-import app.aaps.core.interfaces.rx.events.EventNewHistoryData
+import app.aaps.core.interfaces.sharedPreferences.SP
+import app.aaps.core.interfaces.source.BgSource
+import app.aaps.core.interfaces.source.XdripSource
 import app.aaps.core.interfaces.sync.DataSyncSelector
-import app.aaps.core.interfaces.sync.Sync
-import app.aaps.core.interfaces.sync.XDripBroadcast
-import app.aaps.core.interfaces.ui.UiInteraction
+import app.aaps.core.interfaces.sync.Xdrip
 import app.aaps.core.interfaces.utils.DateUtil
-import app.aaps.core.interfaces.utils.DecimalFormatter
-import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
-import app.aaps.core.keys.BooleanKey
-import app.aaps.core.keys.IntentKey
-import app.aaps.core.keys.interfaces.Preferences
-import app.aaps.core.objects.extensions.generateCOBString
-import app.aaps.core.objects.extensions.round
-import app.aaps.core.objects.extensions.toStringShort
-import app.aaps.core.ui.toast.ToastUtils
-import app.aaps.core.utils.HtmlHelper
-import app.aaps.core.validators.preferences.AdaptiveIntentPreference
-import app.aaps.core.validators.preferences.AdaptiveSwitchPreference
-import app.aaps.plugins.sync.R
-import app.aaps.plugins.sync.nsclient.extensions.toJson
-import app.aaps.plugins.sync.xdrip.events.EventXdripNewLog
-import app.aaps.plugins.sync.xdrip.events.EventXdripUpdateGUI
-import app.aaps.plugins.sync.xdrip.extensions.toXdripJson
-import app.aaps.plugins.sync.xdrip.keys.XdripLongKey
-import app.aaps.plugins.sync.xdrip.workers.XdripDataSyncWorker
-import io.reactivex.rxjava3.disposables.CompositeDisposable
-import io.reactivex.rxjava3.kotlin.plusAssign
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import app.aaps.core.interfaces.utils.T
+import app.aaps.plugins.source.R
+import app.aaps.plugins.source.extensions.putDoubleIfNotZero
+import app.aaps.plugins.source.xdrip.XdripFragment
+import dagger.android.HasAndroidInjector
 import org.json.JSONArray
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.ScheduledFuture
-import java.util.concurrent.TimeUnit
+import org.json.JSONException
+import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class XdripPlugin @Inject constructor(
-    aapsLogger: AAPSLogger,
+    injector: HasAndroidInjector,
     rh: ResourceHelper,
-    preferences: Preferences,
-    private val profileFunction: ProfileFunction,
-    private val profileUtil: ProfileUtil,
-    private val aapsSchedulers: AapsSchedulers,
+    private val sp: SP,
     private val context: Context,
-    private val fabricPrivacy: FabricPrivacy,
-    private val loop: Loop,
-    private val iobCobCalculator: IobCobCalculator,
-    private val processedTbrEbData: ProcessedTbrEbData,
-    private val rxBus: RxBus,
-    private val uiInteraction: UiInteraction,
     private val dateUtil: DateUtil,
-    private val config: Config,
-    private val decimalFormatter: DecimalFormatter,
-    private val glucoseStatusProvider: GlucoseStatusProvider,
-    private val dataSyncSelectorXdrip: dagger.Lazy<app.aaps.core.interfaces.sync.DataSyncSelectorXdrip>
-) : XDripBroadcast, Sync, PluginBaseWithPreferences(
-    pluginDescription = PluginDescription()
-        .mainType(PluginType.SYNC)
+    private val dataSyncSelectorXdrip: DataSyncSelectorXdrip
+) : PluginBase(
+    PluginDescription()
+        .mainType(PluginType.BGSOURCE)
         .fragmentClass(XdripFragment::class.java.name)
-        .pluginIcon((app.aaps.core.objects.R.drawable.ic_blooddrop_48))
+        .alwaysVisible(false)
+        .alwaysEnabled(false)
+        .showInList(true)
+        .pluginIcon(app.aaps.core.ui.R.drawable.ic_generic_cgm)
         .pluginName(R.string.xdrip)
-        .shortName(R.string.xdrip_shortname)
-        .preferencesId(PluginDescription.PREFERENCE_SCREEN)
-        .description(R.string.description_xdrip),
-    ownPreferences = listOf(XdripLongKey::class.java),
-    aapsLogger, rh, preferences
-) {
+        .shortName(R.string.xdrip_short)
+        .preferencesId(R.xml.pref_xdrip)
+        .description(R.string.description_source_xdrip)
+        .enableByDefault(false),
+    injector, rh, sp
+), BgSource, XdripSource, Xdrip {
 
-    @Suppress("PrivatePropertyName")
-    private val XDRIP_JOB_NAME: String = this::class.java.simpleName
+    override val dataSyncSelector: DataSyncSelector
+        get() = dataSyncSelectorXdrip
 
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val disposable = CompositeDisposable()
-    private var handler: Handler? = null
-    private val listLog: MutableList<EventXdripNewLog> = ArrayList()
-
-    // Not used Sync interface members
-    override val hasWritePermission: Boolean = true
-    override val connected: Boolean = true
-    override val status: String = ""
-
-    override fun onStart() {
-        super.onStart()
-        handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
-        disposable += rxBus
-            .toObservable(EventAppExit::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ WorkManager.getInstance(context).cancelUniqueWork(XDRIP_JOB_NAME) }, fabricPrivacy::logException)
-        disposable += rxBus
-            .toObservable(EventXdripNewLog::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ event ->
-                           addToLog(event)
-                           aapsLogger.debug(LTag.XDRIP, event.action + " " + event.logText)
-                       }, fabricPrivacy::logException)
-        disposable += rxBus
-            .toObservable(EventNewBG::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ event ->
-                           sendStatusLine()
-                           // 血糖値データが更新されたことを全体に即時通知し、UIおよびAPS計算を走らせる
-                           try {
-                               rxBus.send(EventBucketedDataCreated())
-                           } catch (_: Exception) {}
-                           delayAndScheduleExecution("NEW_BG")
-                       }, fabricPrivacy::logException)
-        disposable += rxBus.toObservable(EventNewHistoryData::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({
-                           sendStatusLine()
-                           delayAndScheduleExecution("NEW_DATA")
-                       }, fabricPrivacy::logException)
-        disposable += rxBus.toObservable(EventAutosensCalculationFinished::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ sendStatusLine() }, fabricPrivacy::logException)
-        disposable += rxBus.toObservable(EventAppInitialized::class.java)
-            .observeOn(aapsSchedulers.io)
-            .subscribe({ sendStatusLine() }, fabricPrivacy::logException)
-        eventWorker = Executors.newSingleThreadScheduledExecutor()
+    companion object {
+        const val ACTION_NEW_TREATMENT = "com.eveningoutpost.dexdrip.NewTreatment"
+        const val ACTION_DELETE_TREATMENT = "com.eveningoutpost.dexdrip.DeleteTreatment"
+        private const val XDRIP_PACKAGE = "com.eveningoutpost.dexdrip"
     }
 
-    override fun onStop() {
-        super.onStop()
-        handler?.looper?.quitSafely()
-        handler?.removeCallbacksAndMessages(null)
-        handler = null
-        eventWorker?.shutdown()
-        eventWorker = null
-        disposable.clear()
-    }
-
-    fun clearLog() {
-        handler?.post {
-            synchronized(listLog) { listLog.clear() }
-            rxBus.send(EventXdripUpdateGUI())
-        }
-    }
-
-    private fun addToLog(ev: EventXdripNewLog) {
-        synchronized(listLog) {
-            listLog.add(ev)
-            // remove the first line if log is too large
-            if (listLog.size >= Constants.MAX_LOG_LINES) {
-                listLog.removeAt(0)
-            }
-        }
-        rxBus.send(EventXdripUpdateGUI())
-    }
-
-    fun textLog(): Spanned {
+    override fun isxdripInstalled(): Boolean =
         try {
-            val newTextLog = StringBuilder()
-            synchronized(listLog) {
-                for (log in listLog) newTextLog.append(log.toPreparedHtml())
-            }
-            return HtmlHelper.fromHtml(newTextLog.toString())
-        } catch (_: OutOfMemoryError) {
-            uiInteraction.showToastAndNotification(context, "Out of memory!\nStop using this phone !!!", app.aaps.core.ui.R.raw.error)
-        }
-        return HtmlHelper.fromHtml("")
-    }
-
-    private fun sendStatusLine() {
-        if (preferences.get(BooleanKey.XdripSendStatus)) {
-            val status = profileFunction.getProfile()?.let { buildStatusLine(it) } ?: ""
-            context.sendBroadcast(
-                Intent(Intents.ACTION_NEW_EXTERNAL_STATUSLINE).also {
-                    it.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                    it.putExtras(Bundle().apply { putString(Intents.EXTRA_STATUSLINE, status) })
-                }
-            )
-        }
-    }
-
-    private fun executeLoop(origin: String) {
-        rxBus.send(EventXdripNewLog("RUN", "Direct sync start ($origin)"))
-        scope.launch {
-            try {
-                rxBus.send(EventXdripNewLog("UPL", "Start ($origin)"))
-                dataSyncSelectorXdrip.get().doUpload()
-                rxBus.send(EventXdripNewLog("UPL", "End ($origin)"))
-            } catch (e: Exception) {
-                rxBus.send(EventXdripNewLog("ERR", "Sync error: ${e.message}"))
-                aapsLogger.error(LTag.XDRIP, "Direct sync failed", e)
-            }
-        }
-    }
-
-    private fun workIsRunning(workNames: Array<String>): Boolean {
-        for (workName in workNames)
-            for (workInfo in WorkManager.getInstance(context).getWorkInfosForUniqueWork(workName).get())
-                if (workInfo.state == WorkInfo.State.BLOCKED || workInfo.state == WorkInfo.State.ENQUEUED || workInfo.state == WorkInfo.State.RUNNING)
-                    return true
-        return false
-    }
-
-    private var eventWorker: ScheduledExecutorService? = null
-    private var scheduledEventPost: ScheduledFuture<*>? = null
-    private fun delayAndScheduleExecution(origin: String) {
-        class PostRunnable : Runnable {
-
-            override fun run() {
-                scheduledEventPost = null
-                executeLoop(origin)
-            }
-        }
-        // cancel waiting task to prevent sending multiple posts
-        scheduledEventPost?.cancel(false)
-        val task: Runnable = PostRunnable()
-        // 遅延をなくし、即時実行するよう変更
-        scheduledEventPost = eventWorker?.schedule(task, 0, TimeUnit.MILLISECONDS)
-    }
-
-    private fun buildStatusLine(profile: Profile): String {
-        val status = StringBuilder()
-        if (!loop.runningMode.isLoopRunning() && config.APS)
-            status.append(rh.gs(R.string.disabled_loop)).append("\n")
-
-        //Temp basal
-        processedTbrEbData.getTempBasalIncludingConvertedExtended(System.currentTimeMillis())?.let {
-            status.append(it.toStringShort(rh)).append(" ")
-        }
-        //IOB
-        val bolusIob = iobCobCalculator.calculateIobFromBolus().round()
-        val basalIob = iobCobCalculator.calculateIobFromTempBasalsIncludingConvertedExtended().round()
-        status.append(decimalFormatter.to2Decimal(bolusIob.iob + basalIob.basaliob)).append(rh.gs(app.aaps.core.ui.R.string.insulin_unit_shortname))
-        if (preferences.get(BooleanKey.XdripSendDetailedIob))
-            status.append("(")
-                .append(decimalFormatter.to2Decimal(bolusIob.iob))
-                .append("|")
-                .append(decimalFormatter.to2Decimal(basalIob.basaliob))
-                .append(")")
-        if (preferences.get(BooleanKey.XdripSendBgi) && glucoseStatusProvider.glucoseStatusData != null) {
-            val bgi = -(bolusIob.activity + basalIob.activity) * 5 * profileUtil.fromMgdlToUnits(profile.getIsfMgdl("XdripPlugin"))
-            status.append(" ")
-                .append(if (bgi >= 0) "+" else "")
-                .append(decimalFormatter.to2Decimal(bgi))
-        }
-        // COB
-        status.append(" ").append(iobCobCalculator.getCobInfo("StatusLinePlugin").generateCOBString(decimalFormatter))
-        return status.toString()
-    }
-
-    override fun sendCalibration(bg: Double): Boolean {
-        val bundle = Bundle()
-        bundle.putDouble("glucose_number", bg)
-        bundle.putString("units", if (profileFunction.getUnits() == GlucoseUnit.MGDL) "mgdl" else "mmol")
-        bundle.putLong("timestamp", System.currentTimeMillis())
-        val intent = Intent(Intents.ACTION_REMOTE_CALIBRATION)
-        intent.putExtras(bundle)
-        intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-        context.sendBroadcast(intent)
-        val q = context.packageManager.safeQueryBroadcastReceivers(intent, 0)
-        return if (q.isEmpty()) {
-            ToastUtils.errorToast(context, R.string.xdrip_not_installed)
-            aapsLogger.debug(rh.gs(R.string.xdrip_not_installed))
-            false
-        } else {
-            ToastUtils.infoToast(context, R.string.calibration_sent)
-            aapsLogger.debug(rh.gs(R.string.calibration_sent))
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(XDRIP_PACKAGE, PackageManager.GET_ACTIVITIES)
             true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+
+    private fun resolveXdripInsulinName(bolus: Bolus): String {
+        val raw = (bolus.icfg?.insulinName ?: bolus.notes ?: "").trim()
+        return when {
+            raw.contains("Ultra-Rapid", ignoreCase = true) || raw.contains("Fiasp", ignoreCase = true) -> "Fiasp"
+            raw.contains("Regular", ignoreCase = true) || raw.contains("Actrapid", ignoreCase = true) -> "Actrapid"
+            raw.contains("Rapid", ignoreCase = true) || raw.contains("Novorapid", ignoreCase = true) -> "Novorapid"
+            raw.isNotEmpty() -> raw
+            else -> "Novorapid"
         }
     }
 
-    override fun sendToXdrip(collection: String, dataPair: DataSyncSelector.DataPair, progress: String) {
-        scope.launch {
-            when (collection) {
-                "profile"      -> sendProfileStore(dataPair = dataPair, progress = progress)
-                "devicestatus" -> sendDeviceStatus(dataPair = dataPair, progress = progress)
-                else           -> error("Invalid collection")
-            }
-        }
-    }
-
-    override fun sendToXdrip(collection: String, dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
-        scope.launch {
-            when (collection) {
-                "entries"    -> sendEntries(dataPairs = dataPairs, progress = progress)
-                "food"       -> sendFood(dataPairs = dataPairs, progress = progress)
-                "treatments" -> sendTreatments(dataPairs = dataPairs, progress = progress)
-                else         -> error("Invalid collection")
-            }
-        }
-    }
-
-    private fun sendProfileStore(dataPair: DataSyncSelector.DataPair, progress: String) {
-        val data = (dataPair as DataSyncSelector.PairProfileStore).value
-        rxBus.send(EventXdripNewLog("SENDING", "Sent 1 PROFILE ($progress)"))
-        broadcast(
-            Intent(Intents.ACTION_NEW_PROFILE)
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtras(Bundle().apply { putString("profile", data.toString()) })
-        )
-    }
-
-    private fun sendDeviceStatus(dataPair: DataSyncSelector.DataPair, progress: String) {
-        val data = (dataPair as DataSyncSelector.PairDeviceStatus).value.toJson(dateUtil)
-        rxBus.send(EventXdripNewLog("SENDING", "Sent 1 DEVICESTATUS ($progress)"))
-        broadcast(
-            Intent(Intents.ACTION_NEW_DEVICE_STATUS)
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtras(Bundle().apply { putString("devicestatus", data.toString()) })
-        )
-    }
-
-    private fun sendEntries(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
+    override fun sendTreatments(
+        boluses: List<DataSyncSelector.PairBolus>,
+        carbs: List<DataSyncSelector.PairCarbs>,
+        tempBasals: List<DataSyncSelector.PairTemporaryBasal>
+    ): Boolean {
+        if (boluses.isEmpty() && carbs.isEmpty() && tempBasals.isEmpty()) return true
         val array = JSONArray()
-        for (dataPair in dataPairs)
-            (dataPair as DataSyncSelector.PairGlucoseValue?)?.value?.toXdripJson()?.also { gv -> array.put(gv) }
-        rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} BGs ($progress)"))
-        broadcast(
-            Intent(Intents.ACTION_NEW_SGV)
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtras(Bundle().apply { putString("sgvs", array.toString()) })
-        )
-    }
 
-    private fun sendFood(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
-        val array = JSONArray()
-        for (dataPair in dataPairs) {
-            val data = (dataPair as DataSyncSelector.PairFood).value.toJson(true)
-            array.put(data)
-        }
-        rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} FOODs ($progress)"))
-        broadcast(
-            Intent(Intents.ACTION_NEW_FOOD)
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtras(Bundle().apply { putString("foods", array.toString()) })
-        )
-    }
+        // 同一タイムスタンプの複数インスリン種別が xDrip+ 側で重複統合されないよう 60秒(60,000ms) ずつずらして送信
+        val tsOffsetMap = mutableMapOf<Long, Int>()
+        for (pair in boluses) {
+            val b = pair.value
+            if (!b.isValid || b.amount == 0.0) continue
+            val count = tsOffsetMap.getOrDefault(b.timestamp, 0)
+            tsOffsetMap[b.timestamp] = count + 1
+            val shiftedTs = b.timestamp + (count * 60_000L)
+            val insulinLabel = resolveXdripInsulinName(b)
+            val uniqueKey = "${b.id}_${insulinLabel}_$shiftedTs"
 
-    private fun sendTreatments(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
-        val array = JSONArray()
-        var bolusIndexOffset = 0
-        for (dataPair in dataPairs) {
-            if (dataPair is DataSyncSelector.PairBolus) {
-                val baseJson = dataPair.value.toJson(true, dateUtil)
-                val notes = dataPair.value.notes ?: ""
-                val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
-                val matches = breakdownRegex.findAll(notes).toList()
-
-                fun applyXdripInsulinFields(targetJson: org.json.JSONObject, mappedName: String?, noteText: String, offsetIdx: Int) {
-                    if (mappedName != null) {
-                        targetJson.put("insulinName", mappedName)
-                        targetJson.put("insulinType", mappedName)
-                    }
-                    targetJson.put("notes", noteText)
-                    val shiftedTs = dataPair.value.timestamp + offsetIdx * 1000L
-                    targetJson.put("mills", shiftedTs)
-                    targetJson.put("date", shiftedTs)
-                    targetJson.put("created_at", dateUtil.toISOString(shiftedTs))
-                    val uid = "mdi_${dataPair.value.id}_${shiftedTs}_$offsetIdx"
-                    targetJson.put("_id", uid)
-                    targetJson.put("uuid", uid)
+            try {
+                val json = JSONObject().apply {
+                    put("_id", uniqueKey)
+                    put("uuid", uniqueKey)
+                    put("eventType", "Correction Bolus")
+                    put("timestamp", shiftedTs)
+                    put("created_at", dateUtil.toISOString(shiftedTs))
+                    put("insulin", b.amount)
+                    put("insulinName", insulinLabel)
+                    put("insulinType", insulinLabel)
+                    put("notes", insulinLabel)
+                    put("enteredBy", "AndroidAPS")
                 }
-
-                if (matches.isNotEmpty()) {
-                    matches.forEach { m ->
-                        val rawType = m.groupValues[1]
-                        val units = m.groupValues[2].toDoubleOrNull() ?: 0.0
-                        if (units > 0.0) {
-                            val mappedName = when {
-                                rawType.equals("Ultra-Rapid", ignoreCase = true) -> "Fiasp"
-                                rawType.equals("Rapid", ignoreCase = true)       -> "Novorapid"
-                                rawType.equals("Regular", ignoreCase = true)     -> "Actrapid"
-                                rawType.equals("Tresiba", ignoreCase = true)     -> "Tresiba"
-                                rawType.equals("Lantus", ignoreCase = true)      -> "Lantus"
-                                else                                             -> rawType
-                            }
-                            val itemJson = org.json.JSONObject(baseJson.toString()).apply {
-                                put("insulin", units)
-                            }
-                            applyXdripInsulinFields(itemJson, mappedName, "$rawType ${decimalFormatter.to1Decimal(units)}U", bolusIndexOffset)
-                            bolusIndexOffset++
-                            array.put(itemJson)
-                        }
-                    }
-                } else {
-                    val label = dataPair.value.icfg?.insulinLabel ?: ""
-                    val mappedInsulinName = when {
-                        label.contains("Ultra-Rapid", ignoreCase = true) || notes.contains("Ultra-Rapid", ignoreCase = true) -> "Fiasp"
-                        label.contains("Rapid", ignoreCase = true) || notes.contains("Rapid", ignoreCase = true)             -> "Novorapid"
-                        label.contains("Regular", ignoreCase = true) || notes.contains("Regular", ignoreCase = true)         -> "Actrapid"
-                        label.contains("Tresiba", ignoreCase = true) || notes.contains("Tresiba", ignoreCase = true)         -> "Tresiba"
-                        label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
-                        else                                                                                                 -> null
-                    }
-                    applyXdripInsulinFields(baseJson, mappedInsulinName, notes, bolusIndexOffset)
-                    bolusIndexOffset++
-                    array.put(baseJson)
-                }
-                continue
-            }
-            when (dataPair) {
-                is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
-                is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
-                is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toJson(true, dateUtil, profileUtil)
-                is DataSyncSelector.PairTherapyEvent           -> dataPair.value.toJson(true, dateUtil)
-
-                is DataSyncSelector.PairTemporaryBasal         -> {
-                    val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
-                    dataPair.value.toJson(true, profile, dateUtil)
-                }
-
-                is DataSyncSelector.PairExtendedBolus          -> {
-                    val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
-                    dataPair.value.toJson(true, profile, dateUtil)
-                }
-
-                is DataSyncSelector.PairProfileSwitch          -> dataPair.value.toJson(true, dateUtil, decimalFormatter)
-                is DataSyncSelector.PairEffectiveProfileSwitch -> dataPair.value.toJson(true, dateUtil)
-                is DataSyncSelector.PairRunningMode            -> dataPair.value.toJson(true, dateUtil)
-                else                                           -> null
-            }?.let {
-                array.put(it)
+                array.put(json)
+            } catch (e: JSONException) {
+                aapsLogger.error(LTag.XDRIP, "Unhandled exception building bolus JSON", e)
             }
         }
-        rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} TRs ($progress)"))
-        ToastUtils.infoToast(context, "xDrip送信: ${array.length()}件")
-        broadcast(
-            Intent(Intents.ACTION_NEW_FOOD)
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtras(Bundle().apply { putString("treatments", array.toString()) })
-        )
-        broadcast(
-            Intent("com.eveningoutpost.dexdrip.NewTreatment")
-                .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-                .putExtras(Bundle().apply { putString("treatments", array.toString()) })
-        )
+
+        for (pair in carbs) {
+            val c = pair.value
+            if (!c.isValid || c.amount == 0.0) continue
+            try {
+                val json = JSONObject().apply {
+                    put("_id", "carbs_${c.id}_${c.timestamp}")
+                    put("uuid", "carbs_${c.id}_${c.timestamp}")
+                    put("eventType", "Carb Correction")
+                    put("timestamp", c.timestamp)
+                    put("created_at", dateUtil.toISOString(c.timestamp))
+                    put("carbs", c.amount)
+                    putDoubleIfNotZero("duration", c.duration.toDouble())
+                    if (!c.notes.isNullOrEmpty()) put("notes", c.notes)
+                    put("enteredBy", "AndroidAPS")
+                }
+                array.put(json)
+            } catch (e: JSONException) {
+                aapsLogger.error(LTag.XDRIP, "Unhandled exception building carbs JSON", e)
+            }
+        }
+
+        for (pair in tempBasals) {
+            val t = pair.value
+            if (!t.isValid) continue
+            try {
+                val json = JSONObject().apply {
+                    put("_id", "tbr_${t.id}_${t.timestamp}")
+                    put("uuid", "tbr_${t.id}_${t.timestamp}")
+                    put("eventType", "Temp Basal")
+                    put("timestamp", t.timestamp)
+                    put("created_at", dateUtil.toISOString(t.timestamp))
+                    put("duration", T.msecs(t.duration).mins())
+                    if (t.isAbsolute) {
+                        put("absolute", t.rate)
+                    } else {
+                        put("percent", t.rate - 100)
+                    }
+                    put("enteredBy", "AndroidAPS")
+                }
+                array.put(json)
+            } catch (e: JSONException) {
+                aapsLogger.error(LTag.XDRIP, "Unhandled exception building tempBasal JSON", e)
+            }
+        }
+
+        if (array.length() == 0) return true
+
+        val payload = array.toString()
+        aapsLogger.debug(LTag.XDRIP, "Sending ${array.length()} treatments to xDrip+: $payload")
+
+        val bundle = Bundle().apply {
+            putString("treatments", payload)
+        }
+        val intent = Intent(ACTION_NEW_TREATMENT).apply {
+            putExtras(bundle)
+            addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            if (isxdripInstalled()) {
+                setPackage(XDRIP_PACKAGE)
+            }
+        }
+        context.sendBroadcast(intent)
+        return true
     }
 
-    private fun broadcast(intent: Intent) {
-        val packages = context.packageManager.safeQueryBroadcastReceivers(intent, 0)
-            .mapNotNull { it.activityInfo?.packageName }
-            .toMutableSet()
-        packages.add("com.eveningoutpost.dexdrip")
-        packages.forEach { pkg ->
-            val pkgIntent = Intent(intent).setPackage(pkg)
-            context.sendBroadcast(pkgIntent)
-            aapsLogger.debug(LTag.XDRIP, "Sending broadcast " + pkgIntent.action + " to: " + pkg)
-            rxBus.send(EventXdripNewLog("RECIPIENT", pkg))
-            rxBus.send(EventXdripUpdateGUI())
-            Thread.sleep(100)
+    override fun deleteTreatment(bolus: Bolus) {
+        val insulinLabel = resolveXdripInsulinName(bolus)
+        val json = JSONObject()
+        try {
+            json.put("_id", "${bolus.id}_${insulinLabel}_${bolus.timestamp}")
+            json.put("timestamp", bolus.timestamp)
+            json.put("created_at", dateUtil.toISOString(bolus.timestamp))
+            json.put("insulin", bolus.amount)
+            json.put("insulinName", insulinLabel)
+            json.put("enteredBy", "AndroidAPS")
+        } catch (e: JSONException) {
+            aapsLogger.error(LTag.XDRIP, "Unhandled exception deleting bolus", e)
         }
+        val bundle = Bundle().apply {
+            putString("treatment", json.toString())
+        }
+        val intent = Intent(ACTION_DELETE_TREATMENT).apply {
+            putExtras(bundle)
+            addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            if (isxdripInstalled()) {
+                setPackage(XDRIP_PACKAGE)
+            }
+        }
+        context.sendBroadcast(intent)
     }
 
-    @Suppress("DEPRECATION")
-    private fun PackageManager.safeQueryBroadcastReceivers(intent: Intent, flags: Int): List<ResolveInfo> {
-        return try {
-            queryBroadcastReceivers(intent, flags)
-        } catch (e: Exception) {
-            emptyList()
+    override fun deleteTreatment(carbs: Carbs) {
+        val json = JSONObject()
+        try {
+            json.put("_id", "carbs_${carbs.id}_${carbs.timestamp}")
+            json.put("timestamp", carbs.timestamp)
+            json.put("created_at", dateUtil.toISOString(carbs.timestamp))
+            json.put("carbs", carbs.amount)
+            json.put("enteredBy", "AndroidAPS")
+        } catch (e: JSONException) {
+            aapsLogger.error(LTag.XDRIP, "Unhandled exception deleting carbs", e)
         }
+        val bundle = Bundle().apply {
+            putString("treatment", json.toString())
+        }
+        val intent = Intent(ACTION_DELETE_TREATMENT).apply {
+            putExtras(bundle)
+            addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            if (isxdripInstalled()) {
+                setPackage(XDRIP_PACKAGE)
+            }
+        }
+        context.sendBroadcast(intent)
     }
 
-    override fun addPreferenceScreen(preferenceManager: PreferenceManager, parent: PreferenceScreen, context: Context, requiredKey: String?) {
-        if (requiredKey != null && requiredKey != "xdrip_advanced") return
-        val category = PreferenceCategory(context)
-        parent.addPreference(category)
-        category.apply {
-            key = "xdrip_settings"
-            title = rh.gs(R.string.xdrip)
-            initialExpandedChildrenCount = 0
-            addPreference(AdaptiveIntentPreference(ctx = context, intentKey = IntentKey.XdripInfo, summary = R.string.xdrip_local_broadcasts_summary, title = R.string.xdrip_local_broadcasts_title))
-            addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.XdripSendStatus, title = R.string.xdrip_send_status_title))
-            addPreference(preferenceManager.createPreferenceScreen(context).apply {
-                key = "xdrip_advanced"
-                title = rh.gs(R.string.xdrip_status_settings)
-                addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.XdripSendDetailedIob, summary = R.string.xdrip_status_detailed_iob_summary, title = R.string.xdrip_status_detailed_iob_title))
-                addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.XdripSendBgi, summary = R.string.xdrip_status_show_bgi_summary, title = R.string.xdrip_status_show_bgi_title))
-            })
+    override fun deleteTreatment(tempBasal: TemporaryBasal) {
+        val json = JSONObject()
+        try {
+            json.put("_id", "tbr_${tempBasal.id}_${tempBasal.timestamp}")
+            json.put("timestamp", tempBasal.timestamp)
+            json.put("created_at", dateUtil.toISOString(tempBasal.timestamp))
+            json.put("enteredBy", "AndroidAPS")
+        } catch (e: JSONException) {
+            aapsLogger.error(LTag.XDRIP, "Unhandled exception deleting tempBasal", e)
         }
+        val bundle = Bundle().apply {
+            putString("treatment", json.toString())
+        }
+        val intent = Intent(ACTION_DELETE_TREATMENT).apply {
+            putExtras(bundle)
+            addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            if (isxdripInstalled()) {
+                setPackage(XDRIP_PACKAGE)
+            }
+        }
+        context.sendBroadcast(intent)
     }
 }
