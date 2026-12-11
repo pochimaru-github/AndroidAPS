@@ -14,6 +14,7 @@ import androidx.preference.PreferenceScreen
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import app.aaps.core.data.configuration.Constants
+import app.aaps.core.data.model.Bolus
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.aps.Loop
@@ -367,25 +368,33 @@ class XdripPlugin @Inject constructor(
     private fun sendTreatments(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
         val array = JSONArray()
         var fallbackOffset = 0
-        val orderRegex = Regex("""\[#(\d+)]""")
-        val stripOrderRegex = Regex("""\s*\[#\d+]""")
         val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
 
-        // PairBolus を入力順タグ（[#1], [#2], [#3]）の昇順で並べ替えて処理
-        val sortedPairs = dataPairs.sortedBy { pair ->
-            if (pair is DataSyncSelector.PairBolus) {
-                orderRegex.find(pair.value.notes ?: "")?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
-            } else {
-                Int.MAX_VALUE
+        val orderPrefs = context.getSharedPreferences("mdi_custom_insulin_prefs", Context.MODE_PRIVATE)
+        val savedOrderStr = orderPrefs.getString("last_input_order", "") ?: ""
+        val orderList = savedOrderStr.split(",").filter { it.isNotEmpty() }
+
+        fun getOrderIndex(bolus: Bolus): Int {
+            val n = bolus.notes ?: ""
+            val typeKey = when {
+                n.contains("Ultra-Rapid", ignoreCase = true) -> "Ultra-Rapid"
+                n.contains("Rapid", ignoreCase = true)       -> "Rapid"
+                n.contains("Regular", ignoreCase = true)     -> "Regular"
+                else                                         -> ""
             }
+            val idx = orderList.indexOf(typeKey)
+            return if (idx >= 0) idx else Int.MAX_VALUE
+        }
+
+        val sortedPairs = dataPairs.sortedBy { pair ->
+            if (pair is DataSyncSelector.PairBolus) getOrderIndex(pair.value) else Int.MAX_VALUE
         }
 
         for (dataPair in sortedPairs) {
             if (dataPair is DataSyncSelector.PairBolus) {
                 val baseJson = dataPair.value.toJson(true, dateUtil)
-                val rawNotes = dataPair.value.notes ?: ""
-                val explicitOrderIdx = orderRegex.find(rawNotes)?.groupValues?.get(1)?.toIntOrNull()?.let { (it - 1).coerceAtLeast(0) }
-                val notes = rawNotes.replace(stripOrderRegex, "").trim()
+                val notes = dataPair.value.notes ?: ""
+                val explicitIdx = getOrderIndex(dataPair.value).takeIf { it != Int.MAX_VALUE }
                 val matches = breakdownRegex.findAll(notes).toList()
 
                 fun applyXdripInsulinFields(targetJson: org.json.JSONObject, mappedName: String?, noteText: String, offsetIdx: Int) {
@@ -399,9 +408,8 @@ class XdripPlugin @Inject constructor(
                     targetJson.put("mills", shiftedTs)
                     targetJson.put("date", shiftedTs)
                     targetJson.put("created_at", dateUtil.toISOString(shiftedTs))
-                    // 再スキャン時でも重複登録されないようボーラスID基準で一意キーを固定
                     val keyTag = mappedName ?: "bolus"
-                    val uid = "mdi_${dataPair.value.id}_$keyTag"
+                    val uid = "mdi_${shiftedTs}_$keyTag"
                     targetJson.put("_id", uid)
                     targetJson.put("uuid", uid)
                 }
@@ -422,7 +430,7 @@ class XdripPlugin @Inject constructor(
                             val itemJson = org.json.JSONObject(baseJson.toString()).apply {
                                 put("insulin", units)
                             }
-                            val useIdx = explicitOrderIdx ?: fallbackOffset++
+                            val useIdx = explicitIdx ?: fallbackOffset++
                             applyXdripInsulinFields(itemJson, mappedName, mappedName, useIdx)
                             array.put(itemJson)
                         }
@@ -437,7 +445,7 @@ class XdripPlugin @Inject constructor(
                         label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
                         else                                                                                                 -> null
                     }
-                    val useIdx = explicitOrderIdx ?: fallbackOffset++
+                    val useIdx = explicitIdx ?: fallbackOffset++
                     applyXdripInsulinFields(baseJson, mappedInsulinName, mappedInsulinName ?: notes, useIdx)
                     array.put(baseJson)
                 }
@@ -470,9 +478,9 @@ class XdripPlugin @Inject constructor(
         if (array.length() == 0) return
         rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} TRs ($progress)"))
         ToastUtils.infoToast(context, "xDrip送信: ${array.length()}件")
-        // 重複登録防止のため、治療データ専用アクション（NewTreatment）のみに一本化して送信
+        // xDrip+ 標準の Treatments 受信レシーバ（ACTION_NEW_FOOD + "treatments"）で確実に受信させる
         broadcast(
-            Intent("com.eveningoutpost.dexdrip.NewTreatment")
+            Intent(Intents.ACTION_NEW_FOOD)
                 .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                 .putExtras(Bundle().apply { putString("treatments", array.toString()) })
         )
