@@ -14,7 +14,6 @@ import androidx.preference.PreferenceScreen
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import app.aaps.core.data.configuration.Constants
-import app.aaps.core.data.model.Bolus
 import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.aps.Loop
@@ -374,8 +373,8 @@ class XdripPlugin @Inject constructor(
         val savedOrderStr = orderPrefs.getString("last_input_order", "") ?: ""
         val orderList = savedOrderStr.split(",").filter { it.isNotEmpty() }
 
-        fun getOrderIndex(bolus: Bolus): Int {
-            val n = bolus.notes ?: ""
+        fun getOrderIndex(pair: DataSyncSelector.PairBolus): Int {
+            val n = pair.value.notes ?: ""
             val typeKey = when {
                 n.contains("Ultra-Rapid", ignoreCase = true) -> "Ultra-Rapid"
                 n.contains("Rapid", ignoreCase = true)       -> "Rapid"
@@ -387,14 +386,14 @@ class XdripPlugin @Inject constructor(
         }
 
         val sortedPairs = dataPairs.sortedBy { pair ->
-            if (pair is DataSyncSelector.PairBolus) getOrderIndex(pair.value) else Int.MAX_VALUE
+            if (pair is DataSyncSelector.PairBolus) getOrderIndex(pair) else Int.MAX_VALUE
         }
 
         for (dataPair in sortedPairs) {
             if (dataPair is DataSyncSelector.PairBolus) {
                 val baseJson = dataPair.value.toJson(true, dateUtil)
                 val notes = dataPair.value.notes ?: ""
-                val explicitIdx = getOrderIndex(dataPair.value).takeIf { it != Int.MAX_VALUE }
+                val explicitIdx = getOrderIndex(dataPair).takeIf { it != Int.MAX_VALUE }
                 val matches = breakdownRegex.findAll(notes).toList()
 
                 fun applyXdripInsulinFields(targetJson: org.json.JSONObject, mappedName: String?, noteText: String, offsetIdx: Int) {
