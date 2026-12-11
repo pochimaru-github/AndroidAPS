@@ -82,14 +82,35 @@ class InsulinDialog : DialogFragmentWithDate() {
     private var customTimeEditText: EditText? = null
     private var isTresiba = false
 
+    // ユーザーが数値を入力（>0.0）した順番を保持（0.0に戻されたら自動削除）
+    private val inputOrderList = mutableListOf<String>()
+
     private val prefsName = "mdi_custom_insulin_prefs"
     private val keyIsTresiba = "basal_is_tresiba"
+
+    private fun updateInputOrder(typeKey: String, amount: Double) {
+        if (amount > 0.0) {
+            if (!inputOrderList.contains(typeKey)) {
+                inputOrderList.add(typeKey)
+            }
+        } else {
+            inputOrderList.remove(typeKey)
+        }
+    }
+
+    private fun syncAllInputOrders() {
+        if (_binding == null) return
+        updateInputOrder("Ultra-Rapid", SafeParse.stringToDouble(binding.insulin.text))
+        updateInputOrder("Rapid", SafeParse.stringToDouble(binding.carbs.text))
+        updateInputOrder("Regular", SafeParse.stringToDouble(regularPicker?.text ?: "0.0"))
+    }
 
     private val textWatcher: TextWatcher = object : TextWatcher {
         override fun afterTextChanged(s: Editable) {
             _binding?.let {
                 if (s.isEmpty()) s.append("0.0")
                 validateInputs()
+                syncAllInputOrders()
             }
         }
         override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
@@ -126,6 +147,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         savedInstanceState.putDouble("regularAmount", regularPicker?.value ?: 0.0)
         savedInstanceState.putDouble("basalAmount", basalPicker?.value ?: 0.0)
         savedInstanceState.putString("customTimeStr", customTimeEditText?.text?.toString() ?: "")
+        savedInstanceState.putStringArrayList("inputOrderList", ArrayList(inputOrderList))
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -141,6 +163,11 @@ class InsulinDialog : DialogFragmentWithDate() {
         val mdiStep = 0.5
         val sp = requireContext().getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         isTresiba = sp.getBoolean(keyIsTresiba, false)
+
+        inputOrderList.clear()
+        savedInstanceState?.getStringArrayList("inputOrderList")?.let {
+            inputOrderList.addAll(it)
+        }
 
         binding.insulinLabel.text = "Ultra-Rapid"
         binding.carbsLabel.text = "Rapid"
@@ -161,7 +188,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         binding.insulinLabel.setTextColor(labelTextColor)
         binding.carbsLabel.setTextColor(labelTextColor)
 
-        fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup, defaultStr: String = "0.0") {
+        fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup, typeKey: String?, defaultStr: String = "0.0") {
             for (i in 0 until pickerView.childCount) {
                 val c = pickerView.getChildAt(i)
                 if (c is EditText) {
@@ -183,11 +210,32 @@ class InsulinDialog : DialogFragmentWithDate() {
                             false
                         }
                     }
+                    // 通常タップ・フォーカス時は数値の全選択のみ行い、入力順（タイムスタンプ）は維持
                     c.setOnFocusChangeListener { v, hasFocus ->
-                        if (hasFocus && v is EditText) v.post { v.selectAll() }
+                        if (hasFocus && v is EditText) {
+                            v.post { v.selectAll() }
+                        }
                     }
                     c.setOnClickListener { v ->
-                        if (v is EditText) v.selectAll()
+                        if (v is EditText) {
+                            v.selectAll()
+                        }
+                    }
+                    // 長押し時のみ 0.0 にリセットして順番履歴から削除
+                    c.setOnLongClickListener { v ->
+                        if (v is EditText) {
+                            if (typeKey != null) {
+                                inputOrderList.remove(typeKey)
+                            }
+                            picker.value = 0.0
+                            if (v.text.toString() != "0.0") {
+                                v.setText("0.0")
+                            }
+                            v.post { v.selectAll() }
+                            true
+                        } else {
+                            false
+                        }
                     }
                     c.addTextChangedListener(object : TextWatcher {
                         override fun afterTextChanged(s: Editable) {
@@ -199,19 +247,20 @@ class InsulinDialog : DialogFragmentWithDate() {
                             } else if (abs(picker.value - typed) > 0.001) {
                                 picker.value = typed
                             }
+                            syncAllInputOrders()
                         }
                         override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
                         override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
                     })
                     if (c.text.isNullOrBlank()) c.setText(defaultStr)
                 } else if (c is ViewGroup) {
-                    fixPickerEditText(picker, c, defaultStr)
+                    fixPickerEditText(picker, c, typeKey, defaultStr)
                 }
             }
         }
 
-        fixPickerEditText(binding.insulin, binding.insulin)
-        fixPickerEditText(binding.carbs, binding.carbs)
+        fixPickerEditText(binding.insulin, binding.insulin, "Ultra-Rapid")
+        fixPickerEditText(binding.carbs, binding.carbs, "Rapid")
 
         val labelWidthPx = rh.dpToPx(120)
         val pickerWidthPx = rh.dpToPx(130)
@@ -221,7 +270,6 @@ class InsulinDialog : DialogFragmentWithDate() {
         val pad5 = rh.dpToPx(5)
         val rowTopMarginPx = rh.dpToPx(2)
 
-        // 既存1行目（Ultra-Rapid）と2行目（Rapid）の余白・配置を動的追加行と完全統一
         val insulinRow = binding.insulin.parent as? LinearLayout
         insulinRow?.apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -316,7 +364,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 setParams(initRegular, 0.0, maxInsulin, mdiStep, DecimalFormat("0.0"), false, binding.okcancel.ok, textWatcher)
                 value = initRegular
             }
-            fixPickerEditText(regP, regP)
+            fixPickerEditText(regP, regP, "Regular")
             regularPicker = regP
             rowsParent.addView(createXmlMatchedRow(regLabel, regP, createUnitTextView("U")), insertIdx)
 
@@ -361,7 +409,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 setParams(initBasal, 0.0, 100.0, mdiStep, DecimalFormat("0.0"), false, binding.okcancel.ok, textWatcher)
                 value = initBasal
             }
-            fixPickerEditText(basP, basP)
+            fixPickerEditText(basP, basP, null)
             basalPicker = basP
             rowsParent.addView(createXmlMatchedRow(basalContainer, basP, createUnitTextView("U")), insertIdx + 1)
 
@@ -412,6 +460,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, helpBtn), insertIdx + 2)
         }
 
+        syncAllInputOrders()
         binding.recordOnly.isChecked = true
         binding.recordOnlyLayout.visibility = View.GONE
         binding.insulinLabel.labelFor = binding.insulin.editTextId
@@ -435,7 +484,8 @@ class InsulinDialog : DialogFragmentWithDate() {
             ・インスリンの登録時刻は、空欄時は確定時刻の <b>1分前（-1分）</b>、時刻指定時は指定時刻の <b>1分前（-1分）</b> で記録されます（CALCULATE 画面のインスリン登録時刻と共通仕様）。<br/>
             ・未来の時刻は入力できません。<br/><br/>
             <b>■ 外部連携（xDrip+ / Nightscout）</b><br/>
-            ・複数種別を同時入力した場合、xDrip+ へは基準時刻の <b>-1分、-2分、-3分…</b> と過去方向へ1分ずつずらした接種時刻で種別ごとに分割登録されます（カーボ0分との重複や未来時刻化を防止）。
+            ・複数種別を同時入力した場合、<b>数値を入力した順番通りに</b> xDrip+ へ基準時刻の <b>-1分、-2分、-3分…</b> と過去方向へ1分ずつずらした接種時刻で分割登録されます。<br/>
+            ・通常タップで順番を保ったまま単位のみ修正でき、入力欄を <b>長押し</b>（または <code>0.0</code> に変更）すると順番履歴がリセットされます。
         """.trimIndent()
         OKDialog.show(act, "INSULIN 入力ヘルプ", HtmlHelper.fromHtml(helpHtml))
     }
@@ -540,6 +590,7 @@ class InsulinDialog : DialogFragmentWithDate() {
 
     override fun submit(): Boolean {
         if (_binding == null) return false
+        syncAllInputOrders()
         val ultraRaw = SafeParse.stringToDouble(binding.insulin.text)
         val rapidRaw = SafeParse.stringToDouble(binding.carbs.text)
         val regRaw = SafeParse.stringToDouble(regularPicker?.text ?: "0.0")
@@ -552,6 +603,19 @@ class InsulinDialog : DialogFragmentWithDate() {
 
         val totalSelected = ultraUnits + rapidUnits + regUnits + basalUnits
         val actions: LinkedList<String?> = LinkedList()
+
+        val activeOrderedTypes = inputOrderList.filter { type ->
+            when (type) {
+                "Ultra-Rapid" -> ultraUnits > 0.0
+                "Rapid" -> rapidUnits > 0.0
+                "Regular" -> regUnits > 0.0
+                else -> false
+            }
+        }
+        fun orderTagFor(type: String): String {
+            val idx = activeOrderedTypes.indexOf(type)
+            return if (idx >= 0) " [#${idx + 1}]" else ""
+        }
 
         if (ultraUnits > 0.0) {
             actions.add("Ultra-Rapid : " + "${decimalFormatter.to1Decimal(ultraUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
@@ -598,7 +662,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = ultraUnits
                             context = this@InsulinDialog.context
-                            notes = "Ultra-Rapid (MDI)"
+                            notes = "Ultra-Rapid (MDI)${orderTagFor("Ultra-Rapid")}"
                             timestamp = time
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Ultra-Rapid", 5 * 3600_000L, 45 * 60_000L)
@@ -610,7 +674,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
-                            notes = "Rapid (MDI)"
+                            notes = "Rapid (MDI)${orderTagFor("Rapid")}"
                             timestamp = time
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Rapid", 5 * 3600_000L, 75 * 60_000L)
@@ -622,7 +686,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = regUnits
                             context = this@InsulinDialog.context
-                            notes = "Regular (MDI)"
+                            notes = "Regular (MDI)${orderTagFor("Regular")}"
                             timestamp = time
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Regular", 7 * 3600_000L, 120 * 60_000L)
