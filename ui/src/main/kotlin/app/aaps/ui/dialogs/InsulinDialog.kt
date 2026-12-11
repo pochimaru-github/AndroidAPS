@@ -475,6 +475,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 text = "ⓘ"
                 setTextColor(labelTextColor)
                 textSize = 18f
+                typeface = android.graphics.Typeface.DEFAULT
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 minWidth = unitMinWidthPx
                 minimumWidth = unitMinWidthPx
