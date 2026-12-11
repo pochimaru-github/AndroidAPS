@@ -736,7 +736,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             activity?.let { activity ->
                 OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
                     // XdripPlugin 側で入力順（-1分, -2分, -3分）を参照できるよう SharedPreferences に保存
-                    requireContext().getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                    ctx.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
                         .edit()
                         .putString("last_input_order", activeOrderedTypes.joinToString(","))
                         .apply()
