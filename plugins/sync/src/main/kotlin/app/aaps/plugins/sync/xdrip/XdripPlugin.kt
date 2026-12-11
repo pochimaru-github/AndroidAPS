@@ -412,7 +412,7 @@ class XdripPlugin @Inject constructor(
                             val itemJson = org.json.JSONObject(baseJson.toString()).apply {
                                 put("insulin", units)
                             }
-                            applyXdripInsulinFields(itemJson, mappedName, "$rawType ${decimalFormatter.to1Decimal(units)}U", bolusIndexOffset)
+                            applyXdripInsulinFields(itemJson, mappedName, mappedName, bolusIndexOffset)
                             bolusIndexOffset++
                             array.put(itemJson)
                         }
@@ -427,7 +427,7 @@ class XdripPlugin @Inject constructor(
                         label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
                         else                                                                                                 -> null
                     }
-                    applyXdripInsulinFields(baseJson, mappedInsulinName, notes, bolusIndexOffset)
+                    applyXdripInsulinFields(baseJson, mappedInsulinName, mappedInsulinName ?: notes, bolusIndexOffset)
                     bolusIndexOffset++
                     array.put(baseJson)
                 }
