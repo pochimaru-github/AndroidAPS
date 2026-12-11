@@ -476,7 +476,6 @@ class XdripPlugin @Inject constructor(
         }
         if (array.length() == 0) return
         rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} TRs ($progress)"))
-        ToastUtils.infoToast(context, "xDrip送信: ${array.length()}件")
         // xDrip+ 標準の Treatments 受信レシーバ（ACTION_NEW_FOOD + "treatments"）で確実に受信させる
         broadcast(
             Intent(Intents.ACTION_NEW_FOOD)
