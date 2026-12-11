@@ -102,6 +102,15 @@ class WizardDialog : DaggerDialogFragment() {
     private var singleUltraUnits = 0.0
     private var singleRapidUnits = 0.0
     private var singleRegularUnits = 0.0
+    private val mixInputOrder = mutableListOf<String>()
+
+    private fun recordMixOrder(typeKey: String, value: Double) {
+        if (value > 0.0) {
+            if (!mixInputOrder.contains(typeKey)) mixInputOrder.add(typeKey)
+        } else {
+            mixInputOrder.remove(typeKey)
+        }
+    }
     private var speedMixBtn: android.widget.Button? = null
     private var threeColGrid: android.widget.LinearLayout? = null
     private var singleRapidPicker: app.aaps.core.ui.elements.NumberPicker? = null
@@ -367,13 +376,27 @@ class WizardDialog : DaggerDialogFragment() {
                     val novoRapidNow = calcNovoRapid
                     val humulinRNow = calcHumulinR
 
-                    // 空欄時・時刻指定時ともにインスリンは基準時刻の1分前、カーボは基準時刻そのまま
+                    // 空欄時・時刻指定時ともにインスリンは基準時刻の -1分, -2分, -3分（入力順）、カーボは基準時刻そのまま
                     val baseNowMs = System.currentTimeMillis()
                     val nowTs = (parsedCustomPastTs ?: baseNowMs) - 60_000L
+                    val activeTypes = mutableListOf<String>()
+                    if (lyumjevNow > 0.0) activeTypes.add("Ultra-Rapid")
+                    if (novoRapidNow > 0.0) activeTypes.add("Rapid")
+                    if (humulinRNow > 0.0) activeTypes.add("Regular")
+
+                    val orderedActive = mutableListOf<String>()
+                    mixInputOrder.forEach { if (activeTypes.contains(it) && !orderedActive.contains(it)) orderedActive.add(it) }
+                    activeTypes.forEach { if (!orderedActive.contains(it)) orderedActive.add(it) }
+
+                    fun timeForMixType(typeKey: String): Long {
+                        val idx = orderedActive.indexOf(typeKey).coerceAtLeast(0)
+                        return nowTs - (idx * 60_000L)
+                    }
+
                     val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                     if (lyumjevNow > 0.0) {
                         val bsLyumjev = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
+                            timestamp = timeForMixType("Ultra-Rapid"),
                             amount = lyumjevNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "Ultra-Rapid (MDI)",
@@ -394,7 +417,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                     if (novoRapidNow > 0.0) {
                         val bsNovoRapid = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
+                            timestamp = timeForMixType("Rapid"),
                             amount = novoRapidNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "Rapid (MDI)",
@@ -415,7 +438,7 @@ class WizardDialog : DaggerDialogFragment() {
                     }
                     if (humulinRNow > 0.0) {
                         val bsHumulinR = app.aaps.core.data.model.BS(
-                            timestamp = nowTs,
+                            timestamp = timeForMixType("Regular"),
                             amount = humulinRNow,
                             type = app.aaps.core.data.model.BS.Type.NORMAL,
                             notes = "Regular (MDI)",
@@ -612,6 +635,7 @@ class WizardDialog : DaggerDialogFragment() {
                 val parsed = SafeParse.stringToDouble(raw)
                 singleManualEdited = true
                 singleUltraUnits = floorToHalf(parsed.coerceIn(0.0, 50.0))
+                recordMixOrder("Ultra-Rapid", singleUltraUnits)
                 if (parsed < 0.0 || parsed > 50.0) {
                     isUpdatingPickers = true
                     binding.singleUltraPicker.value = singleUltraUnits
@@ -690,6 +714,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val parsed = SafeParse.stringToDouble(raw)
                     singleManualEdited = true
                     singleRapidUnits = floorToHalf(parsed.coerceIn(0.0, 50.0))
+                    recordMixOrder("Rapid", singleRapidUnits)
                     if (parsed < 0.0 || parsed > 50.0) {
                         isUpdatingPickers = true
                         rapidPicker.value = singleRapidUnits
@@ -709,6 +734,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val parsed = SafeParse.stringToDouble(raw)
                     singleManualEdited = true
                     singleRegularUnits = floorToHalf(parsed.coerceIn(0.0, 50.0))
+                    recordMixOrder("Regular", singleRegularUnits)
                     if (parsed < 0.0 || parsed > 50.0) {
                         isUpdatingPickers = true
                         regPicker.value = singleRegularUnits
@@ -918,10 +944,27 @@ class WizardDialog : DaggerDialogFragment() {
             .observeOn(aapsSchedulers.main)
             .subscribe({ calculateInsulin() }, fabricPrivacy::logException)
 
-        fun enableDirectInput(picker: app.aaps.core.ui.elements.NumberPicker) {
+        fun enableDirectInput(picker: app.aaps.core.ui.elements.NumberPicker, mixTypeKey: String? = null) {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
             if (editText != null) {
                 editText.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                if (mixTypeKey != null) {
+                    editText.setOnLongClickListener {
+                        singleManualEdited = true
+                        isUpdatingPickers = true
+                        picker.value = 0.0
+                        when (mixTypeKey) {
+                            "Ultra-Rapid" -> singleUltraUnits = 0.0
+                            "Rapid" -> singleRapidUnits = 0.0
+                            "Regular" -> singleRegularUnits = 0.0
+                        }
+                        recordMixOrder(mixTypeKey, 0.0)
+                        isUpdatingPickers = false
+                        calculateInsulin()
+                        ToastUtils.okToast(ctx, "$mixTypeKey を 0.0U にリセットしました")
+                        true
+                    }
+                }
                 editText.setOnEditorActionListener { v, actionId, event ->
                     val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
                         actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
@@ -1018,15 +1061,15 @@ class WizardDialog : DaggerDialogFragment() {
             binding.carbsInput,
             binding.correctionInput,
             binding.carbTimeInput,
-            binding.singleUltraPicker,
-            singleRapidPicker,
-            singleRegularPicker,
             binding.splitU1Picker,
             binding.splitU2Picker,
             binding.splitU3Picker,
             binding.splitT2Picker,
             binding.splitT3Picker
         ).forEach { enableDirectInput(it) }
+        enableDirectInput(binding.singleUltraPicker, "Ultra-Rapid")
+        singleRapidPicker?.let { enableDirectInput(it, "Rapid") }
+        singleRegularPicker?.let { enableDirectInput(it, "Regular") }
 
         // Splitモード内の日本語ラベルをすべて英語に統一（Delayの単位表記を省きヘルプで案内・ⓘヘルプダイアログは日本語のまま保持）
         fun localizeSplitLabelsToEnglish(v: View) {
@@ -1398,7 +1441,7 @@ class WizardDialog : DaggerDialogFragment() {
         val helpHtml = """
             <b>【Single（1回打ち・0.5U刻み）】</b><br/>
             ・<b>Ultra-Rapid（超々速効100%）</b>／<b>Rapid（超速効100%）</b>／<b>Regular（速効100%）</b>／<b>Mix（3種類混合配分）</b>を選択できます。<br/>
-            ・Mix選択時は「−／＋」または数値タップ（<code>.5</code>入力対応）で3種類の単位を自由に配分できます。<br/><br/>
+            ・Mix選択時は「−/＋」または数値タップ（<code>.5</code>入力対応）で3種類の単位を自由に配分でき、<b>入力した順番通りに -1分、-2分、-3分 と過去方向へ1分ずつずらして記録</b>されます（入力欄を<b>長押し</b>するとその項目のみ <code>0.0</code> にリセットして順番履歴から除外）。<br/><br/>
             <b>【Split（分割打ち・2〜3回分割）】</b><br/>
             ・Typeボタンをタップするごとに <b>Ultra-Rapid → Rapid → Regular</b> が切り替わります。<br/>
             ・Units（単位）・Delay（分後）は直接入力可能で、<b>Set Split Alarms</b> をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。<br/>
@@ -1500,10 +1543,17 @@ class WizardDialog : DaggerDialogFragment() {
                             singleUltraUnits = floorToHalf(totalPen * 0.5).coerceIn(0.0, totalPen)
                             singleRapidUnits = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
                             singleRegularUnits = 0.0
+                            mixInputOrder.clear()
+                            recordMixOrder("Ultra-Rapid", singleUltraUnits)
+                            recordMixOrder("Rapid", singleRapidUnits)
+                            recordMixOrder("Regular", singleRegularUnits)
                         } else {
                             singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, 50.0))
                             singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, 50.0))
                             singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, 50.0))
+                            recordMixOrder("Ultra-Rapid", singleUltraUnits)
+                            recordMixOrder("Rapid", singleRapidUnits)
+                            recordMixOrder("Regular", singleRegularUnits)
                         }
                         val mixSum = floorToHalf(singleUltraUnits + singleRapidUnits + singleRegularUnits)
                         setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
