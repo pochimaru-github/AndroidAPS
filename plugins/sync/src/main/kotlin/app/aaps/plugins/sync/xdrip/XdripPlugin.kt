@@ -441,25 +441,11 @@ class XdripPlugin @Inject constructor(
                 continue
             }
 
-            if (dataPair is DataSyncSelector.PairTherapyEvent) {
-                val teJson = dataPair.value.toJson(true, dateUtil)
-                val noteStr = dataPair.value.note ?: ""
-                val basalMatch = Regex("""(Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE).find(noteStr)
-                if (basalMatch != null) {
-                    val basalName = if (basalMatch.groupValues[1].equals("Tresiba", ignoreCase = true)) "Tresiba" else "Lantus"
-                    val basalUnits = basalMatch.groupValues[2].toDoubleOrNull() ?: 0.0
-                    if (basalUnits > 0.0) {
-                        applyXdripInsulinFields(teJson, basalName, basalUnits, basalName, dataPair.value.timestamp)
-                    }
-                }
-                array.put(teJson)
-                continue
-            }
-
             when (dataPair) {
                 is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
                 is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toJson(true, dateUtil, profileUtil)
+                is DataSyncSelector.PairTherapyEvent           -> dataPair.value.toJson(true, dateUtil)
                 is DataSyncSelector.PairTemporaryBasal         -> {
                     val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
                     dataPair.value.toJson(true, profile, dateUtil)
