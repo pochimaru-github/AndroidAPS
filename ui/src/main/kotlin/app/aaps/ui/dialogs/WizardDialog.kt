@@ -948,6 +948,15 @@ class WizardDialog : DaggerDialogFragment() {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
             if (editText != null) {
                 editText.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                editText.addTextChangedListener(object : TextWatcher {
+                    override fun afterTextChanged(s: Editable) {
+                        if (s.isEmpty() && !editText.hasFocus()) {
+                            editText.setText("0.0")
+                        }
+                    }
+                    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+                })
                 if (mixTypeKey != null) {
                     editText.setOnLongClickListener {
                         singleManualEdited = true
