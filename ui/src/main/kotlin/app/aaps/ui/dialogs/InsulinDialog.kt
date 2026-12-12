@@ -316,7 +316,16 @@ class InsulinDialog : DialogFragmentWithDate() {
                     c.addTextChangedListener(object : TextWatcher {
                         override fun afterTextChanged(s: Editable) {
                             val raw = s.toString().trim()
-                            if (raw.isEmpty() || raw == "-" || raw == "." || raw == "-.") return
+                            if (raw.isEmpty()) {
+                                if (!c.hasFocus()) {
+                                    c.setText(defaultStr)
+                                    if (typeKey != null) {
+                                        updateInputOrder(typeKey, 0.0)
+                                    }
+                                }
+                                return
+                            }
+                            if (raw == "-" || raw == "." || raw == "-.") return
                             val typed = SafeParse.stringToDouble(raw)
                             if (c.hasFocus()) {
                                 picker.currentValue = typed
@@ -785,16 +794,17 @@ class InsulinDialog : DialogFragmentWithDate() {
                         saveList.add(persistenceLayer.insertOrUpdateBolus(bolusReg, Action.BOLUS, Sources.InsulinDialog, "Regular ${decimalFormatter.to1Decimal(regUnits)}U").ignoreElement())
                     }
                     if (basalUnits > 0.0) {
-                        val noteTag = if (isTresiba) "Tresiba: ${decimalFormatter.to1Decimal(basalUnits)}U" else "Lantus: ${decimalFormatter.to1Decimal(basalUnits)}U"
+                        val basalTs = timeForType("Basal")
+                        val basalName = if (isTresiba) "Tresiba" else "Lantus"
+                        val noteTag = "[${dateUtil.timeString(basalTs)}] $basalName: ${decimalFormatter.to1Decimal(basalUnits)}U"
                         val teBasal = TE(
-                            timestamp = timeForType("Basal"),
+                            timestamp = basalTs,
                             type = TE.Type.NOTE,
                             note = noteTag,
                             glucoseUnit = profileUtil.units
                         )
                         saveList.add(persistenceLayer.insertOrUpdateTherapyEvent(teBasal).ignoreElement())
                     }
-
                     if (saveList.isNotEmpty()) {
                         val appSaver = CompositeDisposable()
                         appSaver += Completable.merge(saveList)
