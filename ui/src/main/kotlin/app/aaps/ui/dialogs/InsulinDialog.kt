@@ -796,7 +796,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                     if (basalUnits > 0.0) {
                         val basalTs = timeForType("Basal")
                         val basalName = if (isTresiba) "Tresiba" else "Lantus"
-                        val noteTag = "[${dateUtil.timeString(basalTs)}] $basalName: ${decimalFormatter.to1Decimal(basalUnits)}U"
+                        val noteTag = "$basalName: ${decimalFormatter.to1Decimal(basalUnits)}U"
                         val teBasal = TE(
                             timestamp = basalTs,
                             type = TE.Type.NOTE,
