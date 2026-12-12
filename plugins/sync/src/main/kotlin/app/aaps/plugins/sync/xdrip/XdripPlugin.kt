@@ -369,39 +369,43 @@ class XdripPlugin @Inject constructor(
         var breakdownOffset = 0
         val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
 
+        fun applyXdripInsulinFields(
+            targetJson: org.json.JSONObject,
+            mappedName: String?,
+            units: Double,
+            noteText: String,
+            targetTs: Long
+        ) {
+            if (mappedName != null && units > 0.0) {
+                val injArray = JSONArray().put(
+                    org.json.JSONObject().apply {
+                        put("insulin", mappedName)
+                        put("units", units)
+                    }
+                )
+                // トップレベルの "insulin" を除去し insulinInjections のみにすることで
+                // xDrip+ 側がデフォルト(5h)ではなく各インスリン固有の作用カーブ(Actrapid等)を計算するようにする
+                targetJson.remove("insulin")
+                targetJson.put("insulinInjections", injArray.toString())
+                targetJson.put("insulinName", mappedName)
+                targetJson.put("insulinType", mappedName)
+                targetJson.put("eventType", mappedName)
+            }
+            targetJson.put("notes", noteText)
+            targetJson.put("mills", targetTs)
+            targetJson.put("date", targetTs)
+            targetJson.put("created_at", dateUtil.toISOString(targetTs))
+            val keyTag = mappedName ?: "bolus"
+            val uid = "mdi_${targetTs}_$keyTag"
+            targetJson.put("_id", uid)
+            targetJson.put("uuid", uid)
+        }
+
         for (dataPair in dataPairs) {
             if (dataPair is DataSyncSelector.PairBolus) {
                 val baseJson = dataPair.value.toJson(true, dateUtil)
                 val notes = dataPair.value.notes ?: ""
                 val matches = breakdownRegex.findAll(notes).toList()
-
-                fun applyXdripInsulinFields(
-                    targetJson: org.json.JSONObject,
-                    mappedName: String?,
-                    units: Double,
-                    noteText: String,
-                    targetTs: Long
-                ) {
-                    if (mappedName != null && units > 0.0) {
-                        val injArray = JSONArray().put(
-                            org.json.JSONObject().apply {
-                                put("insulin", mappedName)
-                                put("units", units)
-                            }
-                        )
-                        targetJson.put("insulinInjections", injArray.toString())
-                        targetJson.put("insulinName", mappedName)
-                        targetJson.put("insulinType", mappedName)
-                    }
-                    targetJson.put("notes", noteText)
-                    targetJson.put("mills", targetTs)
-                    targetJson.put("date", targetTs)
-                    targetJson.put("created_at", dateUtil.toISOString(targetTs))
-                    val keyTag = mappedName ?: "bolus"
-                    val uid = "mdi_${targetTs}_$keyTag"
-                    targetJson.put("_id", uid)
-                    targetJson.put("uuid", uid)
-                }
 
                 if (matches.isNotEmpty()) {
                     matches.forEach { m ->
@@ -416,9 +420,7 @@ class XdripPlugin @Inject constructor(
                                 rawType.equals("Lantus", ignoreCase = true)      -> "Lantus"
                                 else                                             -> rawType
                             }
-                            val itemJson = org.json.JSONObject(baseJson.toString()).apply {
-                                put("insulin", units)
-                            }
+                            val itemJson = org.json.JSONObject(baseJson.toString())
                             val shiftedTs = dataPair.value.timestamp - (breakdownOffset++ * 60_000L)
                             applyXdripInsulinFields(itemJson, mappedName, units, mappedName, shiftedTs)
                             array.put(itemJson)
@@ -441,12 +443,25 @@ class XdripPlugin @Inject constructor(
                 continue
             }
 
+            if (dataPair is DataSyncSelector.PairTherapyEvent) {
+                val teJson = dataPair.value.toJson(true, dateUtil)
+                val noteStr = dataPair.value.note ?: ""
+                val basalMatch = Regex("""(Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE).find(noteStr)
+                if (basalMatch != null) {
+                    val basalName = if (basalMatch.groupValues[1].equals("Tresiba", ignoreCase = true)) "Tresiba" else "Lantus"
+                    val basalUnits = basalMatch.groupValues[2].toDoubleOrNull() ?: 0.0
+                    if (basalUnits > 0.0) {
+                        applyXdripInsulinFields(teJson, basalName, basalUnits, basalName, dataPair.value.timestamp)
+                    }
+                }
+                array.put(teJson)
+                continue
+            }
+
             when (dataPair) {
                 is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
                 is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toJson(true, dateUtil, profileUtil)
-                is DataSyncSelector.PairTherapyEvent           -> dataPair.value.toJson(true, dateUtil)
-
                 is DataSyncSelector.PairTemporaryBasal         -> {
                     val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
                     dataPair.value.toJson(true, profile, dateUtil)
