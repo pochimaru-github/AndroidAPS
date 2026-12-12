@@ -383,9 +383,7 @@ class XdripPlugin @Inject constructor(
                         put("units", units)
                     }
                 )
-                // トップレベルの "insulin" を除去し insulinInjections のみにすることで
-                // xDrip+ 側がデフォルト(5h)ではなく各インスリン固有の作用カーブ(Actrapid等)を計算するようにする
-                targetJson.remove("insulin")
+                targetJson.put("insulin", units)
                 targetJson.put("insulinInjections", injArray.toString())
                 targetJson.put("insulinName", mappedName)
                 targetJson.put("insulinType", mappedName)
