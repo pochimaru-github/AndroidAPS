@@ -180,7 +180,7 @@ class DataSyncSelectorV3 @Inject constructor(
                 }
               b.ids.nightscoutId != null && b.id != maxId -> {
                   val bolusNotes = b.notes ?: ""
-                  if (bolusNotes == "Ultra-Rapid (MDI)" || bolusNotes == "Rapid (MDI)" || bolusNotes == "Regular (MDI)") {
+                  if (bolusNotes.endsWith("(MDI)")) {
                       aapsLogger.info(LTag.NSCLIENT, "Skipping individual MDI Bolus update: $maxId ($bolusNotes)")
                       confirmLastBolusIdIfGreater(maxId)
                   } else {
@@ -231,17 +231,16 @@ class DataSyncSelectorV3 @Inject constructor(
             val orderedGroup = group.sortedBy { insulinCategoryOrder(it.first) }
             val rep = orderedGroup.first().first
             val totalAmt = orderedGroup.sumOf { it.first.amount }
-            val timeStr = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(rep.timestamp))
             val detailStr = if (orderedGroup.size >= 2) {
                 orderedGroup.joinToString(" + ") { (b, _) ->
-                    val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus").removeSuffix(" (MDI)")
+                    val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus").removeSuffix(" (MDI)").trim()
                     "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U"
                 }
             } else {
-                val lbl = rep.icfg?.insulinLabel
-                if (!lbl.isNullOrBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", rep.amount)}U" else (rep.notes ?: "")
+                val lbl = rep.icfg?.insulinLabel ?: (rep.notes ?: "").removeSuffix(" (MDI)").trim()
+                if (lbl.isNotBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", rep.amount)}U" else ""
             }
-            val breakdownNotes = if (detailStr.isNotBlank()) "[$timeStr] $detailStr" else "[$timeStr]"
+            val breakdownNotes = detailStr
             val combinedBs = rep.copy(
                 amount = totalAmt,
                 notes = breakdownNotes,
