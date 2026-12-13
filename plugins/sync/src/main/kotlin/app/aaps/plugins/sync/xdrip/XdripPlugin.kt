@@ -476,15 +476,17 @@ class XdripPlugin @Inject constructor(
                   dataPair.value.toJson(true, profile, dateUtil)
               }
 
-              is DataSyncSelector.PairProfileSwitch          -> dataPair.value.toJson(true, dateUtil, decimalFormatter)
-              is DataSyncSelector.PairEffectiveProfileSwitch -> dataPair.value.toJson(true, dateUtil)
-              is DataSyncSelector.PairRunningMode            -> dataPair.value.toJson(true, dateUtil)
-              else                                           -> null
-          }?.let {
-              array.put(it)
-          }
-
+            is DataSyncSelector.PairProfileSwitch          -> dataPair.value.toJson(true, dateUtil, decimalFormatter)
+            is DataSyncSelector.PairEffectiveProfileSwitch -> dataPair.value.toJson(true, dateUtil)
+            is DataSyncSelector.PairRunningMode            -> dataPair.value.toJson(true, dateUtil)
+            else                                           -> null
+        }?.let {
+            array.put(it)
+        }
+      }
+        
         if (array.length() == 0) return
+
         rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} TRs ($progress)"))
         // xDrip+ 標準の Treatments 受信レシーバ（ACTION_NEW_FOOD + "treatments"）で確実に受信させる
         broadcast(
