@@ -542,37 +542,40 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
             // 1. 持効型インスリン（Lantus 24h / Tresiba 42h）の薬物動態カーブを動的に計算しグラフ完全右端まで描画
             try {
-                val graphMaxX = viewport.getMaxX(false).let { if (it.isNaN() || it <= 0.0) displayEndTime.toDouble() else it }
-                val rightEdgeMs = maxOf(displayEndTime, graphMaxX.toLong())
-                    val maxDurMs = 42 * 3600_000L
+                val rightEdgeMs = displayEndTime
+                val maxDurMs = 42 * 3600_000L
 
                 val events = ArrayList<app.aaps.core.data.model.TE>()
-                for (m in persistenceLayer.javaClass.methods) {
-                    if (m.name.contains("TherapyEvent", ignoreCase = true) &&
-                        m.parameterTypes.size >= 2 &&
-                        m.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                        m.parameterTypes[1] == Long::class.javaPrimitiveType
-                    ) {
-                        try {
-                            val rawRes = when (m.parameterTypes.size) {
-                                2 -> m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs)
-                                3 -> if (m.parameterTypes[2] == Boolean::class.javaPrimitiveType)
-                                    m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false)
-                                else null
-                                else -> null
-                            }
-                            val listRes = when (rawRes) {
-                                is List<*> -> rawRes
-                                is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
-                                is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
-                                else -> null
-                            }
-                            if (listRes != null) {
-                                @Suppress("UNCHECKED_CAST")
-                                events.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
-                                if (events.isNotEmpty()) break
-                            }
-                        } catch (_: Exception) {}
+                try {
+                    val directTe = persistenceLayer.getTherapyEventsFromTimeToTime(overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false)
+                    events.addAll(directTe)
+                } catch (_: Exception) {
+                    for (m in persistenceLayer.javaClass.methods) {
+                        if (m.name.contains("TherapyEvent", ignoreCase = true) &&
+                            m.parameterTypes.size >= 2 &&
+                            m.parameterTypes[0] == Long::class.javaPrimitiveType &&
+                            m.parameterTypes[1] == Long::class.javaPrimitiveType
+                        ) {
+                            try {
+                                val rawRes = when (m.parameterTypes.size) {
+                                    2 -> m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs)
+                                    3 -> if (m.parameterTypes[2] == Boolean::class.javaPrimitiveType)
+                                        m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false)
+                                    else null
+                                    else -> null
+                                }
+                                val listRes = when (rawRes) {
+                                    is List<*> -> rawRes
+                                    is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                                    is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                                    else -> null
+                                }
+                                if (!listRes.isNullOrEmpty()) {
+                                    events.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
+                                    break
+                                }
+                            } catch (_: Exception) {}
+                        }
                     }
                 }
 
@@ -605,7 +608,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val r = (elapsedHours - d.peakHours) / (d.durHours - d.peakHours)
                         kotlin.math.cos(r * Math.PI / 2.0).coerceAtLeast(0.0)
                     }
-                    // 平均高さ係数（sin前半 + cos後半の積分平均は 0.35*(peak/dur) + (2/PI)*(1 - 0.35*(peak/dur)) 近似）
                     val avgFactor = 0.6366 + 0.35 * (d.peakHours / d.durHours) * 0.3634
                     return (d.units / (d.durHours * avgFactor)) * shape
                 }
@@ -640,10 +642,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             rateList.add(Pair(ts, sumRate))
                         }
 
-                        // 固定スケール（0.15 U/h を基準高さ）にし、グラフの完全な底辺（0.0）から描画
+                        // 固定スケール（0.15 U/h を基準高さ）にし、グラフの完全な底辺（0.0）から山なりに描画
                         val fixedRefRate = 0.15
                         val basalBandMaxHeight = baseMaxY * 0.22
                         val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                        // 投与開始点が画面内にある場合は底辺(0.0)から立ち上げる
+                        if (firstStartMs >= overviewData.fromTime) {
+                            basalPoints.add(com.jjoe64.graphview.series.DataPoint(firstStartMs.toDouble(), 0.0))
+                        }
                         for ((ts, r) in rateList) {
                             val ratio = (r / fixedRefRate).coerceIn(0.0, 1.5)
                             val yVal = if (r <= 0.0) 0.0 else ratio * basalBandMaxHeight
@@ -652,7 +658,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (basalPoints.size >= 2) {
                             val longBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints.toTypedArray()).apply {
                                 color = android.graphics.Color.parseColor("#1976D2")
-                                thickness = 2
+                                thickness = 3
                                 isDrawBackground = true
                                 backgroundColor = android.graphics.Color.argb(145, 21, 101, 192)
                             }
