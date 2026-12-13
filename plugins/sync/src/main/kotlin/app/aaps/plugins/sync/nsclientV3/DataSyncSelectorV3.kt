@@ -187,14 +187,66 @@ class DataSyncSelectorV3 @Inject constructor(
                     aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Loaded from NS: $maxId")
                     confirmLastBolusIdIfGreater(maxId)
                 }
-            b.ids.nightscoutId != null && b.id != maxId -> {
+            b.id != maxId -> {
                 val bolusNotes = b.notes ?: ""
                 if (bolusNotes.contains("(MDI)")) {
-                    aapsLogger.info(LTag.NSCLIENT, "Skipping individual MDI Bolus update: $maxId ($bolusNotes)")
-                    confirmLastBolusIdIfGreater(maxId)
-                } else {
+                    if (!b.isValid) {
+                        val mixTag = Regex("""#mix_\d+""").find(bolusNotes)?.value
+                        if (mixTag != null) {
+                            val allMembers = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
+                                .filter { (it.notes ?: "").contains(mixTag) }
+                            val nsIds = allMembers.firstOrNull { it.ids.nightscoutId != null }?.ids ?: b.ids
+                            if (nsIds.nightscoutId != null) {
+                                val activeSiblings = allMembers.filter { it.isValid && it.id != b.id }
+                                if (activeSiblings.isEmpty()) {
+                                    val delBolus = b.copy(isValid = false, ids = nsIds)
+                                    val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(delBolus, maxId), "$startId/$lastDbId") == true
+                                    if (updated) confirmLastBolusIdIfGreater(maxId) else return
+                                } else {
+                                    val orderedSibs = activeSiblings.sortedBy { sib ->
+                                        val lbl = sib.icfg?.insulinLabel ?: (sib.notes ?: "")
+                                        when {
+                                            lbl.contains("Ultra-Rapid", ignoreCase = true) -> 0
+                                            lbl.contains("Regular", ignoreCase = true)     -> 2
+                                            lbl.contains("Rapid", ignoreCase = true)       -> 1
+                                            else                                           -> 3
+                                        }
+                                    }
+                                    val repSib = orderedSibs.first()
+                                    val remAmt = orderedSibs.sumOf { it.amount }
+                                    val remDetail = orderedSibs.joinToString(" + ") { sib ->
+                                        val clean = (sib.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").removeSuffix(" (MDI)").trim()
+                                        val lbl = sib.icfg?.insulinLabel ?: clean
+                                        "$lbl ${String.format(java.util.Locale.US, "%.1f", sib.amount)}U"
+                                    }
+                                    val updBolus = repSib.copy(
+                                        amount = remAmt,
+                                        notes = remDetail,
+                                        icfg = null,
+                                        ids = nsIds
+                                    )
+                                    val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(updBolus, maxId), "$startId/$lastDbId") == true
+                                    if (updated) confirmLastBolusIdIfGreater(maxId) else return
+                                }
+                            } else {
+                                confirmLastBolusIdIfGreater(maxId)
+                            }
+                        } else if (b.ids.nightscoutId != null) {
+                            val delBolus = b.copy(isValid = false)
+                            val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(delBolus, maxId), "$startId/$lastDbId") == true
+                            if (updated) confirmLastBolusIdIfGreater(maxId) else return
+                        } else {
+                            confirmLastBolusIdIfGreater(maxId)
+                        }
+                    } else {
+                        aapsLogger.info(LTag.NSCLIENT, "Skipping individual MDI Bolus update: $maxId ($bolusNotes)")
+                        confirmLastBolusIdIfGreater(maxId)
+                    }
+                } else if (b.ids.nightscoutId != null) {
                     val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(b, maxId), "$startId/$lastDbId") == true
                     if (updated) confirmLastBolusIdIfGreater(maxId) else return
+                } else {
+                    confirmLastBolusIdIfGreater(maxId)
                 }
             }
               b.ids.nightscoutId == null -> {
