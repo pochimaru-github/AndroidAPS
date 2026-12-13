@@ -158,6 +158,15 @@ class DataSyncSelectorV3 @Inject constructor(
         queueCounter.bolusesRemaining = lastDbId - startId
         rxBus.send(EventNSClientUpdateGuiQueue())
 
+        // Mix投与（2本連続DB登録）の途中で1本目だけが単独送信される競合を防ぐため、直近作成レコードがあれば2秒待機
+        val preCheck = persistenceLayer.getNextSyncElementBolus(startId).blockingGet()
+        if (preCheck != null && preCheck.first.ids.nightscoutId == null) {
+            val ageMs = dateUtil.now() - preCheck.first.timestamp
+            if (ageMs in 0L..10_000L) {
+                kotlinx.coroutines.delay(2_000L)
+            }
+        }
+
         val pendingList = ArrayList<Pair<app.aaps.core.data.model.BS, Long>>()
         var scanId = startId
         while (true) {
