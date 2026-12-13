@@ -656,7 +656,7 @@ class NSClientV3Plugin @Inject constructor(
           // 合算送信済みの個別MDIボーラス（notesが "(MDI)" で終わるもの）による上書きUPDATEを抑止
           if (operation == Operation.UPDATE && dataPair is DataSyncSelector.PairBolus) {
               val bolusNotes = dataPair.value.notes ?: ""
-              if (bolusNotes == "Ultra-Rapid (MDI)" || bolusNotes == "Rapid (MDI)" || bolusNotes == "Regular (MDI)") {
+              if (bolusNotes.endsWith("(MDI)")) {
                   return true
               }
           }
