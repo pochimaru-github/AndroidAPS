@@ -167,6 +167,14 @@ class DataSyncSelectorV3 @Inject constructor(
             }
         }
 
+        val preCheck = persistenceLayer.getNextSyncElementBolus(startId).blockingGet()
+        if (preCheck != null && preCheck.first.ids.nightscoutId == null) {
+            val ageMs = dateUtil.now() - preCheck.first.timestamp
+            if (ageMs in 0L..5_000L) {
+                kotlinx.coroutines.delay(1_500L)
+            }
+        }
+
         val pendingList = ArrayList<Pair<app.aaps.core.data.model.BS, Long>>()
         var scanId = startId
         while (true) {
@@ -218,7 +226,10 @@ class DataSyncSelectorV3 @Inject constructor(
         val grouped = ArrayList<MutableList<Pair<app.aaps.core.data.model.BS, Long>>>()
         for (item in sortedCreate) {
             val lastGroup = grouped.lastOrNull()
-            if (lastGroup != null && kotlin.math.abs(item.first.timestamp - lastGroup.first().first.timestamp) <= 15_000L) {
+            val isBothMdi = (item.first.notes ?: "").endsWith("(MDI)") &&
+                (lastGroup?.firstOrNull()?.first?.notes ?: "").endsWith("(MDI)")
+            val windowMs = if (isBothMdi) 180_000L else 15_000L
+            if (lastGroup != null && kotlin.math.abs(item.first.timestamp - lastGroup.first().first.timestamp) <= windowMs) {
                 lastGroup.add(item)
             } else {
                 grouped.add(mutableListOf(item))
