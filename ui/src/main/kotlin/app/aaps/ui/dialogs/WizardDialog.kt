@@ -393,70 +393,71 @@ class WizardDialog : DaggerDialogFragment() {
                         return nowTs - (idx * 60_000L)
                     }
 
-                    val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
-                    if (lyumjevNow > 0.0) {
-                        val bsLyumjev = app.aaps.core.data.model.BS(
-                            timestamp = timeForMixType("Ultra-Rapid"),
-                            amount = lyumjevNow,
-                            type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "Ultra-Rapid (MDI)",
-                            icfg = app.aaps.core.data.model.ICfg(
-                                insulinLabel = "Ultra-Rapid",
-                                insulinEndTime = 5 * 3600_000L,
-                                peak = 45 * 60_000L
-                            )
-                        ).apply { isValid = true }
-                        saveList.add(
-                            persistenceLayer.insertOrUpdateBolus(
-                                bolus = bsLyumjev,
-                                action = app.aaps.core.data.ue.Action.BOLUS,
-                                source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U"
-                            ).ignoreElement()
-                        )
-                    }
-                    if (novoRapidNow > 0.0) {
-                        val bsNovoRapid = app.aaps.core.data.model.BS(
-                            timestamp = timeForMixType("Rapid"),
-                            amount = novoRapidNow,
-                            type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "Rapid (MDI)",
-                            icfg = app.aaps.core.data.model.ICfg(
-                                insulinLabel = "Rapid",
-                                insulinEndTime = 5 * 3600_000L,
-                                peak = 75 * 60_000L
-                            )
-                        ).apply { isValid = true }
-                        saveList.add(
-                            persistenceLayer.insertOrUpdateBolus(
-                                bolus = bsNovoRapid,
-                                action = app.aaps.core.data.ue.Action.BOLUS,
-                                source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
-                            ).ignoreElement()
-                        )
-                    }
-                    if (humulinRNow > 0.0) {
-                        val bsHumulinR = app.aaps.core.data.model.BS(
-                            timestamp = timeForMixType("Regular"),
-                            amount = humulinRNow,
-                            type = app.aaps.core.data.model.BS.Type.NORMAL,
-                            notes = "Regular (MDI)",
-                            icfg = app.aaps.core.data.model.ICfg(
-                                insulinLabel = "Regular",
-                                insulinEndTime = 7 * 3600_000L,
-                                peak = 120 * 60_000L
-                            )
-                        ).apply { isValid = true }
-                        saveList.add(
-                            persistenceLayer.insertOrUpdateBolus(
-                                bolus = bsHumulinR,
-                                action = app.aaps.core.data.ue.Action.BOLUS,
-                                source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
-                            ).ignoreElement()
-                        )
-                    }
+                  val mixGroupTag = if (orderedActive.size >= 2) " #mix_$baseNowMs" else ""
+                  val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
+                  if (lyumjevNow > 0.0) {
+                      val bsLyumjev = app.aaps.core.data.model.BS(
+                          timestamp = timeForMixType("Ultra-Rapid"),
+                          amount = lyumjevNow,
+                          type = app.aaps.core.data.model.BS.Type.NORMAL,
+                          notes = "Ultra-Rapid (MDI)$mixGroupTag",
+                          icfg = app.aaps.core.data.model.ICfg(
+                              insulinLabel = "Ultra-Rapid",
+                              insulinEndTime = 5 * 3600_000L,
+                              peak = 45 * 60_000L
+                          )
+                      ).apply { isValid = true }
+                      saveList.add(
+                          persistenceLayer.insertOrUpdateBolus(
+                              bolus = bsLyumjev,
+                              action = app.aaps.core.data.ue.Action.BOLUS,
+                              source = app.aaps.core.data.ue.Sources.WizardDialog,
+                              note = "Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U"
+                          ).ignoreElement()
+                      )
+                  }
+                  if (novoRapidNow > 0.0) {
+                      val bsNovoRapid = app.aaps.core.data.model.BS(
+                          timestamp = timeForMixType("Rapid"),
+                          amount = novoRapidNow,
+                          type = app.aaps.core.data.model.BS.Type.NORMAL,
+                          notes = "Rapid (MDI)$mixGroupTag",
+                          icfg = app.aaps.core.data.model.ICfg(
+                              insulinLabel = "Rapid",
+                              insulinEndTime = 5 * 3600_000L,
+                              peak = 75 * 60_000L
+                          )
+                      ).apply { isValid = true }
+                      saveList.add(
+                          persistenceLayer.insertOrUpdateBolus(
+                              bolus = bsNovoRapid,
+                              action = app.aaps.core.data.ue.Action.BOLUS,
+                              source = app.aaps.core.data.ue.Sources.WizardDialog,
+                              note = "Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
+                          ).ignoreElement()
+                      )
+                  }
+                  if (humulinRNow > 0.0) {
+                      val bsHumulinR = app.aaps.core.data.model.BS(
+                          timestamp = timeForMixType("Regular"),
+                          amount = humulinRNow,
+                          type = app.aaps.core.data.model.BS.Type.NORMAL,
+                          notes = "Regular (MDI)$mixGroupTag",
+                          icfg = app.aaps.core.data.model.ICfg(
+                              insulinLabel = "Regular",
+                              insulinEndTime = 7 * 3600_000L,
+                              peak = 120 * 60_000L
+                          )
+                      ).apply { isValid = true }
+                      saveList.add(
+                          persistenceLayer.insertOrUpdateBolus(
+                              bolus = bsHumulinR,
+                              action = app.aaps.core.data.ue.Action.BOLUS,
+                              source = app.aaps.core.data.ue.Sources.WizardDialog,
+                              note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
+                          ).ignoreElement()
+                      )
+                  }
 
                     val saveBolusesAndDismiss = {
                         if (saveList.isNotEmpty()) {
