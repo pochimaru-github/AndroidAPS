@@ -729,10 +729,15 @@ class NSClientV3Plugin @Inject constructor(
                         dataPair.value.ids.nightscoutId = it
                         storeDataForDb.addToNsIdTemporaryTargets(dataPair.value)
                     }
-                    is DataSyncSelector.PairTherapyEvent           -> {
-                        dataPair.value.ids.nightscoutId = it
-                        storeDataForDb.addToNsIdTherapyEvents(dataPair.value)
-                    }
+              is DataSyncSelector.PairTherapyEvent           -> {
+                  val rawNote = dataPair.value.note ?: ""
+                  val teForNs = if (rawNote.contains("Lantus", ignoreCase = true) || rawNote.contains("Tresiba", ignoreCase = true)) {
+                      dataPair.value.copy(note = rawNote.replace(Regex("""\s*[:：]\s*"""), " ").trim())
+                  } else {
+                      dataPair.value
+                  }
+                  teForNs.toNSTherapyEvent()
+              }
                     is DataSyncSelector.PairTemporaryBasal         -> {
                         dataPair.value.ids.nightscoutId = it
                         storeDataForDb.addToNsIdTemporaryBasals(dataPair.value)
