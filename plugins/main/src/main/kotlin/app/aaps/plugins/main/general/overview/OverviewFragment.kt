@@ -559,109 +559,109 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 else null
                                 else -> null
                             }
-                            val listRes = when (rawRes) {
-                                is List<*> -> rawRes
-                                is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
-                                is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
-                                is io.reactivex.rxjava3.core.Flowable<*> -> rawRes.blockingFirst() as? List<*>
-                                is io.reactivex.rxjava3.core.Observable<*> -> rawRes.blockingFirst() as? List<*>
-                                else -> null
-                            }
-                            if (!listRes.isNullOrEmpty()) {
-                                events.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
-                                break
-                            }
-                        } catch (_: Exception) {}
-                    }
-                }
+                          val listRes = when (rawRes) {
+                              is List<*> -> rawRes
+                              is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                              is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                              is io.reactivex.rxjava3.core.Flowable<*> -> rawRes.blockingFirst() as? List<*>
+                              is io.reactivex.rxjava3.core.Observable<*> -> rawRes.blockingFirst() as? List<*>
+                              else -> null
+                          }
+                          if (!listRes.isNullOrEmpty()) {
+                              events.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
+                              break
+                          }
+                      } catch (_: Exception) {}
+                  }
+              }
 
-                data class LongActingDose(val startMs: Long, val units: Double, val durHours: Double, val peakHours: Double)
-                val doses = ArrayList<LongActingDose>()
-                for (ev in events) {
-                    val noteStr = ev.note ?: continue
-                    val isLantus = noteStr.startsWith("Lantus:", ignoreCase = true)
-                    val isTresiba = noteStr.startsWith("Tresiba:", ignoreCase = true)
-                    if (isLantus || isTresiba) {
-                        val numStr = noteStr.substringAfter(":").replace("U", "", ignoreCase = true).trim()
-                        val units = numStr.toDoubleOrNull() ?: 0.0
-                        if (units > 0.0) {
-                            if (isTresiba) {
-                                doses.add(LongActingDose(ev.timestamp, units, 42.0, 12.0))
-                            } else {
-                                doses.add(LongActingDose(ev.timestamp, units, 24.0, 8.0))
-                            }
-                        }
-                    }
-                }
+              data class LongActingDose(val startMs: Long, val units: Double, val durHours: Double, val peakHours: Double)
+              val doses = ArrayList<LongActingDose>()
+              for (ev in events) {
+                  val noteStr = ev.note ?: continue
+                  val isLantus = noteStr.startsWith("Lantus:", ignoreCase = true)
+                  val isTresiba = noteStr.startsWith("Tresiba:", ignoreCase = true)
+                  if (isLantus || isTresiba) {
+                      val numStr = noteStr.substringAfter(":").replace("U", "", ignoreCase = true).trim()
+                      val units = numStr.toDoubleOrNull() ?: 0.0
+                      if (units > 0.0) {
+                          if (isTresiba) {
+                              doses.add(LongActingDose(ev.timestamp, units, 42.0, 12.0))
+                          } else {
+                              doses.add(LongActingDose(ev.timestamp, units, 24.0, 8.0))
+                          }
+                      }
+                  }
+              }
 
-                // 投与直後 0.0 からピーク時間（Lantus 8h / Tresiba 12h）で頂点をとり作用終了時に 0.0 へ戻る山なりレート関数（面積＝units）
-                fun calcLongActingRate(d: LongActingDose, elapsedHours: Double): Double {
-                    if (elapsedHours <= 0.0 || elapsedHours >= d.durHours) return 0.0
-                    val shape = if (elapsedHours <= d.peakHours) {
-                        val r = elapsedHours / d.peakHours
-                        kotlin.math.sin(r * Math.PI / 2.0)
-                    } else {
-                        val r = (elapsedHours - d.peakHours) / (d.durHours - d.peakHours)
-                        kotlin.math.cos(r * Math.PI / 2.0).coerceAtLeast(0.0)
-                    }
-                    val avgFactor = 2.0 / Math.PI
-                    return (d.units / (d.durHours * avgFactor)) * shape
-                }
+              // 投与直後 0.0 からピーク時間（Lantus 8h / Tresiba 12h）で頂点をとり作用終了時に 0.0 へ戻る山なりレート関数（面積＝units）
+              fun calcLongActingRate(d: LongActingDose, elapsedHours: Double): Double {
+                  if (elapsedHours <= 0.0 || elapsedHours >= d.durHours) return 0.0
+                  val shape = if (elapsedHours <= d.peakHours) {
+                      val r = elapsedHours / d.peakHours
+                      kotlin.math.sin(r * Math.PI / 2.0)
+                  } else {
+                      val r = (elapsedHours - d.peakHours) / (d.durHours - d.peakHours)
+                      kotlin.math.cos(r * Math.PI / 2.0).coerceAtLeast(0.0)
+                  }
+                  val avgFactor = 2.0 / Math.PI
+                  return (d.units / (d.durHours * avgFactor)) * shape
+              }
 
-                val nowMs = dateUtil.now()
-                var nowSumRate = 0.0
-                for (d in doses) {
-                    nowSumRate += calcLongActingRate(d, (nowMs - d.startMs) / 3600_000.0)
-                }
-                currentMdiBasalRate = nowSumRate
-                binding.infoLayout.baseBasal.text = "${decimalFormatter.to2Decimal(nowSumRate)} U/h"
+              val nowMs = dateUtil.now()
+              var nowSumRate = 0.0
+              for (d in doses) {
+                  nowSumRate += calcLongActingRate(d, (nowMs - d.startMs) / 3600_000.0)
+              }
+              currentMdiBasalRate = nowSumRate
+              binding.infoLayout.baseBasal.text = "${decimalFormatter.to2Decimal(nowSumRate)} U/h"
 
-                if (showLongActingBasal && doses.isNotEmpty()) {
-                    val firstStartMs = doses.minOf { it.startMs }
-                    val plotStartMs = maxOf(overviewData.fromTime, firstStartMs)
-                    if (plotStartMs < rightEdgeMs) {
-                        val stepMs = 15 * 60 * 1000L
-                        val timePoints = ArrayList<Long>()
-                        var curT = plotStartMs
-                        while (curT < rightEdgeMs) {
-                            timePoints.add(curT)
-                            curT += stepMs
-                        }
-                        timePoints.add(rightEdgeMs)
+              if (showLongActingBasal && doses.isNotEmpty()) {
+                  val firstStartMs = doses.minOf { it.startMs }
+                  val plotStartMs = maxOf(overviewData.fromTime, firstStartMs)
+                  if (plotStartMs < rightEdgeMs) {
+                      val stepMs = 15 * 60 * 1000L
+                      val timePoints = ArrayList<Long>()
+                      var curT = plotStartMs
+                      while (curT < rightEdgeMs) {
+                          timePoints.add(curT)
+                          curT += stepMs
+                      }
+                      timePoints.add(rightEdgeMs)
 
-                        val rateList = ArrayList<Pair<Long, Double>>()
-                        for (ts in timePoints) {
-                            var sumRate = 0.0
-                            for (d in doses) {
-                                sumRate += calcLongActingRate(d, (ts - d.startMs) / 3600_000.0)
-                            }
-                            rateList.add(Pair(ts, sumRate))
-                        }
+                      val rateList = ArrayList<Pair<Long, Double>>()
+                      for (ts in timePoints) {
+                          var sumRate = 0.0
+                          for (d in doses) {
+                              sumRate += calcLongActingRate(d, (ts - d.startMs) / 3600_000.0)
+                          }
+                          rateList.add(Pair(ts, sumRate))
+                      }
 
-                        // 固定基準スケール（0.70 U/h 基準・天井クリップなし）で製剤間のレート差と山なり形状をそのまま描画
-                        val fixedRefRate = 0.70
-                        val basalBandMaxHeight = baseMaxY * 0.28
-                        val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
-                        if (firstStartMs >= overviewData.fromTime) {
-                            basalPoints.add(com.jjoe64.graphview.series.DataPoint(firstStartMs.toDouble(), 0.0))
-                        }
-                        for ((ts, r) in rateList) {
-                            if (ts == firstStartMs && firstStartMs >= overviewData.fromTime) continue
-                            val ratio = (r / fixedRefRate).coerceAtLeast(0.0)
-                            val yVal = if (r <= 0.0) 0.0 else ratio * basalBandMaxHeight
-                            basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
-                        }
-                        if (basalPoints.size >= 2) {
-                            val longBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints.toTypedArray()).apply {
-                                color = android.graphics.Color.parseColor("#1976D2")
-                                thickness = 3
-                                isDrawBackground = true
-                                backgroundColor = android.graphics.Color.argb(145, 21, 101, 192)
-                            }
-                            binding.graphsLayout.bgGraph.addSeries(longBasalSeries)
-                        }
-                    }
-                }
+                      // 固定基準スケール（0.70 U/h 基準・天井クリップなし）で製剤間のレート差と山なり形状をそのまま描画
+                      val fixedRefRate = 0.70
+                      val basalBandMaxHeight = baseMaxY * 0.28
+                      val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                      if (firstStartMs >= overviewData.fromTime) {
+                          basalPoints.add(com.jjoe64.graphview.series.DataPoint(firstStartMs.toDouble(), 0.0))
+                      }
+                      for ((ts, r) in rateList) {
+                          if (ts == firstStartMs && firstStartMs >= overviewData.fromTime) continue
+                          val ratio = (r / fixedRefRate).coerceAtLeast(0.0)
+                          val yVal = if (r <= 0.0) 0.0 else ratio * basalBandMaxHeight
+                          basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
+                      }
+                      if (basalPoints.size >= 2) {
+                          val longBasalSeries = com.jjoe64.graphview.series.LineGraphSeries(basalPoints.toTypedArray()).apply {
+                              color = android.graphics.Color.parseColor("#1976D2")
+                              thickness = 3
+                              isDrawBackground = true
+                              backgroundColor = android.graphics.Color.argb(145, 21, 101, 192)
+                          }
+                          binding.graphsLayout.bgGraph.addSeries(longBasalSeries)
+                      }
+                  }
+              }
             } catch (_: Exception) {}
 
             // 2. 目標血糖値ライン（黄緑線）を右端まで延長
