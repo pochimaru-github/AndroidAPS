@@ -187,71 +187,77 @@ class DataSyncSelectorV3 @Inject constructor(
                     aapsLogger.info(LTag.NSCLIENT, "Ignoring Bolus. Loaded from NS: $maxId")
                     confirmLastBolusIdIfGreater(maxId)
                 }
-              b.ids.nightscoutId != null && b.id != maxId -> {
-                  val bolusNotes = b.notes ?: ""
-                  if (bolusNotes.endsWith("(MDI)")) {
-                      aapsLogger.info(LTag.NSCLIENT, "Skipping individual MDI Bolus update: $maxId ($bolusNotes)")
-                      confirmLastBolusIdIfGreater(maxId)
-                  } else {
-                      val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(b, maxId), "$startId/$lastDbId") == true
-                      if (updated) confirmLastBolusIdIfGreater(maxId) else return
-                  }
-              }
-                b.ids.nightscoutId == null -> {
-                    toCreate.add(item)
-                }
-                else -> {
+            b.ids.nightscoutId != null && b.id != maxId -> {
+                val bolusNotes = b.notes ?: ""
+                if (bolusNotes.contains("(MDI)")) {
+                    aapsLogger.info(LTag.NSCLIENT, "Skipping individual MDI Bolus update: $maxId ($bolusNotes)")
                     confirmLastBolusIdIfGreater(maxId)
+                } else {
+                    val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(b, maxId), "$startId/$lastDbId") == true
+                    if (updated) confirmLastBolusIdIfGreater(maxId) else return
                 }
             }
-        }
+              b.ids.nightscoutId == null -> {
+                  toCreate.add(item)
+              }
+              else -> {
+                  confirmLastBolusIdIfGreater(maxId)
+              }
+          }
+      }
 
-        val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
-        for (b in recentBoluses) {
-            if (b.isValid && b.ids.nightscoutId == null && !seenIds.contains(b.id) && b.id > startId) {
-                toCreate.add(Pair(b, b.id))
-                seenIds.add(b.id)
-            }
-        }
+      val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
+      for (b in recentBoluses) {
+          if (b.isValid && b.ids.nightscoutId == null && !seenIds.contains(b.id) && b.id > startId) {
+              toCreate.add(Pair(b, b.id))
+              seenIds.add(b.id)
+          }
+      }
 
-        val sortedCreate = toCreate.sortedBy { it.first.timestamp }
-        val grouped = ArrayList<MutableList<Pair<app.aaps.core.data.model.BS, Long>>>()
-        for (item in sortedCreate) {
-            val lastGroup = grouped.lastOrNull()
-            val isBothMdi = (item.first.notes ?: "").endsWith("(MDI)") &&
-                (lastGroup?.firstOrNull()?.first?.notes ?: "").endsWith("(MDI)")
-            val windowMs = if (isBothMdi) 180_000L else 15_000L
-            if (lastGroup != null && kotlin.math.abs(item.first.timestamp - lastGroup.first().first.timestamp) <= windowMs) {
-                lastGroup.add(item)
-            } else {
-                grouped.add(mutableListOf(item))
-            }
-        }
+      val sortedCreate = toCreate.sortedBy { it.first.timestamp }
+      val grouped = ArrayList<MutableList<Pair<app.aaps.core.data.model.BS, Long>>>()
+      val mixTagRegex = Regex("""#mix_\d+""")
+      fun extractMixTag(note: String?): String? = mixTagRegex.find(note ?: "")?.value
 
-        fun insulinCategoryOrder(b: app.aaps.core.data.model.BS): Int {
-            val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "")
-            return when {
-                lbl.contains("Ultra-Rapid", ignoreCase = true) -> 0
-                lbl.contains("Regular", ignoreCase = true)     -> 2
-                lbl.contains("Rapid", ignoreCase = true)       -> 1
-                else                                           -> 3
-            }
-        }
+      for (item in sortedCreate) {
+          val itemTag = extractMixTag(item.first.notes)
+          val existingGroup = if (itemTag != null) {
+              grouped.firstOrNull { grp -> extractMixTag(grp.first().first.notes) == itemTag }
+          } else null
 
-        for (group in grouped) {
-            if (isPaused) return
-            val orderedGroup = group.sortedBy { insulinCategoryOrder(it.first) }
-            val rep = orderedGroup.first().first
-            val totalAmt = orderedGroup.sumOf { it.first.amount }
-            val detailStr = if (orderedGroup.size >= 2) {
-                orderedGroup.joinToString(" + ") { (b, _) ->
-                    val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus").removeSuffix(" (MDI)").trim()
-                    "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U"
-                }
-            } else {
-                val lbl = rep.icfg?.insulinLabel ?: (rep.notes ?: "").removeSuffix(" (MDI)").trim()
-                if (lbl.isNotBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", rep.amount)}U" else ""
-            }
+          if (existingGroup != null) {
+              existingGroup.add(item)
+          } else {
+              grouped.add(mutableListOf(item))
+          }
+      }
+
+      fun insulinCategoryOrder(b: app.aaps.core.data.model.BS): Int {
+          val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "")
+          return when {
+              lbl.contains("Ultra-Rapid", ignoreCase = true) -> 0
+              lbl.contains("Regular", ignoreCase = true)     -> 2
+              lbl.contains("Rapid", ignoreCase = true)       -> 1
+              else                                           -> 3
+          }
+      }
+
+      for (group in grouped) {
+          if (isPaused) return
+          val orderedGroup = group.sortedBy { insulinCategoryOrder(it.first) }
+          val rep = orderedGroup.first().first
+          val totalAmt = orderedGroup.sumOf { it.first.amount }
+          val detailStr = if (orderedGroup.size >= 2) {
+              orderedGroup.joinToString(" + ") { (b, _) ->
+                  val cleanNote = (b.notes ?: "Bolus").replace(mixTagRegex, "").removeSuffix(" (MDI)").trim()
+                  val lbl = b.icfg?.insulinLabel ?: cleanNote
+                  "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U"
+              }
+          } else {
+              val cleanNote = (rep.notes ?: "").replace(mixTagRegex, "").removeSuffix(" (MDI)").trim()
+              val lbl = rep.icfg?.insulinLabel ?: cleanNote
+              if (lbl.isNotBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", rep.amount)}U" else ""
+          }
             val breakdownNotes = detailStr
             val combinedBs = rep.copy(
                 amount = totalAmt,
