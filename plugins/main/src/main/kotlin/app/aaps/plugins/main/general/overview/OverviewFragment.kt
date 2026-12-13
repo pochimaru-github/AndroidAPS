@@ -563,8 +563,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 is List<*> -> rawRes
                                 is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
                                 is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
-                                is io.reactivex.rxjava3.core.Flowable<*> -> rawRes.blockingFirst(emptyList<Any>()) as? List<*>
-                                is io.reactivex.rxjava3.core.Observable<*> -> rawRes.blockingFirst(emptyList<Any>()) as? List<*>
+                                is io.reactivex.rxjava3.core.Flowable<*> -> rawRes.blockingFirst() as? List<*>
+                                is io.reactivex.rxjava3.core.Observable<*> -> rawRes.blockingFirst() as? List<*>
                                 else -> null
                             }
                             if (!listRes.isNullOrEmpty()) {
@@ -594,17 +594,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                 }
 
-                // 立ち上がり・ゆるやかなピーク・減衰を表す薬物動態レート関数（面積＝units になるよう正規化）
+                // 投与直後 0.0 からピーク時間（Lantus 8h / Tresiba 12h）で頂点をとり作用終了時に 0.0 へ戻る山なりレート関数（面積＝units）
                 fun calcLongActingRate(d: LongActingDose, elapsedHours: Double): Double {
-                    if (elapsedHours < 0.0 || elapsedHours > d.durHours) return 0.0
+                    if (elapsedHours <= 0.0 || elapsedHours >= d.durHours) return 0.0
                     val shape = if (elapsedHours <= d.peakHours) {
                         val r = elapsedHours / d.peakHours
-                        0.35 + 0.65 * kotlin.math.sin(r * Math.PI / 2.0)
+                        kotlin.math.sin(r * Math.PI / 2.0)
                     } else {
                         val r = (elapsedHours - d.peakHours) / (d.durHours - d.peakHours)
                         kotlin.math.cos(r * Math.PI / 2.0).coerceAtLeast(0.0)
                     }
-                    val avgFactor = 0.6366 + 0.35 * (d.peakHours / d.durHours) * 0.3634
+                    val avgFactor = 2.0 / Math.PI
                     return (d.units / (d.durHours * avgFactor)) * shape
                 }
 
@@ -638,16 +638,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             rateList.add(Pair(ts, sumRate))
                         }
 
-                        // 固定スケール（0.15 U/h を基準高さ）にし、グラフの完全な底辺（0.0）から山なりに描画
-                        val fixedRefRate = 0.15
-                        val basalBandMaxHeight = baseMaxY * 0.22
+                        // 固定基準スケール（0.70 U/h 基準・天井クリップなし）で製剤間のレート差と山なり形状をそのまま描画
+                        val fixedRefRate = 0.70
+                        val basalBandMaxHeight = baseMaxY * 0.28
                         val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
-                        // 投与開始点が画面内にある場合は底辺(0.0)から立ち上げる
                         if (firstStartMs >= overviewData.fromTime) {
                             basalPoints.add(com.jjoe64.graphview.series.DataPoint(firstStartMs.toDouble(), 0.0))
                         }
                         for ((ts, r) in rateList) {
-                            val ratio = (r / fixedRefRate).coerceIn(0.0, 1.5)
+                            if (ts == firstStartMs && firstStartMs >= overviewData.fromTime) continue
+                            val ratio = (r / fixedRefRate).coerceAtLeast(0.0)
                             val yVal = if (r <= 0.0) 0.0 else ratio * basalBandMaxHeight
                             basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
                         }
