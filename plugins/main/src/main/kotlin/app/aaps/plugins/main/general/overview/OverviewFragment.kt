@@ -546,36 +546,32 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val maxDurMs = 42 * 3600_000L
 
                 val events = ArrayList<app.aaps.core.data.model.TE>()
-                try {
-                    val directTe = persistenceLayer.getTherapyEventsFromTimeToTime(overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false)
-                    events.addAll(directTe)
-                } catch (_: Exception) {
-                    for (m in persistenceLayer.javaClass.methods) {
-                        if (m.name.contains("TherapyEvent", ignoreCase = true) &&
-                            m.parameterTypes.size >= 2 &&
-                            m.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                            m.parameterTypes[1] == Long::class.javaPrimitiveType
-                        ) {
-                            try {
-                                val rawRes = when (m.parameterTypes.size) {
-                                    2 -> m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs)
-                                    3 -> if (m.parameterTypes[2] == Boolean::class.javaPrimitiveType)
-                                        m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false)
-                                    else null
-                                    else -> null
-                                }
-                                val listRes = when (rawRes) {
-                                    is List<*> -> rawRes
-                                    is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
-                                    is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
-                                    else -> null
-                                }
-                                if (!listRes.isNullOrEmpty()) {
-                                    events.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
-                                    break
-                                }
-                            } catch (_: Exception) {}
-                        }
+                for (m in persistenceLayer.javaClass.methods) {
+                    val pTypes = m.parameterTypes
+                    val isLong0 = pTypes.isNotEmpty() && (pTypes[0] == Long::class.javaPrimitiveType || pTypes[0] == java.lang.Long::class.java)
+                    val isLong1 = pTypes.size >= 2 && (pTypes[1] == Long::class.javaPrimitiveType || pTypes[1] == java.lang.Long::class.java)
+                    if (m.name.contains("TherapyEvent", ignoreCase = true) && isLong0 && isLong1) {
+                        try {
+                            val rawRes = when (pTypes.size) {
+                                2 -> m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs)
+                                3 -> if (pTypes[2] == Boolean::class.javaPrimitiveType || pTypes[2] == java.lang.Boolean::class.java)
+                                    m.invoke(persistenceLayer, overviewData.fromTime - maxDurMs, rightEdgeMs + maxDurMs, false)
+                                else null
+                                else -> null
+                            }
+                            val listRes = when (rawRes) {
+                                is List<*> -> rawRes
+                                is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                                is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                                is io.reactivex.rxjava3.core.Flowable<*> -> rawRes.blockingFirst(emptyList<Any>()) as? List<*>
+                                is io.reactivex.rxjava3.core.Observable<*> -> rawRes.blockingFirst(emptyList<Any>()) as? List<*>
+                                else -> null
+                            }
+                            if (!listRes.isNullOrEmpty()) {
+                                events.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
+                                break
+                            }
+                        } catch (_: Exception) {}
                     }
                 }
 
