@@ -637,8 +637,16 @@ class NSClientV3Plugin @Inject constructor(
                     }
                 }
                 is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toNSBolusWizard()
-                is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toNSTemporaryTarget()
-                is DataSyncSelector.PairTherapyEvent           -> dataPair.value.toNSTherapyEvent()
+              is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toNSTemporaryTarget()
+              is DataSyncSelector.PairTherapyEvent           -> {
+                  val rawNote = dataPair.value.note ?: ""
+                  val teForNs = if (rawNote.contains("Lantus", ignoreCase = true) || rawNote.contains("Tresiba", ignoreCase = true)) {
+                      dataPair.value.copy(note = rawNote.replace(Regex("""\s*[:：]\s*"""), " ").trim())
+                  } else {
+                      dataPair.value
+                  }
+                  teForNs.toNSTherapyEvent()
+              }
                 is DataSyncSelector.PairTemporaryBasal         -> profile?.let { dataPair.value.toNSTemporaryBasal(it) } ?: return true
                 is DataSyncSelector.PairExtendedBolus          -> profile?.let { dataPair.value.toNSExtendedBolus(it) } ?: return true
                 is DataSyncSelector.PairProfileSwitch          -> dataPair.value.toNSProfileSwitch(dateUtil, decimalFormatter)
@@ -725,23 +733,18 @@ class NSClientV3Plugin @Inject constructor(
                         dataPair.value.ids.nightscoutId = it
                         storeDataForDb.addToNsIdBolusCalculatorResults(dataPair.value)
                     }
-                    is DataSyncSelector.PairTemporaryTarget        -> {
-                        dataPair.value.ids.nightscoutId = it
-                        storeDataForDb.addToNsIdTemporaryTargets(dataPair.value)
-                    }
-              is DataSyncSelector.PairTherapyEvent           -> {
-                  val rawNote = dataPair.value.note ?: ""
-                  val teForNs = if (rawNote.contains("Lantus", ignoreCase = true) || rawNote.contains("Tresiba", ignoreCase = true)) {
-                      dataPair.value.copy(note = rawNote.replace(Regex("""\s*[:：]\s*"""), " ").trim())
-                  } else {
-                      dataPair.value
+                  is DataSyncSelector.PairTemporaryTarget        -> {
+                      dataPair.value.ids.nightscoutId = it
+                      storeDataForDb.addToNsIdTemporaryTargets(dataPair.value)
                   }
-                  teForNs.toNSTherapyEvent()
-              }
-                    is DataSyncSelector.PairTemporaryBasal         -> {
-                        dataPair.value.ids.nightscoutId = it
-                        storeDataForDb.addToNsIdTemporaryBasals(dataPair.value)
-                    }
+                  is DataSyncSelector.PairTherapyEvent           -> {
+                      dataPair.value.ids.nightscoutId = it
+                      storeDataForDb.addToNsIdTherapyEvents(dataPair.value)
+                  }
+                  is DataSyncSelector.PairTemporaryBasal         -> {
+                      dataPair.value.ids.nightscoutId = it
+                      storeDataForDb.addToNsIdTemporaryBasals(dataPair.value)
+                  }
                     is DataSyncSelector.PairExtendedBolus          -> {
                         dataPair.value.ids.nightscoutId = it
                         storeDataForDb.addToNsIdExtendedBoluses(dataPair.value)
