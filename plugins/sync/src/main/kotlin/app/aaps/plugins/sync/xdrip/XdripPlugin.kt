@@ -441,29 +441,49 @@ class XdripPlugin @Inject constructor(
                 continue
             }
 
-            when (dataPair) {
-                is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
-                is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
-                is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toJson(true, dateUtil, profileUtil)
-                is DataSyncSelector.PairTherapyEvent           -> dataPair.value.toJson(true, dateUtil)
-                is DataSyncSelector.PairTemporaryBasal         -> {
-                    val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
-                    dataPair.value.toJson(true, profile, dateUtil)
-                }
+          when (dataPair) {
+              is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
+              is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
+              is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toJson(true, dateUtil, profileUtil)
+              is DataSyncSelector.PairTherapyEvent           -> {
+                  val teJson = dataPair.value.toJson(true, dateUtil)
+                  val noteText = dataPair.value.note ?: ""
+                  if (noteText.contains("Lantus", ignoreCase = true) || noteText.contains("Tresiba", ignoreCase = true)) {
+                      val cleanNote = noteText.replace(Regex("""\s*[:：]\s*"""), " ").trim()
+                      val ts = dataPair.value.timestamp
+                      val uid = "mdi_basal_${ts}_${cleanNote.replace(" ", "_")}"
+                      teJson.remove("insulin")
+                      teJson.remove("insulinInjections")
+                      teJson.remove("insulinName")
+                      teJson.remove("insulinType")
+                      teJson.put("eventType", "Note")
+                      teJson.put("notes", cleanNote)
+                      teJson.put("mills", ts)
+                      teJson.put("date", ts)
+                      teJson.put("created_at", dateUtil.toISOString(ts))
+                      teJson.put("_id", uid)
+                      teJson.put("uuid", uid)
+                  }
+                  teJson
+              }
+              is DataSyncSelector.PairTemporaryBasal         -> {
+                  val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
+                  dataPair.value.toJson(true, profile, dateUtil)
+              }
 
-                is DataSyncSelector.PairExtendedBolus          -> {
-                    val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
-                    dataPair.value.toJson(true, profile, dateUtil)
-                }
+              is DataSyncSelector.PairExtendedBolus          -> {
+                  val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
+                  dataPair.value.toJson(true, profile, dateUtil)
+              }
 
-                is DataSyncSelector.PairProfileSwitch          -> dataPair.value.toJson(true, dateUtil, decimalFormatter)
-                is DataSyncSelector.PairEffectiveProfileSwitch -> dataPair.value.toJson(true, dateUtil)
-                is DataSyncSelector.PairRunningMode            -> dataPair.value.toJson(true, dateUtil)
-                else                                           -> null
-            }?.let {
-                array.put(it)
-            }
-        }
+              is DataSyncSelector.PairProfileSwitch          -> dataPair.value.toJson(true, dateUtil, decimalFormatter)
+              is DataSyncSelector.PairEffectiveProfileSwitch -> dataPair.value.toJson(true, dateUtil)
+              is DataSyncSelector.PairRunningMode            -> dataPair.value.toJson(true, dateUtil)
+              else                                           -> null
+          }?.let {
+              array.put(it)
+          }
+
         if (array.length() == 0) return
         rxBus.send(EventXdripNewLog("SENDING", "Sent ${array.length()} TRs ($progress)"))
         // xDrip+ 標準の Treatments 受信レシーバ（ACTION_NEW_FOOD + "treatments"）で確実に受信させる
