@@ -514,9 +514,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val showActiveInsulin = mainGraphFlags?.getOrNull(4) ?: true
 
             graphData.addBgReadings(showPredictions, context)
-            if (showLongActingBasal) {
-                graphData.addBasals()
-            }
             if (showTreatments) {
                 graphData.addTreatments(context)
             }
@@ -638,9 +635,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                           rateList.add(Pair(ts, sumRate))
                       }
 
-                      // 固定基準スケール（0.70 U/h 基準・天井クリップなし）で製剤間のレート差と山なり形状をそのまま描画
+                      // Y軸最大値（200〜320等）が変わっても引き伸ばされない固定の高さスケール（mg/dL単位の固定高さ）
                       val fixedRefRate = 0.70
-                      val basalBandMaxHeight = baseMaxY * 0.28
+                      val fixedBandMgdl = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 55.0 else 55.0 * Constants.MGDL_TO_MMOLL
+                      val basalBandMaxHeight = fixedBandMgdl
                       val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                       if (firstStartMs >= overviewData.fromTime) {
                           basalPoints.add(com.jjoe64.graphview.series.DataPoint(firstStartMs.toDouble(), 0.0))
@@ -835,15 +833,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val scaledY = baseMinY + (iobAtT / maxIobScale) * bandHeight
                     futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(baseMinY)))
                     t += stepMs
-                }
-                if (showPredictedIob && futurePoints.size >= 2) {
-                    val futureIobSeries = com.jjoe64.graphview.series.LineGraphSeries(futurePoints.toTypedArray()).apply {
-                        color = android.graphics.Color.parseColor("#29B6F6")
-                        thickness = 5
-                        isDrawBackground = true
-                        backgroundColor = android.graphics.Color.argb(65, 41, 182, 246)
-                    }
-                    binding.graphsLayout.bgGraph.addSeries(futureIobSeries)
                 }
 
                 if (showActiveInsulin && (boluses.isNotEmpty() || baseIob > 0.0)) {
