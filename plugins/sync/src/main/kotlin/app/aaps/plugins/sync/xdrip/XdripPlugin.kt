@@ -369,77 +369,59 @@ class XdripPlugin @Inject constructor(
         var breakdownOffset = 0
         val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
 
-        fun applyXdripInsulinFields(
-            targetJson: org.json.JSONObject,
-            mappedName: String?,
-            units: Double,
-            noteText: String,
-            targetTs: Long
-        ) {
-            if (mappedName != null && units > 0.0) {
-                val injArray = JSONArray().put(
-                    org.json.JSONObject().apply {
-                        put("insulin", mappedName)
-                        put("units", units)
-                    }
-                )
-                targetJson.put("insulin", units)
-                targetJson.put("insulinInjections", injArray)
-                targetJson.put("insulinName", mappedName)
-                targetJson.put("insulinType", mappedName)
-                targetJson.put("eventType", "Meal Bolus")
-            }
-            targetJson.put("notes", noteText)
-            targetJson.put("mills", targetTs)
-            targetJson.put("date", targetTs)
-            targetJson.put("created_at", dateUtil.toISOString(targetTs))
-            val keyTag = mappedName ?: "bolus"
-            val uid = "mdi_${targetTs}_$keyTag"
-            targetJson.put("_id", uid)
-            targetJson.put("uuid", uid)
-        }
+      fun sendSingleInsulinToXdrip(mappedName: String?, units: Double, noteText: String, targetTs: Long) {
+          if (units <= 0.0) return
+          val addIntent = Intent("com.eveningoutpost.dexdrip.ADD_TREATMENT").apply {
+              addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+              putExtra("insulin", units)
+              putExtra("timestamp", targetTs)
+              if (mappedName != null) {
+                  putExtra("insulinType", mappedName)
+              }
+              if (noteText.isNotBlank()) {
+                  putExtra("notes", noteText)
+              }
+          }
+          broadcast(addIntent)
+      }
 
-        for (dataPair in dataPairs) {
-            if (dataPair is DataSyncSelector.PairBolus) {
-                val baseJson = dataPair.value.toJson(true, dateUtil)
-                val notes = dataPair.value.notes ?: ""
-                val matches = breakdownRegex.findAll(notes).toList()
+      for (dataPair in dataPairs) {
+          if (dataPair is DataSyncSelector.PairBolus) {
+              val notes = dataPair.value.notes ?: ""
+              val matches = breakdownRegex.findAll(notes).toList()
 
-                if (matches.isNotEmpty()) {
-                    matches.forEach { m ->
-                        val rawType = m.groupValues[1]
-                        val units = m.groupValues[2].toDoubleOrNull() ?: 0.0
-                        if (units > 0.0) {
-                            val mappedName = when {
-                                rawType.equals("Ultra-Rapid", ignoreCase = true) -> "FIASP"
-                                rawType.equals("Rapid", ignoreCase = true)       -> "Novorapid"
-                                rawType.equals("Regular", ignoreCase = true)     -> "Actrapid"
-                                rawType.equals("Tresiba", ignoreCase = true)     -> "Tresiba"
-                                rawType.equals("Lantus", ignoreCase = true)      -> "Lantus"
-                                else                                             -> rawType
-                            }
-                            val itemJson = org.json.JSONObject(baseJson.toString())
-                            val shiftedTs = dataPair.value.timestamp - (breakdownOffset++ * 60_000L)
-                            applyXdripInsulinFields(itemJson, mappedName, units, mappedName, shiftedTs)
-                            array.put(itemJson)
-                        }
-                    }
-                } else {
-                    val label = dataPair.value.icfg?.insulinLabel ?: ""
-                    val mappedInsulinName = when {
-                        label.contains("Ultra-Rapid", ignoreCase = true) || notes.contains("Ultra-Rapid", ignoreCase = true) -> "FIASP"
-                        label.contains("Rapid", ignoreCase = true) || notes.contains("Rapid", ignoreCase = true)             -> "Novorapid"
-                        label.contains("Regular", ignoreCase = true) || notes.contains("Regular", ignoreCase = true)         -> "Actrapid"
-                        label.contains("Tresiba", ignoreCase = true) || notes.contains("Tresiba", ignoreCase = true)         -> "Tresiba"
-                        label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
-                        else                                                                                                 -> null
-                    }
-                    val units = dataPair.value.amount
-                    applyXdripInsulinFields(baseJson, mappedInsulinName, units, mappedInsulinName ?: notes, dataPair.value.timestamp)
-                    array.put(baseJson)
-                }
-                continue
-            }
+              if (matches.isNotEmpty()) {
+                  matches.forEach { m ->
+                      val rawType = m.groupValues[1]
+                      val units = m.groupValues[2].toDoubleOrNull() ?: 0.0
+                      if (units > 0.0) {
+                          val mappedName = when {
+                              rawType.equals("Ultra-Rapid", ignoreCase = true) -> "FIASP"
+                              rawType.equals("Rapid", ignoreCase = true)       -> "Novorapid"
+                              rawType.equals("Regular", ignoreCase = true)     -> "Actrapid"
+                              rawType.equals("Tresiba", ignoreCase = true)     -> "Tresiba"
+                              rawType.equals("Lantus", ignoreCase = true)      -> "Lantus"
+                              else                                             -> rawType
+                          }
+                          val shiftedTs = dataPair.value.timestamp - (breakdownOffset++ * 60_000L)
+                          sendSingleInsulinToXdrip(mappedName, units, mappedName, shiftedTs)
+                      }
+                  }
+              } else {
+                  val label = dataPair.value.icfg?.insulinLabel ?: ""
+                  val mappedInsulinName = when {
+                      label.contains("Ultra-Rapid", ignoreCase = true) || notes.contains("Ultra-Rapid", ignoreCase = true) -> "FIASP"
+                      label.contains("Rapid", ignoreCase = true) || notes.contains("Rapid", ignoreCase = true)             -> "Novorapid"
+                      label.contains("Regular", ignoreCase = true) || notes.contains("Regular", ignoreCase = true)         -> "Actrapid"
+                      label.contains("Tresiba", ignoreCase = true) || notes.contains("Tresiba", ignoreCase = true)         -> "Tresiba"
+                      label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
+                      else                                                                                                 -> null
+                  }
+                  val units = dataPair.value.amount
+                  sendSingleInsulinToXdrip(mappedInsulinName, units, mappedInsulinName ?: notes, dataPair.value.timestamp)
+              }
+              continue
+          }
 
           when (dataPair) {
               is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
