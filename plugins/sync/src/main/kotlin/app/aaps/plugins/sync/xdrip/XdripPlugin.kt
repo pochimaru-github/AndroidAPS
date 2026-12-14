@@ -383,12 +383,12 @@ class XdripPlugin @Inject constructor(
                         put("units", units)
                     }
                 )
-              targetJson.put("insulin", units)
-              targetJson.put("insulinInjections", injArray.toString())
-              targetJson.put("insulinName", mappedName)
-              targetJson.put("insulinType", mappedName)
-              targetJson.put("eventType", "Meal Bolus")
-          }
+                targetJson.put("insulin", units)
+                targetJson.put("insulinInjections", injArray)
+                targetJson.put("insulinName", mappedName)
+                targetJson.put("insulinType", mappedName)
+                targetJson.put("eventType", "Meal Bolus")
+            }
             targetJson.put("notes", noteText)
             targetJson.put("mills", targetTs)
             targetJson.put("date", targetTs)
