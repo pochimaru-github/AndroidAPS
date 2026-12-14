@@ -894,6 +894,92 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val finalMaxMgdl = spFinal.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
                 val isMgdl = profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL
                 val finalMaxY = if (isMgdl) finalMaxMgdl else finalMaxMgdl * Constants.MGDL_TO_MMOLL
+
+                // 5. MDI専用・血糖値予測線（紫色の点線：現在BG + トレンド減衰 - 個別IOB吸収×ISF + COB吸収×ISF/IC）
+                if (showPredictions) {
+                    try {
+                        val latestBg = lastBgData.lastBg()
+                        val activeProfile = profileFunction.getProfile()
+                        if (latestBg != null && activeProfile != null && (nowMs - latestBg.timestamp) <= 30 * 60_000L) {
+                            val startBgTs = latestBg.timestamp
+                            val startBgVal = latestBg.value
+                            val isfVal = if (isMgdl) activeProfile.getIsfMgdl() else activeProfile.getIsfMgdl() * Constants.MGDL_TO_MMOLL
+                            val icVal = activeProfile.getIc().coerceAtLeast(1.0)
+                            val csfVal = isfVal / icVal
+
+                            // 直近の血糖変化率（mg/dL または mmol/L / 分）を算出
+                            val recentBgs = try {
+                                persistenceLayer.getBgReadingsDataFromTimeToTime(startBgTs - 25 * 60_000L, startBgTs, false)
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                            val slopePerMin = if (recentBgs.size >= 2) {
+                                val dtMins = ((recentBgs[0].timestamp - recentBgs[1].timestamp) / 60_000.0).coerceAtLeast(1.0)
+                                ((recentBgs[0].value - recentBgs[1].value) / dtMins).coerceIn(
+                                    if (isMgdl) -4.0 else -4.0 * Constants.MGDL_TO_MMOLL,
+                                    if (isMgdl) 4.0 else 4.0 * Constants.MGDL_TO_MMOLL
+                                )
+                            } else 0.0
+
+                            fun calcTotalIobAt(targetMs: Long): Double {
+                                return if (boluses.isNotEmpty()) {
+                                    boluses.sumOf { b ->
+                                        val mins = (targetMs - b.timestamp) / 60_000.0
+                                        val peakM = ((b.icfg?.peak ?: (75 * 60_000L)) / 60_000.0).coerceIn(20.0, 180.0)
+                                        val endM = ((b.icfg?.insulinEndTime ?: (5 * 3600_000L)) / 60_000.0).coerceIn(120.0, 480.0)
+                                        calcOrefIob(b.amount, mins, peakM, endM)
+                                    }
+                                } else {
+                                    val elapsedRatio = ((targetMs - nowMs).toDouble() / (5.0 * 3600_000.0)).coerceIn(0.0, 1.0)
+                                    baseIob * (1.0 - elapsedRatio) * (1.0 - elapsedRatio)
+                                }
+                            }
+
+                            fun calcTotalCobAt(targetMs: Long): Double {
+                                var rem = 0.0
+                                for ((cTs, cAmt) in cachedGraphCarbs) {
+                                    if (cAmt > 0.0) {
+                                        val durMs = (cAmt * 4.5 * 60_000.0).toLong().coerceIn(60 * 60_000L, 4 * 3600_000L)
+                                        val elapsed = targetMs - cTs
+                                        if (elapsed <= 0L) {
+                                            rem += cAmt
+                                        } else if (elapsed < durMs) {
+                                            rem += cAmt * (1.0 - elapsed.toDouble() / durMs.toDouble())
+                                        }
+                                    }
+                                }
+                                return rem
+                            }
+
+                            val iobAtStart = calcTotalIobAt(startBgTs)
+                            val cobAtStart = calcTotalCobAt(startBgTs)
+                            val predPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
+                            val predStepMs = 10 * 60_000L
+                            val predEndMs = minOf(displayEndTime, startBgTs + 4 * 3600_000L)
+                            val minClampY = if (isMgdl) 40.0 else 40.0 * Constants.MGDL_TO_MMOLL
+
+                            var tPred = startBgTs
+                            while (tPred <= predEndMs) {
+                                val minsAhead = (tPred - startBgTs) / 60_000.0
+                                val momentumEffect = slopePerMin * 15.0 * (1.0 - kotlin.math.exp(-minsAhead / 15.0))
+                                val insulinDrop = (iobAtStart - calcTotalIobAt(tPred)).coerceAtLeast(0.0) * isfVal
+                                val carbRise = (cobAtStart - calcTotalCobAt(tPred)).coerceAtLeast(0.0) * csfVal
+                                val predictedY = (startBgVal + momentumEffect - insulinDrop + carbRise).coerceIn(minClampY, finalMaxY)
+                                predPoints.add(com.jjoe64.graphview.series.DataPoint(tPred.toDouble(), predictedY))
+                                tPred += predStepMs
+                            }
+
+                            if (predPoints.size >= 2) {
+                                val predSeries = com.jjoe64.graphview.series.PointsGraphSeries(predPoints.toTypedArray()).apply {
+                                    color = android.graphics.Color.parseColor("#E040FB")
+                                    size = 7f
+                                }
+                                binding.graphsLayout.bgGraph.addSeries(predSeries)
+                            }
+                        }
+                    } catch (_: Exception) {}
+                }
+
                 binding.graphsLayout.bgGraph.viewport.isYAxisBoundsManual = true
                 binding.graphsLayout.bgGraph.viewport.setMinY(0.0)
                 binding.graphsLayout.bgGraph.viewport.setMaxY(finalMaxY)
