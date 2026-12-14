@@ -366,78 +366,107 @@ class XdripPlugin @Inject constructor(
 
     private fun sendTreatments(dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
         val array = JSONArray()
-        var breakdownOffset = 0
-        val breakdownRegex = Regex("""(Ultra-Rapid|Rapid|Regular|Tresiba|Lantus)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*U""", RegexOption.IGNORE_CASE)
+        val mixTagRegex = Regex("""#mix_\d+""")
 
-    fun applyXdripInsulinFields(
-        targetJson: org.json.JSONObject,
-        mappedName: String?,
-        units: Double,
-        noteText: String,
-        targetTs: Long
-    ) {
-        if (mappedName != null && units > 0.0) {
-            val injArray = JSONArray().put(
-                org.json.JSONObject().apply {
-                    put("insulin", mappedName)
-                    put("units", units)
-                }
-            )
-            targetJson.put("insulin", units)
-            targetJson.put("insulinInjections", injArray.toString())
-            targetJson.put("eventType", "Meal Bolus")
+        fun mapToXdripName(raw: String): String = when {
+            raw.contains("Ultra-Rapid", ignoreCase = true) -> "FIASP"
+            raw.contains("Regular", ignoreCase = true)     -> "Actrapid"
+            raw.contains("Rapid", ignoreCase = true)       -> "Novorapid"
+            raw.contains("Tresiba", ignoreCase = true)     -> "Tresiba"
+            raw.contains("Lantus", ignoreCase = true)      -> "Lantus"
+            else                                           -> raw.replace(mixTagRegex, "").removeSuffix(" (MDI)").trim()
         }
-        targetJson.put("notes", noteText)
-        targetJson.put("mills", targetTs)
-        targetJson.put("date", targetTs)
-        targetJson.put("created_at", dateUtil.toISOString(targetTs))
-        val keyTag = mappedName ?: "bolus"
-        val uid = "mdi_${targetTs}_$keyTag"
-        targetJson.put("_id", uid)
-        targetJson.put("uuid", uid)
-    }
 
-    for (dataPair in dataPairs) {
-        if (dataPair is DataSyncSelector.PairBolus) {
-            val baseJson = dataPair.value.toJson(true, dateUtil)
-            val notes = dataPair.value.notes ?: ""
-            val matches = breakdownRegex.findAll(notes).toList()
+        fun categoryOrder(b: app.aaps.core.data.model.BS): Int {
+            val lbl = b.icfg?.insulinLabel ?: (b.notes ?: "")
+            return when {
+                lbl.contains("Ultra-Rapid", ignoreCase = true) -> 0
+                lbl.contains("Regular", ignoreCase = true)     -> 2
+                lbl.contains("Rapid", ignoreCase = true)       -> 1
+                else                                           -> 3
+            }
+        }
 
-            if (matches.isNotEmpty()) {
-                matches.forEach { m ->
-                    val rawType = m.groupValues[1]
-                    val units = m.groupValues[2].toDoubleOrNull() ?: 0.0
-                    if (units > 0.0) {
-                        val mappedName = when {
-                            rawType.equals("Ultra-Rapid", ignoreCase = true) -> "FIASP"
-                            rawType.equals("Rapid", ignoreCase = true)       -> "Novorapid"
-                            rawType.equals("Regular", ignoreCase = true)     -> "Actrapid"
-                            rawType.equals("Tresiba", ignoreCase = true)     -> "Tresiba"
-                            rawType.equals("Lantus", ignoreCase = true)      -> "Lantus"
-                            else                                             -> rawType
-                        }
-                        val itemJson = org.json.JSONObject(baseJson.toString())
-                        val shiftedTs = dataPair.value.timestamp - (breakdownOffset++ * 60_000L)
-                        applyXdripInsulinFields(itemJson, mappedName, units, mappedName, shiftedTs)
-                        array.put(itemJson)
+        fun applyXdripGroupedBolus(
+            targetJson: org.json.JSONObject,
+            totalUnits: Double,
+            noteText: String,
+            targetTs: Long,
+            uidKey: String,
+            isDeleted: Boolean
+        ) {
+            if (totalUnits > 0.0 && !isDeleted) {
+                val injArray = JSONArray().put(
+                    org.json.JSONObject().apply {
+                        put("insulin", "FIASP")
+                        put("units", totalUnits)
                     }
-                }
+                )
+                targetJson.put("insulin", totalUnits)
+                targetJson.put("insulinInjections", injArray.toString())
+                targetJson.put("eventType", "Meal Bolus")
+            } else if (isDeleted) {
+                targetJson.put("isValid", false)
+                targetJson.put("insulin", 0.0)
+            }
+            targetJson.put("notes", noteText)
+            targetJson.put("mills", targetTs)
+            targetJson.put("date", targetTs)
+            targetJson.put("created_at", dateUtil.toISOString(targetTs))
+            val uid = "mdi_${targetTs}_$uidKey"
+            targetJson.put("_id", uid)
+            targetJson.put("uuid", uid)
+        }
+
+        val bolusPairs = dataPairs.filterIsInstance<DataSyncSelector.PairBolus>()
+        val mixGroups = LinkedHashMap<String, MutableList<DataSyncSelector.PairBolus>>()
+        val singleBoluses = ArrayList<DataSyncSelector.PairBolus>()
+
+        for (bp in bolusPairs) {
+            val tag = mixTagRegex.find(bp.value.notes ?: "")?.value
+            if (tag != null) {
+                mixGroups.getOrPut(tag) { ArrayList() }.add(bp)
             } else {
-                val label = dataPair.value.icfg?.insulinLabel ?: ""
-                val mappedInsulinName = when {
-                    label.contains("Ultra-Rapid", ignoreCase = true) || notes.contains("Ultra-Rapid", ignoreCase = true) -> "FIASP"
-                    label.contains("Rapid", ignoreCase = true) || notes.contains("Rapid", ignoreCase = true)             -> "Novorapid"
-                    label.contains("Regular", ignoreCase = true) || notes.contains("Regular", ignoreCase = true)         -> "Actrapid"
-                    label.contains("Tresiba", ignoreCase = true) || notes.contains("Tresiba", ignoreCase = true)         -> "Tresiba"
-                    label.contains("Lantus", ignoreCase = true) || notes.contains("Lantus", ignoreCase = true)           -> "Lantus"
-                    else                                                                                                 -> null
+                singleBoluses.add(bp)
+            }
+        }
+
+        for ((tag, group) in mixGroups) {
+            val validItems = group.filter { it.value.isValid }
+            val rep = (validItems.ifEmpty { group }).first().value
+            val baseJson = rep.toJson(true, dateUtil)
+            val targetTs = group.maxOf { it.value.timestamp }
+            val uidKey = tag.removePrefix("#")
+            if (validItems.isEmpty()) {
+                applyXdripGroupedBolus(baseJson, 0.0, "", targetTs, uidKey, isDeleted = true)
+                array.put(baseJson)
+            } else {
+                val ordered = validItems.sortedBy { categoryOrder(it.value) }
+                val totalAmt = ordered.sumOf { it.value.amount }
+                val breakdownNote = ordered.joinToString(" + ") { item ->
+                    val b = item.value
+                    val rawLbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus")
+                    val xdripName = mapToXdripName(rawLbl)
+                    "$xdripName ${decimalFormatter.to1Decimal(b.amount)}U"
                 }
-                val units = dataPair.value.amount
-                applyXdripInsulinFields(baseJson, mappedInsulinName, units, mappedInsulinName ?: notes, dataPair.value.timestamp)
+                applyXdripGroupedBolus(baseJson, totalAmt, breakdownNote, targetTs, uidKey, isDeleted = false)
                 array.put(baseJson)
             }
-            continue
         }
+
+        for (bp in singleBoluses) {
+            val b = bp.value
+            val baseJson = b.toJson(true, dateUtil)
+            val rawLbl = b.icfg?.insulinLabel ?: (b.notes ?: "")
+            val xdripName = mapToXdripName(rawLbl)
+            val noteText = if (xdripName.isNotBlank()) "$xdripName ${decimalFormatter.to1Decimal(b.amount)}U" else ""
+            val uidKey = if (xdripName.isNotBlank()) xdripName else "bolus"
+            applyXdripGroupedBolus(baseJson, b.amount, noteText, b.timestamp, uidKey, isDeleted = !b.isValid)
+            array.put(baseJson)
+        }
+
+        for (dataPair in dataPairs) {
+            if (dataPair is DataSyncSelector.PairBolus) continue
 
           when (dataPair) {
               is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
