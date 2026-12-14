@@ -439,8 +439,7 @@ class XdripPlugin @Inject constructor(
                 val validItems = allMembers.filter { it.isValid }
                 val rep = (validItems.ifEmpty { allMembers }).first()
                 val baseJson = rep.toJson(true, dateUtil)
-                val baseMs = mixTagRegex.find(tag)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                val targetTs = if (baseMs != null) baseMs - 60_000L else allMembers.maxOf { it.timestamp }
+                val targetTs = (validItems.ifEmpty { allMembers }).maxOf { it.timestamp }
                 val uid = "mdi_${tag.removePrefix("#")}"
                 if (validItems.isEmpty()) {
                     applyXdripNoteBolus(baseJson, "", targetTs, uid, isDeleted = true)
