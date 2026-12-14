@@ -903,7 +903,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (latestBg != null && activeProfile != null && (nowMs - latestBg.timestamp) <= 30 * 60_000L) {
                             val startBgTs = latestBg.timestamp
                             val startBgVal = latestBg.value
-                            val isfVal = if (isMgdl) activeProfile.getIsfMgdl() else activeProfile.getIsfMgdl() * Constants.MGDL_TO_MMOLL
+                            val isfVal = if (isMgdl) activeProfile.getIsfMgdl("OverviewFragment") else activeProfile.getIsfMgdl("OverviewFragment") * Constants.MGDL_TO_MMOLL
+
                             val icVal = activeProfile.getIc().coerceAtLeast(1.0)
                             val csfVal = isfVal / icVal
 
