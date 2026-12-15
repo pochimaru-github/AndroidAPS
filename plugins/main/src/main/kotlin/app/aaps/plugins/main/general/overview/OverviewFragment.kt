@@ -1116,10 +1116,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             ).apply { bottomMargin = rh.dpToPx(4) }
         }
         val ySpinner = android.widget.Spinner(ctxSafe)
-        val yValues = floatArrayOf(160f, 200f, 240f, 280f, 320f, 360f, 400f, 500f, 600f)
-        val yLabels = yValues.map { if (it.toInt() == 280) "280 mg/dL (Default)" else "${it.toInt()} mg/dL" }
-        ySpinner.adapter = android.widget.ArrayAdapter(ctxSafe, android.R.layout.simple_spinner_dropdown_item, yLabels)
-        ySpinner.setSelection(yValues.indexOfFirst { it.toInt() == curMax }.let { if (it >= 0) it else 3 })
+        val yValues: List<Float> = listOf(160f, 200f, 240f, 280f, 320f, 360f, 400f, 500f, 600f)
+        val yLabels: List<String> = yValues.map { if (it.toInt() == 280) "280 mg/dL (Default)" else "${it.toInt()} mg/dL" }
+        ySpinner.adapter = android.widget.ArrayAdapter<String>(ctxSafe, android.R.layout.simple_spinner_dropdown_item, yLabels)
+        val selectedYIdx: Int = yValues.indexOf(curMax.toFloat()).let { idx -> if (idx >= 0) idx else 3 }
+        ySpinner.setSelection(selectedYIdx)
 
         val tirLabel = TextView(ctxSafe).apply {
             text = " ▶ Time In Range (mg/dL)"
