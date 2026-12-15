@@ -158,13 +158,13 @@ class DataSyncSelectorV3 @Inject constructor(
         queueCounter.bolusesRemaining = lastDbId - startId
         rxBus.send(EventNSClientUpdateGuiQueue())
 
-        // Mix投与（複数本連続DB登録）の途中で1本目だけが単独送信される競合を防ぐため、#mix_タグ付きまたは直近5分以内の未送信レコードがあれば2秒待機
+        // Mix投与（複数本連続DB登録）の途中で1本目だけが単独送信される競合を防ぐため、#mix_タグ付きまたは直近5分以内の未送信レコードがあれば3秒待機
         val preCheck = persistenceLayer.getNextSyncElementBolus(startId).blockingGet()
         if (preCheck != null && preCheck.first.ids.nightscoutId == null) {
             val preNotes = preCheck.first.notes ?: ""
             val ageMs = dateUtil.now() - preCheck.first.timestamp
             if (preNotes.contains("#mix_") || ageMs in 0L..300_000L) {
-                kotlinx.coroutines.delay(2_000L)
+                kotlinx.coroutines.delay(3_000L)
             }
         }
 
@@ -191,8 +191,14 @@ class DataSyncSelectorV3 @Inject constructor(
                         if (mixTag != null) {
                             val allMembers = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
                                 .filter { (it.notes ?: "").contains(mixTag) }
-                            val nsIds = allMembers.firstOrNull { it.ids.nightscoutId != null }?.ids ?: b.ids
+                            val membersWithNs = allMembers.filter { it.ids.nightscoutId != null }
+                            val nsIds = membersWithNs.firstOrNull()?.ids ?: b.ids
                             if (nsIds.nightscoutId != null) {
+                                // 万が一同じ#mix_グループに複数のnightscoutIdが存在する場合、余分なNSレコードもすべて消去する
+                                for (extra in membersWithNs.drop(1)) {
+                                    val extraDel = extra.copy(isValid = false, ids = extra.ids).apply { isValid = false }
+                                    activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(extraDel, maxId), "$startId/$lastDbId")
+                                }
                                 val activeSiblings = allMembers.filter { it.isValid && it.id != b.id }
                                 if (activeSiblings.isEmpty()) {
                                     val delBolus = b.copy(isValid = false, ids = nsIds).apply { isValid = false }
