@@ -1027,6 +1027,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 textSize = graph.gridLabelRenderer.textSize
                 textAlign = android.graphics.Paint.Align.CENTER
             }
+            private val gridLinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(70, 255, 255, 255)
+                strokeWidth = 1f * resources.displayMetrics.density
+            }
             private val timeFmt = java.text.SimpleDateFormat("HH:00", java.util.Locale.getDefault()).apply {
                 timeZone = java.util.TimeZone.getDefault()
             }
@@ -1043,6 +1047,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 if (contentWidth <= 0f) return
 
                 val labelY = (graph.bottom - graph.paddingBottom - 4f * resources.displayMetrics.density)
+                val lineTop = (graph.top + graph.paddingTop + graph.gridLabelRenderer.padding).toFloat()
+                val lineBottom = (labelY - textPaint.textSize - 4f * resources.displayMetrics.density).coerceAtLeast(lineTop)
                 val hourMs = 3600_000L
                 val spanHours = ((maxX - minX) / hourMs).toInt().coerceAtLeast(1)
                 val stepHours = when {
@@ -1075,6 +1081,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 while (cur <= maxX.toLong()) {
                     val ratio = ((cur.toDouble() - minX) / (maxX - minX)).toFloat()
                     val xPx = contentLeft + ratio * contentWidth
+                    if (xPx in contentLeft..contentRight) {
+                        canvas.drawLine(xPx, lineTop, xPx, lineBottom, gridLinePaint)
+                    }
                     if (xPx - halfTextW >= contentLeft && xPx + halfTextW <= contentRight) {
                         canvas.drawText(timeFmt.format(java.util.Date(cur)), xPx, labelY, textPaint)
                     }
