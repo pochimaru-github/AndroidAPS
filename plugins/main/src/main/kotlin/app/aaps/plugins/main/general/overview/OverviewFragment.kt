@@ -1025,6 +1025,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 color = Color.argb(70, 255, 255, 255)
                 strokeWidth = 1f * resources.displayMetrics.density
             }
+            private val nowLinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(210, 255, 255, 255)
+                strokeWidth = 1.5f * resources.displayMetrics.density
+                style = android.graphics.Paint.Style.STROKE
+                pathEffect = android.graphics.DashPathEffect(
+                    floatArrayOf(6f * resources.displayMetrics.density, 4f * resources.displayMetrics.density),
+                    0f
+                )
+            }
             private val timeFmt = java.text.SimpleDateFormat("HH:00", java.util.Locale.getDefault()).apply {
                 timeZone = java.util.TimeZone.getDefault()
             }
@@ -1082,6 +1091,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         canvas.drawText(timeFmt.format(java.util.Date(cur)), xPx, labelY, textPaint)
                     }
                     cur += stepMs
+                }
+                val nowMs = dateUtil.now()
+                if (nowMs.toDouble() in minX..maxX) {
+                    val nowRatio = ((nowMs.toDouble() - minX) / (maxX - minX)).toFloat()
+                    val nowXPx = contentLeft + nowRatio * contentWidth
+                    if (nowXPx in contentLeft..contentRight) {
+                        canvas.drawLine(nowXPx, lineTop, nowXPx, lineBottom, nowLinePaint)
+                    }
                 }
             }
         }.apply {
@@ -1161,7 +1178,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                     (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                 if (isConfirm && v is android.widget.EditText) {
-                    val imm = androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
+                    val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                     imm?.hideSoftInputFromWindow(v.windowToken, 0)
                     v.clearFocus()
                     true
