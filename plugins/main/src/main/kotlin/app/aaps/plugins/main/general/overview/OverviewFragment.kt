@@ -1161,7 +1161,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                     (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                 if (isConfirm && v is android.widget.EditText) {
-                    val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    val imm = v.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                     imm?.hideSoftInputFromWindow(v.windowToken, 0)
                     v.clearFocus()
                     true
