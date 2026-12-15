@@ -525,19 +525,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
             graphData.performUpdate()
 
-            // リフレッシュ競合時に治療ラベル（インスリン・カーボ文字）が欠落したままになるのを防ぐ再保証
-            if (showTreatments) {
-                try {
-                    val hasTreatSeries = binding.graphsLayout.bgGraph.series.any {
-                        it === overviewData.treatmentsSeries
-                    }
-                    if (!hasTreatSeries) {
-                        graphData.addTreatments(context)
-                        graphData.performUpdate()
-                    }
-                } catch (_: Exception) {}
-            }
-
             val spGraph = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
             val savedMaxMgdl = spGraph.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
             val configuredMaxY = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) savedMaxMgdl else savedMaxMgdl * Constants.MGDL_TO_MMOLL
