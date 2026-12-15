@@ -1084,7 +1084,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 while (cur <= maxX.toLong()) {
                     val ratio = ((cur.toDouble() - minX) / (maxX - minX)).toFloat()
                     val xPx = contentLeft + ratio * contentWidth
-                    if (xPx in contentLeft..contentRight) {
+                    if (xPx >= contentLeft && xPx <= contentRight) {
                         canvas.drawLine(xPx, lineTop, xPx, lineBottom, gridLinePaint)
                     }
                     if (xPx - halfTextW >= contentLeft && xPx + halfTextW <= contentRight) {
