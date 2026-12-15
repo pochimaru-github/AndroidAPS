@@ -1003,7 +1003,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private fun ensureHourlyAxisLabelOverlay(graph: GraphView) {
         val parent = graph.parent as? ViewGroup ?: return
         val overlayTag = "mdi_hourly_x_axis_overlay"
-        val existing = parent.findViewWithTag(overlayTag) as? View
+        var existing: View? = null
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child.tag == overlayTag) {
+                existing = child
+                break
+            }
+        }
         if (existing != null) {
             existing.invalidate()
             return
