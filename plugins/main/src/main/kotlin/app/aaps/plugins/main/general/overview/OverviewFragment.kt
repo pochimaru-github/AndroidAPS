@@ -1096,7 +1096,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 if (nowMs.toDouble() in minX..maxX) {
                     val nowRatio = ((nowMs.toDouble() - minX) / (maxX - minX)).toFloat()
                     val nowXPx = contentLeft + nowRatio * contentWidth
-                    if (nowXPx in contentLeft..contentRight) {
+                    if (nowXPx >= contentLeft && nowXPx <= contentRight) {
                         canvas.drawLine(nowXPx, lineTop, nowXPx, lineBottom, nowLinePaint)
                     }
                 }
