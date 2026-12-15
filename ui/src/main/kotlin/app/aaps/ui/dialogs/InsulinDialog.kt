@@ -612,8 +612,8 @@ class InsulinDialog : DialogFragmentWithDate() {
                 try {
                     val digits = s.toString().filter { it.isDigit() }.take(4)
                     val formatted = when {
-                        digits.length >= 3 -> "${digits.substring(0, 2)}:${digits.substring(2)}"
-                        digits.length == 2 && prevDigits.length < 2 -> "$digits:"
+                        digits.length == 3 -> "${digits.substring(0, 1)}:${digits.substring(1)}"
+                        digits.length >= 4 -> "${digits.substring(0, 2)}:${digits.substring(2)}"
                         else -> digits
                     }
                     if (s.toString() != formatted) {
@@ -809,7 +809,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                     }
                     if (saveList.isNotEmpty()) {
                         val appSaver = CompositeDisposable()
-                        appSaver += Completable.merge(saveList)
+                        appSaver += Completable.concat(saveList)
                             .subscribeOn(aapsSchedulers.io)
                             .observeOn(aapsSchedulers.main)
                             .subscribe({
