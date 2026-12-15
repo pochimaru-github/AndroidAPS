@@ -462,7 +462,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val saveBolusesAndDismiss = {
                         if (saveList.isNotEmpty()) {
                             val appSaver = CompositeDisposable()
-                            appSaver += io.reactivex.rxjava3.core.Completable.merge(saveList)
+                            appSaver += io.reactivex.rxjava3.core.Completable.concat(saveList)
                                 .subscribeOn(aapsSchedulers.io)
                                 .observeOn(aapsSchedulers.main)
                                 .subscribe({
@@ -1145,8 +1145,8 @@ class WizardDialog : DaggerDialogFragment() {
                 try {
                     val digits = s.toString().filter { it.isDigit() }.take(4)
                     val formatted = when {
-                        digits.length >= 3 -> "${digits.substring(0, 2)}:${digits.substring(2)}"
-                        digits.length == 2 && prevDigits.length < 2 -> "$digits:"
+                        digits.length == 3 -> "${digits.substring(0, 1)}:${digits.substring(1)}"
+                        digits.length >= 4 -> "${digits.substring(0, 2)}:${digits.substring(2)}"
                         else -> digits
                     }
                     if (s.toString() != formatted) {
@@ -1554,9 +1554,6 @@ class WizardDialog : DaggerDialogFragment() {
                             singleRapidUnits = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
                             singleRegularUnits = 0.0
                             mixInputOrder.clear()
-                            recordMixOrder("Ultra-Rapid", singleUltraUnits)
-                            recordMixOrder("Rapid", singleRapidUnits)
-                            recordMixOrder("Regular", singleRegularUnits)
                         } else {
                             singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, 50.0))
                             singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, 50.0))
