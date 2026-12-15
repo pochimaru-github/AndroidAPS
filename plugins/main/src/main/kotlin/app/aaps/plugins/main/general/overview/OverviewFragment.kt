@@ -529,7 +529,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             if (showTreatments) {
                 try {
                     val hasTreatSeries = binding.graphsLayout.bgGraph.series.any {
-                        it === overviewData.treatmentsSeries || it === overviewData.carbsSeries
+                        it === overviewData.treatmentsSeries
                     }
                     if (!hasTreatSeries) {
                         graphData.addTreatments(context)
@@ -541,7 +541,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val spGraph = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
             val savedMaxMgdl = spGraph.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
             val configuredMaxY = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) savedMaxMgdl else savedMaxMgdl * Constants.MGDL_TO_MMOLL
-
             val viewport = binding.graphsLayout.bgGraph.viewport
             viewport.isYAxisBoundsManual = true
             viewport.setMinY(0.0)
