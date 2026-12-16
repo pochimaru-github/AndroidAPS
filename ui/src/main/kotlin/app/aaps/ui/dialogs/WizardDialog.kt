@@ -1082,6 +1082,7 @@ class WizardDialog : DaggerDialogFragment() {
                   delayEt.isEnabled = isChecked
                   delayEt.alpha = if (isChecked) 1.0f else 0.5f
                   presetRow.visibility = if (isChecked) View.VISIBLE else View.GONE
+                  calculateInsulin()
               }
           }
           val alarmRow = android.widget.LinearLayout(requireContext()).apply {
@@ -1458,20 +1459,29 @@ class WizardDialog : DaggerDialogFragment() {
                 binding.cobInsulin.text = ""
             }
 
-            if (wizard.calculatedTotalInsulin > 0.0 || carbsAfterConstraint > 0.0) {
-                val insulinText =
-                    if (wizard.calculatedTotalInsulin > 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, wizard.calculatedTotalInsulin)
-                        .formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor) else ""
-                val carbsText = if (carbsAfterConstraint > 0.0) rh.gs(app.aaps.core.objects.R.string.format_carbs, carbsAfterConstraint).formatColor(
-                    context, rh, app.aaps.core.ui.R.attr
-                        .carbsColor
-                ) else ""
-                binding.total.text = HtmlHelper.fromHtml(rh.gs(R.string.result_insulin_carbs, insulinText, carbsText))
-                binding.okcancel.ok.visibility = View.VISIBLE
-            } else {
-                binding.total.text = HtmlHelper.fromHtml(rh.gs(R.string.missing_carbs, wizard.carbsEquivalent.toInt()).formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
-                binding.okcancel.ok.visibility = View.INVISIBLE
-            }
+          val manualInsulinSum = if (!isSplitMode) {
+              floorToHalf(singleUltraUnits + singleRapidUnits + singleRegularUnits)
+          } else {
+              floorToHalf(splitUnits1 + splitUnits2 + (if (splitCount == 3) splitUnits3 else 0.0))
+          }
+          val singleAlarmChecked = binding.singleModeContainer.findViewWithTag<android.widget.CheckBox>("single_followup_alarm_cb")?.isChecked == true
+          val hasAnyAction = wizard.calculatedTotalInsulin > 0.0 || carbsAfterConstraint > 0.0 || manualInsulinSum > 0.0 || singleAlarmChecked || binding.cbRegisterSplitAlarm.isChecked
+
+          if (hasAnyAction) {
+              val displayInsulin = if (wizard.calculatedTotalInsulin > 0.0) wizard.calculatedTotalInsulin else manualInsulinSum
+              val insulinText =
+                  if (displayInsulin > 0.0) rh.gs(app.aaps.core.ui.R.string.format_insulin_units, displayInsulin)
+                      .formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor) else ""
+              val carbsText = if (carbsAfterConstraint > 0.0) rh.gs(app.aaps.core.objects.R.string.format_carbs, carbsAfterConstraint).formatColor(
+                  context, rh, app.aaps.core.ui.R.attr
+                      .carbsColor
+              ) else ""
+              binding.total.text = HtmlHelper.fromHtml(rh.gs(R.string.result_insulin_carbs, insulinText, carbsText))
+              binding.okcancel.ok.visibility = View.VISIBLE
+          } else {
+              binding.total.text = HtmlHelper.fromHtml(rh.gs(R.string.missing_carbs, wizard.carbsEquivalent.toInt()).formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
+              binding.okcancel.ok.visibility = View.INVISIBLE
+          }
             binding.percentUsed.text = rh.gs(app.aaps.core.ui.R.string.format_percent, wizard.percentageCorrection)
             calculatedPercentage = wizard.calculatedPercentage
             calculatedCorrection = wizard.calculatedCorrection
