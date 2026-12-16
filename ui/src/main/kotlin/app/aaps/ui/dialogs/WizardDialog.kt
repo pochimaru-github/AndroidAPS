@@ -284,26 +284,12 @@ class WizardDialog : DaggerDialogFragment() {
                 val capturedT3 = split3DelayMinutes
                 val capturedCount = splitCount
                 val carbTimeVal = SafeParse.stringToInt(binding.carbTimeInput.text)
-                wizardCustomTimeEditText?.let { et ->
-                    val d = et.text?.toString()?.filter { it.isDigit() } ?: ""
-                    if (d.length == 3) {
-                        et.setText("0${d[0]}:${d.substring(1)}")
-                    }
-                }
-                val rawTimeStr = wizardCustomTimeEditText?.text?.toString()?.trim() ?: ""
-                var parsedCustomPastTs: Long? = null
-                var timeOffsetVal = 0
-                if (rawTimeStr.isNotEmpty()) {
-                    val resolved = resolvePastXdripTime(rawTimeStr, System.currentTimeMillis())
-                    if (resolved == null) {
-                        okClicked = false
-                        ToastUtils.errorToast(ctx, "未来の時刻は入力できません（過去18時間以内の HH:MM を入力してください）")
-                        return@setOnClickListener
-                    }
-                    parsedCustomPastTs = resolved
-                    timeOffsetVal = ((resolved - System.currentTimeMillis()) / 60_000L).toInt()
-                }
+                val parsedCustomPastTs: Long? = null
+                val timeOffsetVal = 0
                 val carbsToRecord = SafeParse.stringToInt(binding.carbsInput.text)
+                val singleFollowupCb = binding.singleModeContainer.findViewWithTag<android.widget.CheckBox>("single_followup_alarm_cb")
+                val singleFollowupMins = SafeParse.stringToInt(wizardCustomTimeEditText?.text?.toString() ?: "60").coerceIn(5, 480)
+                val hasSingleFollowupAlarm = !capturedSplitMode && (singleFollowupCb?.isChecked == true) && singleFollowupMins > 0
                 val hasSplitAlarms = capturedSplitMode && binding.cbRegisterSplitAlarm.isChecked && scheduledSplitSteps.isNotEmpty()
 
                 var calcLyumjev = 0.0
@@ -358,8 +344,14 @@ class WizardDialog : DaggerDialogFragment() {
                 if (parsedCustomPastTs != null) {
                     confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(previewEventTs))
                 }
+                if (hasSingleFollowupAlarm) {
+                    val alarmTs = System.currentTimeMillis() + singleFollowupMins * 60_000L
+                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = alarmTs }
+                    val hhmm = String.format("%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
+                    confirmLines.add("後打ちアラーム: $hhmm (+${singleFollowupMins}分後)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                }
                 if (hasSplitAlarms) {
-                    val baseForAlarm = parsedCustomPastTs ?: System.currentTimeMillis()
+                    val baseForAlarm = System.currentTimeMillis()
                     scheduledSplitSteps.forEach { step ->
                         val alarmTs = baseForAlarm + step.delayMinutes * 60_000L
                         val cal = java.util.Calendar.getInstance().apply { timeInMillis = alarmTs }
@@ -369,6 +361,9 @@ class WizardDialog : DaggerDialogFragment() {
                 }
 
                 val executeAfterConfirm = {
+                    if (hasSingleFollowupAlarm) {
+                        setSplitBolusAlarms(listOf(SplitStep(2, singleFollowupMins, "追加打ち確認", 0.0)), 0)
+                    }
                     if (hasSplitAlarms) {
                         setSplitBolusAlarms(scheduledSplitSteps, timeOffsetVal)
                     }
@@ -729,17 +724,18 @@ class WizardDialog : DaggerDialogFragment() {
                       val tv = android.widget.TextView(requireContext()).apply {
                           text = title
                           setTextColor(binding.singleResultText.currentTextColor)
-                          paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
                           textSize = 13f
                           gravity = android.view.Gravity.CENTER
-                          setPadding(rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4))
+                          setPadding(rh.dpToPx(6), rh.dpToPx(6), rh.dpToPx(6), rh.dpToPx(6))
                           setOnClickListener {
-                              dialog?.currentFocus?.clearFocus()
-                              val targetTotal = getTotalPenSafe()
+                              val targetTotal = floorToHalf(wizard?.calculatedTotalInsulin ?: 0.0)
+                              val currentUltra = floorToHalf(binding.singleUltraPicker.value)
+                              val currentRapid = floorToHalf(singleRapidPicker?.value ?: singleRapidUnits)
+                              val currentRegular = floorToHalf(singleRegularPicker?.value ?: singleRegularUnits)
                               val otherSum = when (title) {
-                                  "Ultra-Rapid" -> singleRapidUnits + singleRegularUnits
-                                  "Rapid" -> singleUltraUnits + singleRegularUnits
-                                  else -> singleUltraUnits + singleRapidUnits
+                                  "Ultra-Rapid" -> currentRapid + currentRegular
+                                  "Rapid" -> currentUltra + currentRegular
+                                  else -> currentUltra + currentRapid
                               }
                               val remaining = floorToHalf((targetTotal - otherSum).coerceIn(0.0, 50.0))
                               if (remaining <= 0.0) {
@@ -1015,49 +1011,47 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-        // Time (HH:MM)（xDrip+形式: 1234 -> 12:34、空欄時は現在時刻扱い）行をmdiHybridPanel下部に追加
-        if (wizardCustomTimeEditText == null) {
-            val timeEt = android.widget.EditText(requireContext()).apply {
-                hint = "Now (HH:MM)"
-                setTextColor(binding.singleResultText.currentTextColor)
-                setHintTextColor(android.graphics.Color.GRAY)
-                textSize = 16f
-                gravity = android.view.Gravity.CENTER
-                inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789:")
-                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                filters = arrayOf(android.text.InputFilter.LengthFilter(5))
-                setSelectAllOnFocus(true)
-                layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(130), rh.dpToPx(40))
-            }
-            attachXdripTimeFormatter(timeEt)
-
-            val offsetRow = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = rh.dpToPx(6) }
-                val lbl = android.widget.TextView(requireContext()).apply {
-                    text = "Time (HH:MM)"
-                    setTextColor(binding.singleResultText.currentTextColor)
-                    textSize = 15f
-                    val clockDrawable = androidx.core.content.ContextCompat.getDrawable(requireContext(), android.R.drawable.ic_lock_idle_alarm)?.mutate()
-                    clockDrawable?.setTint(binding.singleResultText.currentTextColor)
-                    clockDrawable?.setBounds(0, 0, rh.dpToPx(18), rh.dpToPx(18))
-                    setCompoundDrawables(clockDrawable, null, null, null)
-                    compoundDrawablePadding = rh.dpToPx(6)
-                    layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f).apply {
-                        marginEnd = rh.dpToPx(8)
-                    }
-                }
-                addView(lbl)
-                addView(timeEt)
-            }
-            binding.mdiHybridPanel.addView(offsetRow)
-            wizardCustomTimeEditText = timeEt
-        }
+      // Singleモード用：1回目投与後の「後打ちアラーム（未来の打ち忘れ予防）」行をsingleModeContainer下部に追加
+      if (wizardCustomTimeEditText == null) {
+          val delayEt = android.widget.EditText(requireContext()).apply {
+              hint = "60"
+              setText("60")
+              setTextColor(binding.singleResultText.currentTextColor)
+              setHintTextColor(android.graphics.Color.GRAY)
+              textSize = 15f
+              gravity = android.view.Gravity.CENTER
+              inputType = android.text.InputType.TYPE_CLASS_NUMBER
+              imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+              filters = arrayOf(android.text.InputFilter.LengthFilter(3))
+              setSelectAllOnFocus(true)
+              isEnabled = false
+              alpha = 0.5f
+              layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(64), rh.dpToPx(38))
+          }
+          val alarmCb = android.widget.CheckBox(requireContext()).apply {
+              text = "後打ちアラーム (分後)"
+              setTextColor(binding.singleResultText.currentTextColor)
+              textSize = 14f
+              tag = "single_followup_alarm_cb"
+              layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+              setOnCheckedChangeListener { _, isChecked ->
+                  delayEt.isEnabled = isChecked
+                  delayEt.alpha = if (isChecked) 1.0f else 0.5f
+              }
+          }
+          val alarmRow = android.widget.LinearLayout(requireContext()).apply {
+              orientation = android.widget.LinearLayout.HORIZONTAL
+              gravity = android.view.Gravity.CENTER_VERTICAL
+              layoutParams = android.widget.LinearLayout.LayoutParams(
+                  ViewGroup.LayoutParams.MATCH_PARENT,
+                  ViewGroup.LayoutParams.WRAP_CONTENT
+              ).apply { topMargin = rh.dpToPx(6) }
+              addView(alarmCb)
+              addView(delayEt)
+          }
+          binding.singleModeContainer.addView(alarmRow)
+          wizardCustomTimeEditText = delayEt
+      }
 
         listOfNotNull(
             binding.bgInput,
@@ -1442,18 +1436,16 @@ class WizardDialog : DaggerDialogFragment() {
 
   private fun showMdiHelpDialog() {
       val helpHtml = """
+          <b>【画面の使い分け】</b><br/>
+          ・<b>CALCULATE画面（本画面）</b>：これからの食事・追加打ちの計算と、<b>未来の打ち忘れ予防アラーム</b>の登録用です。<br/>
+          ・<b>INSULIN画面</b>：過去の打ち忘れ（マイナス時間指定）や持効型（Lantus / Tresiba）の記録用です。<br/><br/>
           <b>【Single（1回打ち・0.5U刻み）】</b><br/>
-          ・3種類（<b>Ultra-Rapid</b>／<b>Rapid</b>／<b>Regular</b>）すべて <code>0.0U</code> からスタートし、1種類だけの単剤打ちから複数種類の混合（Mix）打ちまで自由に配分できます。<br/>
-          ・「−/＋」または数値タップ（<code>.5</code>入力対応）で単位を入力でき、下部に<b>推奨量・入力合計・残り必要量</b>がリアルタイム表示されます。<br/>
-          ・各インスリン名の<b>ラベル（下線付き文字）をタップ</b>すると、<b>残りの推奨インスリン量をその欄へ一括セット</b>できます。また、入力欄を<b>長押し</b>するとその項目のみ <code>0.0</code> にリセットして順番履歴から除外します。<br/>
-          ・複数種類を入力した場合は、<b>入力した順番通りに -1分、-2分、-3分 と過去方向へ1分ずつずらして記録</b>されます。<br/><br/>
+          ・3種類（<b>Ultra-Rapid</b>／<b>Rapid</b>／<b>Regular</b>）すべて <code>0.0U</code> からスタートし、1種類の単剤打ちから複数種類の混合（Mix）打ちまで自由に配分できます。<br/>
+          ・各インスリン名の<b>ラベルをタップ</b>すると<b>残りの推奨インスリン量を一括セット</b>できます。入力欄を<b>長押し</b>するとその項目のみ <code>0.0</code> にリセットし、保存順（-1分・-2分・-3分）の順番リストから外れます。<br/>
+          ・1回目に複数種類を打ったあと2回目の打ち忘れを防ぎたい場合は、下部の<b>「後打ちアラーム (分後)」</b>にチェックを入れると時計アラームを同時登録できます。<br/><br/>
           <b>【Split（分割打ち・2〜3回分割）】</b><br/>
-          ・<code>2x Split</code> / <code>3x Split</code> ボタンで分割回数を切り替え、Typeボタンをタップするごとに <b>Ultra-Rapid → Rapid → Regular</b> が切り替わります。<br/>
-          ・Units（単位）・Delay（分後）は直接入力可能で、<b>Set Split Alarms</b> をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。<br/>
-          ・食後の後打ちをしたい場合は、1回目を <code>0.0U</code> にして2回目に単位数と Delay を設定すると、食事だけ先に記録して指定時間後にアラームを鳴らせます（鳴動後は INSULIN 画面から手動で入力してください）。<br/><br/>
-          <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
-          ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b>、カーボは現在時刻で保存します。<br/>
-          ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食事を遡って記録できます（日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、指定時刻でカーボを保存します。
+          ・3回分すべて <code>0.0U</code> からスタートし、Typeボタンをタップするごとに <b>Ultra-Rapid → Rapid → Regular</b> が切り替わります。<br/>
+          ・<b>Set Split Alarms</b> をONにして確定すると、1回目の単位数のみ記録し、2回目・3回目の時計アラームを自動登録します（鳴動後に打ったら INSULIN 画面から記録してください）。
       """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
@@ -1518,8 +1510,8 @@ class WizardDialog : DaggerDialogFragment() {
               binding.singleResultText.text = when {
                   totalPen <= 0.0 && mixSum <= 0.0 -> "推奨: 0.0U ｜ 入力合計: 0.0U"
                   abs(diff) < 0.01 -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（一致）"
-                  diff < 0 -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（あと ${decimalFormatter.to1Decimal(-diff)}U）"
-                  else -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（+${decimalFormatter.to1Decimal(diff)}U 超過）"
+                  diff < 0 -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（${decimalFormatter.to1Decimal(-diff)}U 不足）"
+                  else -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（${decimalFormatter.to1Decimal(diff)}U 超過）"
               }
               scheduledSplitSteps = emptyList()
           } else {
@@ -1542,20 +1534,9 @@ class WizardDialog : DaggerDialogFragment() {
                 binding.splitT3Picker.alpha = if (is3) 1.0f else 0.35f
 
                 if (!splitManualUnitsEdited) {
-                    if (totalPen <= 0.0) {
-                        splitUnits1 = 0.0
-                        splitUnits2 = 0.0
-                        splitUnits3 = 0.0
-                    } else if (splitCount == 2) {
-                        splitUnits1 = floorToHalf(totalPen * 0.5).coerceIn(0.0, totalPen)
-                        splitUnits2 = floorToHalf((totalPen - splitUnits1).coerceAtLeast(0.0))
-                        splitUnits3 = 0.0
-                    } else {
-                        splitUnits1 = floorToHalf(totalPen / 3.0).coerceIn(0.0, totalPen)
-                        val rem = floorToHalf((totalPen - splitUnits1).coerceAtLeast(0.0))
-                        splitUnits2 = floorToHalf(rem * 0.5).coerceAtLeast(0.0)
-                        splitUnits3 = floorToHalf((rem - splitUnits2).coerceAtLeast(0.0))
-                    }
+                    splitUnits1 = 0.0
+                    splitUnits2 = 0.0
+                    splitUnits3 = 0.0
                 }
 
                 setPickerValueIfNotFocused(binding.splitU1Picker, splitUnits1)
