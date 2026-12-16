@@ -71,9 +71,10 @@ class DataSyncSelectorV3 @Inject constructor(
                 rmsRemaining
     }
 
-  private val queueCounter = QueueCounter()
-  private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
-  private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
+private val queueCounter = QueueCounter()
+private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
+private val uploadedMixTags = java.util.Collections.synchronizedSet(HashSet<String>())
+private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
 
   override fun queueSize(): Long = queueCounter.size()
 
@@ -190,20 +191,21 @@ class DataSyncSelectorV3 @Inject constructor(
                       if (bolusNotes.contains("(MDI)")) {
                           val mixTag = Regex("""#mix_\d+""").find(bolusNotes)?.value
                           if (mixTag != null) {
-                              val validMembers = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
-                                  .filter { it.isValid && (it.notes ?: "").contains(mixTag) }
-                              val allMembers = (validMembers + b).distinctBy { it.id }
+                              // 第3引数 false で削除済み(isValid=false)を含む全兄妹を取得し、nightscoutId を持つレコードを確実に特定する
+                              val dbAllMixMembers = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
+                                  .filter { (it.notes ?: "").contains(mixTag) }
+                              val allMembers = (dbAllMixMembers + b).distinctBy { it.id }
                               val membersWithNs = allMembers.filter { it.ids.nightscoutId != null }
-                              val primaryNsMember = membersWithNs.firstOrNull() ?: b.takeIf { it.ids.nightscoutId != null }
+                              val primaryNsMember = membersWithNs.firstOrNull()
                               val nsIds = primaryNsMember?.ids
-                              if (nsIds != null && nsIds.nightscoutId != null) {
+                              if (primaryNsMember != null && nsIds != null && nsIds.nightscoutId != null) {
                                   for (extra in membersWithNs.filter { it.ids.nightscoutId != nsIds.nightscoutId }) {
                                       val extraDel = extra.copy(isValid = false, ids = extra.ids).apply { isValid = false }
                                       activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(extraDel, maxId), "$startId/$lastDbId")
                                   }
-                                  val activeSiblings = validMembers.filter { it.id != b.id }
+                                  val activeSiblings = allMembers.filter { it.isValid && it.id != b.id }
                                   if (activeSiblings.isEmpty()) {
-                                      val delBolus = b.copy(id = primaryNsMember.id, isValid = false, ids = nsIds).apply { isValid = false }
+                                      val delBolus = primaryNsMember.copy(isValid = false, ids = nsIds).apply { isValid = false }
                                       val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(delBolus, maxId), "$startId/$lastDbId") == true
                                       if (updated) {
                                           storeDataForDb.updateNsIds()
@@ -360,6 +362,12 @@ class DataSyncSelectorV3 @Inject constructor(
               val existingNsMembers = orderedGroup.filter { it.ids.nightscoutId != null }
               val maxIdInGroup = maxOf(group.maxOf { it.second }, orderedGroup.maxOf { it.id })
 
+              if (groupMixTag != null && uploadedMixTags.contains(groupMixTag) && existingNsMembers.isEmpty()) {
+                  // 既にNSへ送信完了しID確定待ちの#mix_グループは二重送信をスキップ
+                  group.forEach { confirmLastBolusIdIfGreater(it.second) }
+                  continue
+              }
+
               if (existingNsMembers.isNotEmpty()) {
                   val primaryNsMember = existingNsMembers.first()
                   val primaryNsIds = primaryNsMember.ids
@@ -377,6 +385,7 @@ class DataSyncSelectorV3 @Inject constructor(
                   ).apply { isValid = true }
                   val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), "$startId/$lastDbId") == true
                   if (updated) {
+                      if (groupMixTag != null) uploadedMixTags.add(groupMixTag)
                       storeDataForDb.updateNsIds()
                       group.forEach { confirmLastBolusIdIfGreater(it.second) }
                   } else {
@@ -392,6 +401,7 @@ class DataSyncSelectorV3 @Inject constructor(
                   )
                   val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), " $startId/$lastDbId") == true
                   if (added) {
+                      if (groupMixTag != null) uploadedMixTags.add(groupMixTag)
                       storeDataForDb.updateNsIds()
                       group.forEach { confirmLastBolusIdIfGreater(it.second) }
                   } else {
