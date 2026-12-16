@@ -195,9 +195,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (oldW > 0 && oldH > 0 && newW > 0 && newH > 0 && (newW != oldW || newH != oldH)) {
             binding.graphsLayout.bgGraph.postDelayed({
                 if (isAdded && _binding != null && config.appInitialized) {
+                    try {
+                        binding.graphsLayout.bgGraph.removeAllSeries()
+                        binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
+                    } catch (_: Exception) {}
                     updateGraph()
                 }
-            }, 200L)
+            }, 450L)
         }
     }
       binding.graphsLayout.bgGraph.setOnLongClickListener {
