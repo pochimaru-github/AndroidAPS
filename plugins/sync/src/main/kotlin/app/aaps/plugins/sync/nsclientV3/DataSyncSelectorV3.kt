@@ -188,10 +188,12 @@ class DataSyncSelectorV3 @Inject constructor(
                     if (bolusNotes.contains("(MDI)")) {
                         val mixTag = Regex("""#mix_\d+""").find(bolusNotes)?.value
                         if (mixTag != null) {
-                            val allMembers = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
+                            // getBolusesFromTimeToTime は有効(isValid=true)なレコードのみ返すため、削除された自身(b)を明示的に合流させる
+                            val validMembers = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
                                 .filter { (it.notes ?: "").contains(mixTag) }
+                            val allMembers = (validMembers + b).distinctBy { it.id }
                             val membersWithNs = allMembers.filter { it.ids.nightscoutId != null }
-                            val nsIds = membersWithNs.firstOrNull()?.ids ?: b.ids
+                            val nsIds = b.ids.takeIf { it.nightscoutId != null } ?: membersWithNs.firstOrNull()?.ids ?: b.ids
                             if (nsIds.nightscoutId != null) {
                                 // 万が一同じ#mix_グループに複数のnightscoutIdが存在する場合、余分なNSレコードもすべて消去する
                                 for (extra in membersWithNs.drop(1)) {
