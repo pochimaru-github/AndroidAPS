@@ -648,54 +648,15 @@ class WizardDialog : DaggerDialogFragment() {
 
         binding.modeSingleBtn.text = "Single"
         binding.modeSplitBtn.text = "Split"
-        binding.speedFastBtn.text = "Ultra-Rapid"
-        binding.speedNormalBtn.text = "Rapid"
-        binding.speedSlowBtn.text = "Regular"
         binding.cbRegisterSplitAlarm.text = "Set Split Alarms"
+        singleSpeedMode = 3
 
+        // Singleモードは3種類自由入力（1種類のみ入力で単剤、複数入力でMix）に一本化するため速度切替ボタン行を非表示
+        (binding.speedSlowBtn.parent as? ViewGroup)?.visibility = View.GONE
+        binding.speedFastBtn.visibility = View.GONE
+        binding.speedNormalBtn.visibility = View.GONE
+        binding.speedSlowBtn.visibility = View.GONE
         binding.singleUltraPicker.setParams(0.0, 0.0, 50.0, penStep, DecimalFormat("0.0"), true, binding.okcancel.ok, singleUltraWatcher)
-
-        binding.speedFastBtn.setOnClickListener {
-            singleSpeedMode = 0
-            singleManualEdited = false
-            calculateInsulin()
-        }
-        binding.speedNormalBtn.setOnClickListener {
-            singleSpeedMode = 1
-            singleManualEdited = false
-            calculateInsulin()
-        }
-        binding.speedSlowBtn.setOnClickListener {
-            singleSpeedMode = 2
-            singleManualEdited = false
-            calculateInsulin()
-        }
-
-        val speedBtnParent = binding.speedSlowBtn.parent as? ViewGroup
-        if (speedBtnParent != null && speedMixBtn == null) {
-            val mixBtn = android.widget.Button(requireContext(), null, 0, android.R.style.Widget_Material_Button_Borderless).apply {
-                text = "Mix"
-                textSize = 14f
-                setTextColor(binding.speedSlowBtn.currentTextColor)
-                background = binding.speedSlowBtn.background?.constantState?.newDrawable()?.mutate()
-                minWidth = 0
-                minimumWidth = 0
-                setPadding(rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4))
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    1.0f
-                ).apply { marginStart = rh.dpToPx(4) }
-                setOnClickListener {
-                    singleSpeedMode = 3
-                    singleManualEdited = false
-                    calculateInsulin()
-                }
-            }
-            val slowIdx = speedBtnParent.indexOfChild(binding.speedSlowBtn)
-            speedBtnParent.addView(mixBtn, slowIdx + 1)
-            speedMixBtn = mixBtn
-        }
 
         // Ultra-Rapid / Rapid / Regular の3列横並びグリッドを構築
         if (threeColGrid == null) {
