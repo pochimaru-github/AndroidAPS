@@ -843,6 +843,9 @@ class NSClientV3Plugin @Inject constructor(
     @Volatile
     private var isUploadingDirect = false
 
+    @Volatile
+    private var pendingUploadReRun = false
+
     private fun executeUpload(origin: String, forceNew: Boolean) {
         if (preferences.get(NsclientBooleanKey.NsPaused)) {
             rxBus.send(EventNSClientNewLog("● RUN", "paused"))
@@ -853,30 +856,36 @@ class NSClientV3Plugin @Inject constructor(
             return
         }
         if (isUploadingDirect) {
-            rxBus.send(EventNSClientNewLog("● RUN", "Already uploading $origin"))
+            pendingUploadReRun = true
+            rxBus.send(EventNSClientNewLog("● RUN", "Queued re-upload $origin"))
             return
         }
         isUploadingDirect = true
         rxBus.send(EventNSClientNewLog("● RUN", "Starting upload $origin"))
         Thread {
             try {
-                if (origin == "NEW_DATA") {
-                    Thread.sleep(400L)
-                }
-                kotlinx.coroutines.runBlocking {
-
-                    val client = nsAndroidClient
-                    if (client != null && client.lastStatus == null) {
-                        client.getStatus()
-                        rxBus.send(EventNSClientUpdateGuiStatus())
+                var currentOrigin = origin
+                while (true) {
+                    pendingUploadReRun = false
+                    if (currentOrigin == "NEW_DATA" || currentOrigin == "EventTherapyEventChange") {
+                        Thread.sleep(400L)
                     }
-                    if (hasWritePermission || nsClientV3Service?.wsConnected == true) {
-                        rxBus.send(EventNSClientNewLog("► UPL", "Start"))
-                        dataSyncSelectorV3.doUpload()
-                        rxBus.send(EventNSClientNewLog("► UPL", "End"))
-                    } else {
-                        rxBus.send(EventNSClientNewLog("► ERROR", "No write permission / Not connected"))
+                    kotlinx.coroutines.runBlocking {
+                        val client = nsAndroidClient
+                        if (client != null && client.lastStatus == null) {
+                            client.getStatus()
+                            rxBus.send(EventNSClientUpdateGuiStatus())
+                        }
+                        if (hasWritePermission || nsClientV3Service?.wsConnected == true) {
+                            rxBus.send(EventNSClientNewLog("► UPL", "Start"))
+                            dataSyncSelectorV3.doUpload()
+                            rxBus.send(EventNSClientNewLog("► UPL", "End"))
+                        } else {
+                            rxBus.send(EventNSClientNewLog("► ERROR", "No write permission / Not connected"))
+                        }
                     }
+                    if (!pendingUploadReRun) break
+                    currentOrigin = "QUEUED_RETRY"
                 }
             } catch (e: Exception) {
                 rxBus.send(EventNSClientNewLog("► ERROR", "Upload exception: ${e.message}"))
