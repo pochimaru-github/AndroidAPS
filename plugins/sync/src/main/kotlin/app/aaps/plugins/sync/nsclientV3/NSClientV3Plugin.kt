@@ -620,7 +620,12 @@ class NSClientV3Plugin @Inject constructor(
             when (dataPair) {
                 is DataSyncSelector.PairBolus                  -> {
                     try {
-                        dataPair.value.toNSBolus()
+                        val bolusForNs = if ((dataPair.value.notes ?: "").contains("(MDI)")) {
+                            dataPair.value.copy(icfg = null)
+                        } else {
+                            dataPair.value
+                        }
+                        bolusForNs.toNSBolus()
                     } catch (e: Exception) {
                         aapsLogger.warn(LTag.NSCLIENT, "toNSBolus fallback used for MDI bolus: ${e.message}")
                         dataPair.value.copy(icfg = null).toNSBolus()
