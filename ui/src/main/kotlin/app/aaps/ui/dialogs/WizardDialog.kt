@@ -439,91 +439,29 @@ class WizardDialog : DaggerDialogFragment() {
                                   ).ignoreElement()
                               )
                           }
-                          "Regular" -> if (humulinRNow > 0.0) {
-                              val bsHumulinR = app.aaps.core.data.model.BS(
-                                  timestamp = timeForMixType("Regular"),
-                                  amount = humulinRNow,
-                                  type = app.aaps.core.data.model.BS.Type.NORMAL,
-                                  notes = "Regular (MDI)$mixGroupTag",
-                                  icfg = app.aaps.core.data.model.ICfg(
-                                      insulinLabel = "Regular",
-                                      insulinEndTime = 7 * 3600_000L,
-                                      peak = 120 * 60_000L
-                                  )
-                              ).apply { isValid = true }
-                              saveList.add(
-                                  persistenceLayer.insertOrUpdateBolus(
-                                      bolus = bsHumulinR,
-                                      action = app.aaps.core.data.ue.Action.BOLUS,
-                                      source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                      note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
-                                  ).ignoreElement()
-                              )
-                          }
-                      }
-                  }
-                      val bsLyumjev = app.aaps.core.data.model.BS(
-                          timestamp = timeForMixType("Ultra-Rapid"),
-                          amount = lyumjevNow,
-                          type = app.aaps.core.data.model.BS.Type.NORMAL,
-                          notes = "Ultra-Rapid (MDI)$mixGroupTag",
-                          icfg = app.aaps.core.data.model.ICfg(
-                              insulinLabel = "Ultra-Rapid",
-                              insulinEndTime = 5 * 3600_000L,
-                              peak = 45 * 60_000L
-                          )
-                      ).apply { isValid = true }
-                      saveList.add(
-                          persistenceLayer.insertOrUpdateBolus(
-                              bolus = bsLyumjev,
-                              action = app.aaps.core.data.ue.Action.BOLUS,
-                              source = app.aaps.core.data.ue.Sources.WizardDialog,
-                              note = "Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U"
-                          ).ignoreElement()
-                      )
-                  }
-                  if (novoRapidNow > 0.0) {
-                      val bsNovoRapid = app.aaps.core.data.model.BS(
-                          timestamp = timeForMixType("Rapid"),
-                          amount = novoRapidNow,
-                          type = app.aaps.core.data.model.BS.Type.NORMAL,
-                          notes = "Rapid (MDI)$mixGroupTag",
-                          icfg = app.aaps.core.data.model.ICfg(
-                              insulinLabel = "Rapid",
-                              insulinEndTime = 5 * 3600_000L,
-                              peak = 75 * 60_000L
-                          )
-                      ).apply { isValid = true }
-                      saveList.add(
-                          persistenceLayer.insertOrUpdateBolus(
-                              bolus = bsNovoRapid,
-                              action = app.aaps.core.data.ue.Action.BOLUS,
-                              source = app.aaps.core.data.ue.Sources.WizardDialog,
-                              note = "Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
-                          ).ignoreElement()
-                      )
-                  }
-                  if (humulinRNow > 0.0) {
-                      val bsHumulinR = app.aaps.core.data.model.BS(
-                          timestamp = timeForMixType("Regular"),
-                          amount = humulinRNow,
-                          type = app.aaps.core.data.model.BS.Type.NORMAL,
-                          notes = "Regular (MDI)$mixGroupTag",
-                          icfg = app.aaps.core.data.model.ICfg(
-                              insulinLabel = "Regular",
-                              insulinEndTime = 7 * 3600_000L,
-                              peak = 120 * 60_000L
-                          )
-                      ).apply { isValid = true }
-                      saveList.add(
-                          persistenceLayer.insertOrUpdateBolus(
-                              bolus = bsHumulinR,
-                              action = app.aaps.core.data.ue.Action.BOLUS,
-                              source = app.aaps.core.data.ue.Sources.WizardDialog,
-                              note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
-                          ).ignoreElement()
-                      )
-                  }
+                        "Regular" -> if (humulinRNow > 0.0) {
+                            val bsHumulinR = app.aaps.core.data.model.BS(
+                                timestamp = timeForMixType("Regular"),
+                                amount = humulinRNow,
+                                type = app.aaps.core.data.model.BS.Type.NORMAL,
+                                notes = "Regular (MDI)$mixGroupTag",
+                                icfg = app.aaps.core.data.model.ICfg(
+                                    insulinLabel = "Regular",
+                                    insulinEndTime = 7 * 3600_000L,
+                                    peak = 120 * 60_000L
+                                )
+                            ).apply { isValid = true }
+                            saveList.add(
+                                persistenceLayer.insertOrUpdateBolus(
+                                    bolus = bsHumulinR,
+                                    action = app.aaps.core.data.ue.Action.BOLUS,
+                                    source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                    note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
+                                ).ignoreElement()
+                            )
+                        }
+                    }
+                }
 
                     val saveBolusesAndDismiss = {
                         if (saveList.isNotEmpty()) {
@@ -783,21 +721,49 @@ class WizardDialog : DaggerDialogFragment() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = rh.dpToPx(6) }
 
-                fun createCol(title: String, picker: app.aaps.core.ui.elements.NumberPicker): android.widget.LinearLayout {
-                    return android.widget.LinearLayout(requireContext()).apply {
-                        orientation = android.widget.LinearLayout.VERTICAL
-                        gravity = android.view.Gravity.CENTER_HORIZONTAL
-                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
-                        val tv = android.widget.TextView(requireContext()).apply {
-                            text = title
-                            setTextColor(binding.singleResultText.currentTextColor)
-                            textSize = 12f
-                            gravity = android.view.Gravity.CENTER
-                        }
-                        addView(tv)
-                        addView(picker, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    }
-                }
+              fun createCol(title: String, picker: app.aaps.core.ui.elements.NumberPicker): android.widget.LinearLayout {
+                  return android.widget.LinearLayout(requireContext()).apply {
+                      orientation = android.widget.LinearLayout.VERTICAL
+                      gravity = android.view.Gravity.CENTER_HORIZONTAL
+                      layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+                      val tv = android.widget.TextView(requireContext()).apply {
+                          text = title
+                          setTextColor(binding.singleResultText.currentTextColor)
+                          paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                          textSize = 13f
+                          gravity = android.view.Gravity.CENTER
+                          setPadding(rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4))
+                          setOnClickListener {
+                              dialog?.currentFocus?.clearFocus()
+                              val targetTotal = getTotalPenSafe()
+                              val otherSum = when (title) {
+                                  "Ultra-Rapid" -> singleRapidUnits + singleRegularUnits
+                                  "Rapid" -> singleUltraUnits + singleRegularUnits
+                                  else -> singleUltraUnits + singleRapidUnits
+                              }
+                              val remaining = floorToHalf((targetTotal - otherSum).coerceIn(0.0, 50.0))
+                              if (remaining <= 0.0) {
+                                  ToastUtils.infoToast(ctx, "残りの推奨インスリンはありません")
+                                  return@setOnClickListener
+                              }
+                              singleManualEdited = true
+                              isUpdatingPickers = true
+                              when (title) {
+                                  "Ultra-Rapid" -> singleUltraUnits = remaining
+                                  "Rapid" -> singleRapidUnits = remaining
+                                  else -> singleRegularUnits = remaining
+                              }
+                              picker.value = remaining
+                              recordMixOrder(title, remaining)
+                              isUpdatingPickers = false
+                              calculateInsulin()
+                              ToastUtils.okToast(ctx, "$title に残り ${decimalFormatter.to1Decimal(remaining)}U をセットしました")
+                          }
+                      }
+                      addView(tv)
+                      addView(picker, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                  }
+              }
                 addView(createCol("Ultra-Rapid", binding.singleUltraPicker))
                 addView(createCol("Rapid", rapidPicker))
                 addView(createCol("Regular", regPicker))
@@ -1474,19 +1440,21 @@ class WizardDialog : DaggerDialogFragment() {
         }
     }
 
-    private fun showMdiHelpDialog() {
-        val helpHtml = """
-            <b>【Single（1回打ち・0.5U刻み）】</b><br/>
-            ・<b>Ultra-Rapid（超々速効100%）</b>／<b>Rapid（超速効100%）</b>／<b>Regular（速効100%）</b>／<b>Mix（3種類混合配分）</b>を選択できます。<br/>
-            ・Mix選択時は「−/＋」または数値タップ（<code>.5</code>入力対応）で3種類の単位を自由に配分でき、<b>入力した順番通りに -1分、-2分、-3分 と過去方向へ1分ずつずらして記録</b>されます（入力欄を<b>長押し</b>するとその項目のみ <code>0.0</code> にリセットして順番履歴から除外）。<br/><br/>
-            <b>【Split（分割打ち・2〜3回分割）】</b><br/>
-            ・Typeボタンをタップするごとに <b>Ultra-Rapid → Rapid → Regular</b> が切り替わります。<br/>
-            ・Units（単位）・Delay（分後）は直接入力可能で、<b>Set Split Alarms</b> をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。<br/>
-            ・食後の後打ちをしたい場合は、1回目を <code>0.0U</code> にして2回目に単位数と Delay を設定すると、食事だけ先に記録して指定時間後にアラームを鳴らせます（鳴動後は INSULIN 画面から手動で入力してください）。<br/><br/>
-            <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
-            ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b>、カーボは現在時刻で保存します。<br/>
-            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食事を遡って記録できます（日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、指定時刻でカーボを保存します。
-        """.trimIndent()
+  private fun showMdiHelpDialog() {
+      val helpHtml = """
+          <b>【Single（1回打ち・0.5U刻み）】</b><br/>
+          ・3種類（<b>Ultra-Rapid</b>／<b>Rapid</b>／<b>Regular</b>）すべて <code>0.0U</code> からスタートし、1種類だけの単剤打ちから複数種類の混合（Mix）打ちまで自由に配分できます。<br/>
+          ・「−/＋」または数値タップ（<code>.5</code>入力対応）で単位を入力でき、下部に<b>推奨量・入力合計・残り必要量</b>がリアルタイム表示されます。<br/>
+          ・各インスリン名の<b>ラベル（下線付き文字）をタップ</b>すると、<b>残りの推奨インスリン量をその欄へ一括セット</b>できます。また、入力欄を<b>長押し</b>するとその項目のみ <code>0.0</code> にリセットして順番履歴から除外します。<br/>
+          ・複数種類を入力した場合は、<b>入力した順番通りに -1分、-2分、-3分 と過去方向へ1分ずつずらして記録</b>されます。<br/><br/>
+          <b>【Split（分割打ち・2〜3回分割）】</b><br/>
+          ・<code>2x Split</code> / <code>3x Split</code> ボタンで分割回数を切り替え、Typeボタンをタップするごとに <b>Ultra-Rapid → Rapid → Regular</b> が切り替わります。<br/>
+          ・Units（単位）・Delay（分後）は直接入力可能で、<b>Set Split Alarms</b> をONにすると確認ダイアログ確定時に2回目以降の時計アラームを登録します。<br/>
+          ・食後の後打ちをしたい場合は、1回目を <code>0.0U</code> にして2回目に単位数と Delay を設定すると、食事だけ先に記録して指定時間後にアラームを鳴らせます（鳴動後は INSULIN 画面から手動で入力してください）。<br/><br/>
+          <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
+          ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b>、カーボは現在時刻で保存します。<br/>
+          ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食事を遡って記録できます（日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、指定時刻でカーボを保存します。
+      """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
             .setMessage(HtmlHelper.fromHtml(helpHtml))
@@ -1517,48 +1485,44 @@ class WizardDialog : DaggerDialogFragment() {
 
         isUpdatingPickers = true
         try {
-            if (!isSplitMode) {
-                singleSpeedMode = 3
-                binding.singleRatioControls.visibility = View.VISIBLE
-                listOfNotNull(binding.singleUltraPicker, singleRapidPicker, singleRegularPicker).forEach { p ->
-                    p.isEnabled = true
-                    p.alpha = 1.0f
-                }
+          if (!isSplitMode) {
+              singleSpeedMode = 3
+              binding.singleRatioControls.visibility = View.VISIBLE
+              listOfNotNull(binding.singleUltraPicker, singleRapidPicker, singleRegularPicker).forEach { p ->
+                  p.isEnabled = true
+                  p.alpha = 1.0f
+              }
 
-                if (totalPen <= 0.0 && !singleManualEdited) {
-                    singleUltraUnits = 0.0
-                    singleRapidUnits = 0.0
-                    singleRegularUnits = 0.0
-                    mixInputOrder.clear()
-                    setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
-                    singleRapidPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
-                    singleRegularPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
-                    binding.singleResultText.text = "Single: Ultra-Rapid / Rapid / Regular (0.0U)"
-                    scheduledSplitSteps = emptyList()
-                    return
-                }
+              if (!singleManualEdited) {
+                  singleUltraUnits = 0.0
+                  singleRapidUnits = 0.0
+                  singleRegularUnits = 0.0
+                  mixInputOrder.clear()
+              } else {
+                  singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, 50.0))
+                  singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, 50.0))
+                  singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, 50.0))
+                  if (singleUltraUnits <= 0.0) mixInputOrder.remove("Ultra-Rapid")
+                  if (singleRapidUnits <= 0.0) mixInputOrder.remove("Rapid")
+                  if (singleRegularUnits <= 0.0) mixInputOrder.remove("Regular")
+              }
 
-                if (!singleManualEdited) {
-                    singleUltraUnits = floorToHalf(totalPen * 0.5).coerceIn(0.0, totalPen)
-                    singleRapidUnits = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
-                    singleRegularUnits = 0.0
-                    mixInputOrder.clear()
-                } else {
-                    singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, 50.0))
-                    singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, 50.0))
-                    singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, 50.0))
-                    if (singleUltraUnits <= 0.0) mixInputOrder.remove("Ultra-Rapid")
-                    if (singleRapidUnits <= 0.0) mixInputOrder.remove("Rapid")
-                    if (singleRegularUnits <= 0.0) mixInputOrder.remove("Regular")
-                }
-                val mixSum = floorToHalf(singleUltraUnits + singleRapidUnits + singleRegularUnits)
-                setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
-                singleRapidPicker?.let { setPickerValueIfNotFocused(it, singleRapidUnits) }
-                singleRegularPicker?.let { setPickerValueIfNotFocused(it, singleRegularUnits) }
-                binding.singleResultText.text =
-                    "Single: Ultra-Rapid ${decimalFormatter.to1Decimal(singleUltraUnits)}U + Rapid ${decimalFormatter.to1Decimal(singleRapidUnits)}U + Regular ${decimalFormatter.to1Decimal(singleRegularUnits)}U = ${decimalFormatter.to1Decimal(mixSum)}U"
-                scheduledSplitSteps = emptyList()
-            } else {
+              val mixSum = floorToHalf(singleUltraUnits + singleRapidUnits + singleRegularUnits)
+              setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
+              singleRapidPicker?.let { setPickerValueIfNotFocused(it, singleRapidUnits) }
+              singleRegularPicker?.let { setPickerValueIfNotFocused(it, singleRegularUnits) }
+
+              val recStr = decimalFormatter.to1Decimal(totalPen)
+              val sumStr = decimalFormatter.to1Decimal(mixSum)
+              val diff = mixSum - totalPen
+              binding.singleResultText.text = when {
+                  totalPen <= 0.0 && mixSum <= 0.0 -> "推奨: 0.0U ｜ 入力合計: 0.0U"
+                  abs(diff) < 0.01 -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（一致）"
+                  diff < 0 -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（あと ${decimalFormatter.to1Decimal(-diff)}U）"
+                  else -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（+${decimalFormatter.to1Decimal(diff)}U 超過）"
+              }
+              scheduledSplitSteps = emptyList()
+          } else {
                 fun typeLabel(t: Int): String = when (t) {
                     0 -> "Ultra-Rapid"
                     1 -> "Rapid"
