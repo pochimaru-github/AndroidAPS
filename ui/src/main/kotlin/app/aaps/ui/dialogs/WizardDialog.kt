@@ -728,6 +728,10 @@ class WizardDialog : DaggerDialogFragment() {
                           gravity = android.view.Gravity.CENTER
                           setPadding(rh.dpToPx(6), rh.dpToPx(6), rh.dpToPx(6), rh.dpToPx(6))
                           setOnClickListener {
+                              dialog?.currentFocus?.clearFocus()
+                              val pickerEt = picker.findViewById<android.widget.EditText>(picker.editTextId)
+                              pickerEt?.clearFocus()
+
                               val targetTotal = floorToHalf(wizard?.calculatedTotalInsulin ?: 0.0)
                               val currentUltra = floorToHalf(binding.singleUltraPicker.value)
                               val currentRapid = floorToHalf(singleRapidPicker?.value ?: singleRapidUnits)
@@ -750,6 +754,7 @@ class WizardDialog : DaggerDialogFragment() {
                                   else -> singleRegularUnits = remaining
                               }
                               picker.value = remaining
+                              pickerEt?.setText(decimalFormatter.to1Decimal(remaining))
                               recordMixOrder(title, remaining)
                               isUpdatingPickers = false
                               calculateInsulin()
