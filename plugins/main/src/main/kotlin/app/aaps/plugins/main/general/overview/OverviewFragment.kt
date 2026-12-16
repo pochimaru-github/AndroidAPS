@@ -1030,7 +1030,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 strokeWidth = 1.5f * resources.displayMetrics.density
                 style = android.graphics.Paint.Style.STROKE
                 pathEffect = android.graphics.DashPathEffect(
-                    floatArrayOf(6f * resources.displayMetrics.density, 4f * resources.displayMetrics.density),
+                    floatArrayOf(3f * resources.displayMetrics.density, 2f * resources.displayMetrics.density),
                     0f
                 )
             }
