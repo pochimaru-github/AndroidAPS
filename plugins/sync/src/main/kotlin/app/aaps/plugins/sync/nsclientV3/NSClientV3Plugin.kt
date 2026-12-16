@@ -660,14 +660,14 @@ class NSClientV3Plugin @Inject constructor(
             null
         } ?: return false
 
-      try {
-          // 合算送信済みの個別MDIボーラス（notesが "(MDI)" で終わるもの）による上書きUPDATEを抑止
-          if (operation == Operation.UPDATE && dataPair is DataSyncSelector.PairBolus) {
-              val bolusNotes = dataPair.value.notes ?: ""
-              if (bolusNotes.endsWith("(MDI)")) {
-                  return true
-              }
-          }
+    try {
+        // 合算送信済みの個別MDIボーラス（有効かつnotesが "(MDI)" で終わるもの）による上書きUPDATEのみ抑止し、削除(isValid=false)は通す
+        if (operation == Operation.UPDATE && dataPair is DataSyncSelector.PairBolus && dataPair.value.isValid) {
+            val bolusNotes = dataPair.value.notes ?: ""
+            if (bolusNotes.endsWith("(MDI)")) {
+                return true
+            }
+        }
 
           val id = if (dataPair.value is HasIDs) (dataPair.value as HasIDs).ids.nightscoutId else ""
           rxBus.send(
@@ -699,32 +699,12 @@ class NSClientV3Plugin @Inject constructor(
                 }
             }
 
-            result.identifier?.let {
-                when (dataPair) {
-                    is DataSyncSelector.PairBolus                  -> {
-                        dataPair.value.ids.nightscoutId = it
-                        storeDataForDb.addToNsIdBoluses(dataPair.value)
-                        try {
-                            val ts = dataPair.value.timestamp
-                            val m = persistenceLayer.javaClass.methods.firstOrNull { method ->
-                                method.name.contains("Bolus", ignoreCase = true) &&
-                                    method.parameterTypes.size == 3 &&
-                                    method.parameterTypes[0] == Long::class.javaPrimitiveType &&
-                                    method.parameterTypes[1] == Long::class.javaPrimitiveType &&
-                                    method.parameterTypes[2] == Boolean::class.javaPrimitiveType
-                            }
-                            val rawRes = m?.invoke(persistenceLayer, ts - 15_000L, ts + 15_000L, false)
-                            val resolved = if (rawRes is io.reactivex.rxjava3.core.Single<*>) rawRes.blockingGet() else rawRes
-                            @Suppress("UNCHECKED_CAST")
-                            val peers = (resolved as? List<app.aaps.core.data.model.BS>) ?: emptyList()
-                            for (peer in peers) {
-                                if (peer.id != dataPair.value.id && peer.ids.nightscoutId == null) {
-                                    peer.ids.nightscoutId = it
-                                    storeDataForDb.addToNsIdBoluses(peer)
-                                }
-                            }
-                        } catch (_: Exception) {}
-                    }
+          result.identifier?.let {
+              when (dataPair) {
+                  is DataSyncSelector.PairBolus                  -> {
+                      dataPair.value.ids.nightscoutId = it
+                      storeDataForDb.addToNsIdBoluses(dataPair.value)
+                  }
                     is DataSyncSelector.PairCarbs                  -> {
                         dataPair.value.ids.nightscoutId = it
                         storeDataForDb.addToNsIdCarbs(dataPair.value)
