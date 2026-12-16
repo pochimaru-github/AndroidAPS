@@ -393,17 +393,19 @@ class WizardDialog : DaggerDialogFragment() {
                   for (typeKey in orderedActive) {
                       when (typeKey) {
                           "Ultra-Rapid" -> if (lyumjevNow > 0.0) {
-                              val bsLyumjev = app.aaps.core.data.model.BS(
-                                  timestamp = timeForMixType("Ultra-Rapid"),
-                                  amount = lyumjevNow,
-                                  type = app.aaps.core.data.model.BS.Type.NORMAL,
-                                  notes = "Ultra-Rapid (MDI)$mixGroupTag",
+                              val bsLyumjev = app.aaps.core.interfaces.pump.DetailedBolusInfo().apply {
+                                  eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                                  insulin = lyumjevNow
+                                  context = this@WizardDialog.context
+                                  notes = "Ultra-Rapid (MDI)$mixGroupTag"
+                                  timestamp = timeForMixType("Ultra-Rapid")
+                              }.createBolus().apply {
                                   icfg = app.aaps.core.data.model.ICfg(
                                       insulinLabel = "Ultra-Rapid",
                                       insulinEndTime = 5 * 3600_000L,
                                       peak = 45 * 60_000L
                                   )
-                              ).apply { isValid = true }
+                              }
                               saveList.add(
                                   persistenceLayer.insertOrUpdateBolus(
                                       bolus = bsLyumjev,
@@ -414,17 +416,19 @@ class WizardDialog : DaggerDialogFragment() {
                               )
                           }
                           "Rapid" -> if (novoRapidNow > 0.0) {
-                              val bsNovoRapid = app.aaps.core.data.model.BS(
-                                  timestamp = timeForMixType("Rapid"),
-                                  amount = novoRapidNow,
-                                  type = app.aaps.core.data.model.BS.Type.NORMAL,
-                                  notes = "Rapid (MDI)$mixGroupTag",
+                              val bsNovoRapid = app.aaps.core.interfaces.pump.DetailedBolusInfo().apply {
+                                  eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                                  insulin = novoRapidNow
+                                  context = this@WizardDialog.context
+                                  notes = "Rapid (MDI)$mixGroupTag"
+                                  timestamp = timeForMixType("Rapid")
+                              }.createBolus().apply {
                                   icfg = app.aaps.core.data.model.ICfg(
                                       insulinLabel = "Rapid",
                                       insulinEndTime = 5 * 3600_000L,
                                       peak = 75 * 60_000L
                                   )
-                              ).apply { isValid = true }
+                              }
                               saveList.add(
                                   persistenceLayer.insertOrUpdateBolus(
                                       bolus = bsNovoRapid,
@@ -434,29 +438,31 @@ class WizardDialog : DaggerDialogFragment() {
                                   ).ignoreElement()
                               )
                           }
-                        "Regular" -> if (humulinRNow > 0.0) {
-                            val bsHumulinR = app.aaps.core.data.model.BS(
-                                timestamp = timeForMixType("Regular"),
-                                amount = humulinRNow,
-                                type = app.aaps.core.data.model.BS.Type.NORMAL,
-                                notes = "Regular (MDI)$mixGroupTag",
-                                icfg = app.aaps.core.data.model.ICfg(
-                                    insulinLabel = "Regular",
-                                    insulinEndTime = 7 * 3600_000L,
-                                    peak = 120 * 60_000L
-                                )
-                            ).apply { isValid = true }
-                            saveList.add(
-                                persistenceLayer.insertOrUpdateBolus(
-                                    bolus = bsHumulinR,
-                                    action = app.aaps.core.data.ue.Action.BOLUS,
-                                    source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                    note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
-                                ).ignoreElement()
-                            )
-                        }
-                    }
-                }
+                          "Regular" -> if (humulinRNow > 0.0) {
+                              val bsHumulinR = app.aaps.core.interfaces.pump.DetailedBolusInfo().apply {
+                                  eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
+                                  insulin = humulinRNow
+                                  context = this@WizardDialog.context
+                                  notes = "Regular (MDI)$mixGroupTag"
+                                  timestamp = timeForMixType("Regular")
+                              }.createBolus().apply {
+                                  icfg = app.aaps.core.data.model.ICfg(
+                                      insulinLabel = "Regular",
+                                      insulinEndTime = 7 * 3600_000L,
+                                      peak = 120 * 60_000L
+                                  )
+                              }
+                              saveList.add(
+                                  persistenceLayer.insertOrUpdateBolus(
+                                      bolus = bsHumulinR,
+                                      action = app.aaps.core.data.ue.Action.BOLUS,
+                                      source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                      note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
+                                  ).ignoreElement()
+                              )
+                          }
+                      }
+                  }
 
                     val saveBolusesAndDismiss = {
                         if (saveList.isNotEmpty()) {
