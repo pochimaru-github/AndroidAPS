@@ -187,14 +187,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         carbAnimation?.setEnterFadeDuration(1200)
         carbAnimation?.setExitFadeDuration(1200)
 
-        binding.graphsLayout.bgGraph.setOnLongClickListener {
-            overviewData.rangeToDisplay += 6
-            overviewData.rangeToDisplay = if (overviewData.rangeToDisplay > 24) 6 else overviewData.rangeToDisplay
-            preferences.put(IntNonKey.RangeToDisplay, overviewData.rangeToDisplay)
-            rxBus.send(EventPreferenceChange(IntNonKey.RangeToDisplay.key))
-            preferences.put(BooleanNonKey.ObjectivesScaleUsed, true)
-            false
-        }
+      binding.graphsLayout.bgGraph.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+          if ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)) {
+              binding.graphsLayout.bgGraph.post {
+                  if (isAdded && _binding != null) {
+                      drawGraphOnUi()
+                  }
+              }
+          }
+      }
+      binding.graphsLayout.bgGraph.setOnLongClickListener {
+          overviewData.rangeToDisplay += 6
+          overviewData.rangeToDisplay = if (overviewData.rangeToDisplay > 24) 6 else overviewData.rangeToDisplay
+          preferences.put(IntNonKey.RangeToDisplay, overviewData.rangeToDisplay)
+          rxBus.send(EventPreferenceChange(IntNonKey.RangeToDisplay.key))
+          preferences.put(BooleanNonKey.ObjectivesScaleUsed, true)
+          false
+      }
         prepareGraphsIfNeeded(overviewMenus.setting.size)
         overviewMenus.setupChartMenu(binding.graphsLayout.chartMenuButton, binding.graphsLayout.scaleButton)
         binding.graphsLayout.scaleButton.text = overviewMenus.scaleString(overviewData.rangeToDisplay)
@@ -829,22 +838,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val elapsedRatio = ((t - nowMs).toDouble() / (5.0 * 3600_000.0)).coerceIn(0.0, 1.0)
                         baseIob * (1.0 - elapsedRatio) * (1.0 - elapsedRatio)
                     }
-                    val scaledY = baseMinY + (iobAtT / maxIobScale) * bandHeight
-                    futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(baseMinY)))
-                    t += stepMs
-                }
+                  val scaledY = baseMinY + (iobAtT / maxIobScale) * bandHeight
+                  futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(baseMinY)))
+                  t += stepMs
+              }
 
-                if (showPredictedIob && futurePoints.size >= 2) {
-                    val iobSeries = com.jjoe64.graphview.series.LineGraphSeries(futurePoints.toTypedArray()).apply {
-                        color = android.graphics.Color.parseColor("#00E5FF")
-                        thickness = 4
-                        isDrawBackground = true
-                        backgroundColor = android.graphics.Color.argb(55, 0, 229, 255)
-                    }
-                    binding.graphsLayout.bgGraph.addSeries(iobSeries)
-                }
-
-                if (showActiveInsulin && (boluses.isNotEmpty() || baseIob > 0.0)) {
+              if (showActiveInsulin && (boluses.isNotEmpty() || baseIob > 0.0)) {
                     fun calcOrefActivity(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
                         if (minsSince <= 0.0 || minsSince >= endMins || bolusAmount <= 0.0) return 0.0
                         val tau = peakMins * (1.0 - peakMins / endMins) / (1.0 - 2.0 * peakMins / endMins)
