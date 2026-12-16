@@ -834,6 +834,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     t += stepMs
                 }
 
+                if (showPredictedIob && futurePoints.size >= 2) {
+                    val iobSeries = com.jjoe64.graphview.series.LineGraphSeries(futurePoints.toTypedArray()).apply {
+                        color = android.graphics.Color.parseColor("#00E5FF")
+                        thickness = 4
+                        isDrawBackground = true
+                        backgroundColor = android.graphics.Color.argb(55, 0, 229, 255)
+                    }
+                    binding.graphsLayout.bgGraph.addSeries(iobSeries)
+                }
+
                 if (showActiveInsulin && (boluses.isNotEmpty() || baseIob > 0.0)) {
                     fun calcOrefActivity(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
                         if (minsSince <= 0.0 || minsSince >= endMins || bolusAmount <= 0.0) return 0.0
