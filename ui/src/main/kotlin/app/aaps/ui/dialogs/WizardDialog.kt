@@ -1027,6 +1027,17 @@ class WizardDialog : DaggerDialogFragment() {
               isEnabled = false
               alpha = 0.5f
               layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(64), rh.dpToPx(38))
+              setOnFocusChangeListener { v, hasFocus ->
+                  if (hasFocus && v is android.widget.EditText) {
+                      v.post { v.selectAll() }
+                  }
+              }
+              setOnTouchListener { v, event ->
+                  if (event.action == android.view.MotionEvent.ACTION_UP && v is android.widget.EditText) {
+                      v.post { v.selectAll() }
+                  }
+                  false
+              }
           }
           val presetRow = android.widget.LinearLayout(requireContext()).apply {
               orientation = android.widget.LinearLayout.HORIZONTAL
@@ -1496,12 +1507,8 @@ class WizardDialog : DaggerDialogFragment() {
         binding.singleModeContainer.visibility = if (!isSplitMode) View.VISIBLE else View.GONE
         binding.splitModeContainer.visibility = if (isSplitMode) View.VISIBLE else View.GONE
 
-        val totalPen = floorToHalf(totalInsulin)
-        if (lastCalculatedTotalPen >= 0.0 && abs(totalPen - lastCalculatedTotalPen) >= 0.01) {
-            singleManualEdited = false
-            splitManualUnitsEdited = false
-        }
-        lastCalculatedTotalPen = totalPen
+      val totalPen = floorToHalf(totalInsulin)
+      lastCalculatedTotalPen = totalPen
 
         fun setPickerValueIfNotFocused(picker: app.aaps.core.ui.elements.NumberPicker, v: Double) {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
