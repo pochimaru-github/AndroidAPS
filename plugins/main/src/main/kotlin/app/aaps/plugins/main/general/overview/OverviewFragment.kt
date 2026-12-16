@@ -187,23 +187,29 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         carbAnimation?.setEnterFadeDuration(1200)
         carbAnimation?.setExitFadeDuration(1200)
 
-    binding.graphsLayout.bgGraph.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-        val oldW = oldRight - oldLeft
-        val oldH = oldBottom - oldTop
+    var lastGraphW = 0
+    var lastGraphH = 0
+    binding.graphsLayout.bgGraph.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
         val newW = right - left
         val newH = bottom - top
-        if (oldW > 0 && oldH > 0 && newW > 0 && newH > 0 && (newW != oldW || newH != oldH)) {
+        if (newW > 0 && newH > 0 && (newW != lastGraphW || newH != lastGraphH)) {
+            val isRotationOrResize = lastGraphW > 0 && lastGraphH > 0
+            lastGraphW = newW
+            lastGraphH = newH
             binding.graphsLayout.bgGraph.postDelayed({
                 if (isAdded && _binding != null && config.appInitialized) {
-                    try {
-                        binding.graphsLayout.bgGraph.removeAllSeries()
-                        binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
-                    } catch (_: Exception) {}
+                    if (isRotationOrResize) {
+                        try {
+                            binding.graphsLayout.bgGraph.removeAllSeries()
+                            binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
+                        } catch (_: Exception) {}
+                    }
                     updateGraph()
                 }
-            }, 450L)
+            }, if (isRotationOrResize) 400L else 150L)
         }
     }
+
       binding.graphsLayout.bgGraph.setOnLongClickListener {
           overviewData.rangeToDisplay += 6
           overviewData.rangeToDisplay = if (overviewData.rangeToDisplay > 24) 6 else overviewData.rangeToDisplay
