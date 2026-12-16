@@ -158,12 +158,11 @@ class DataSyncSelectorV3 @Inject constructor(
         queueCounter.bolusesRemaining = lastDbId - startId
         rxBus.send(EventNSClientUpdateGuiQueue())
 
-        // Mix投与（複数本連続DB登録）の途中で1本目だけが単独送信される競合を防ぐため、#mix_タグ付きまたは直近5分以内の未送信レコードがあれば3秒待機
+        // Mix投与（複数本連続DB登録）の途中で1本目だけが単独送信される競合を防ぐため、#mix_タグ付きがあれば3秒待機して全本揃うのを待つ
         val preCheck = persistenceLayer.getNextSyncElementBolus(startId).blockingGet()
         if (preCheck != null && preCheck.first.ids.nightscoutId == null) {
             val preNotes = preCheck.first.notes ?: ""
-            val ageMs = dateUtil.now() - preCheck.first.timestamp
-            if (preNotes.contains("#mix_") || ageMs in 0L..300_000L) {
+            if (preNotes.contains("#mix_")) {
                 kotlinx.coroutines.delay(3_000L)
             }
         }
@@ -312,12 +311,27 @@ class DataSyncSelectorV3 @Inject constructor(
 
         for (group in grouped) {
             if (isPaused) return
-            val orderedGroup = group.sortedBy { insulinCategoryOrder(it.first) }
-            val rep = orderedGroup.first().first
-            val totalAmt = orderedGroup.sumOf { it.first.amount }
-            val firstTs = group.maxOf { it.first.timestamp }
+            val repRaw = group.first().first
+            val groupMixTag = extractMixTag(repRaw.notes)
+
+            // 同一 #mix_ タグを持つDB上の全有効レコードを再取得（同期タイミングズレによる分割送信を完全に防止）
+            val dbGroupMembers: List<app.aaps.core.data.model.BS> = if (groupMixTag != null) {
+                persistenceLayer.getBolusesFromTimeToTime(repRaw.timestamp - 600_000L, repRaw.timestamp + 600_000L, false)
+                    .filter { it.isValid && (it.notes ?: "").contains(groupMixTag) }
+            } else {
+                group.map { it.first }
+            }
+            if (dbGroupMembers.isEmpty()) {
+                group.forEach { confirmLastBolusIdIfGreater(it.second) }
+                continue
+            }
+
+            val orderedGroup = dbGroupMembers.sortedBy { insulinCategoryOrder(it) }
+            val rep = orderedGroup.first()
+            val totalAmt = orderedGroup.sumOf { it.amount }
+            val firstTs = orderedGroup.maxOf { it.timestamp }
             val detailStr = if (orderedGroup.size >= 2) {
-                orderedGroup.joinToString(" + ") { (b, _) ->
+                orderedGroup.joinToString(" + ") { b ->
                     val cleanNote = (b.notes ?: "Bolus").replace(mixTagRegex, "").removeSuffix(" (MDI)").trim()
                     val lbl = b.icfg?.insulinLabel ?: cleanNote
                     "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U"
@@ -327,20 +341,45 @@ class DataSyncSelectorV3 @Inject constructor(
                 val lbl = rep.icfg?.insulinLabel ?: cleanNote
                 if (lbl.isNotBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", rep.amount)}U" else ""
             }
-            val breakdownNotes = detailStr
-            val combinedBs = rep.copy(
-                timestamp = firstTs,
-                amount = totalAmt,
-                notes = breakdownNotes,
-                icfg = null
-            )
-            val maxIdInGroup = group.maxOf { it.second }
-            val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), " $startId/$lastDbId") == true
-            if (added) {
-                group.forEach { confirmLastBolusIdIfGreater(it.second) }
+
+            val existingNsMembers = orderedGroup.filter { it.ids.nightscoutId != null }
+            val maxIdInGroup = maxOf(group.maxOf { it.second }, orderedGroup.maxOf { it.id })
+
+            if (existingNsMembers.isNotEmpty()) {
+                // 既にNS登録済みの兄妹がいる場合は新規追加せず、その1件を更新し余分なNSレコードがあれば削除する
+                val primaryNsIds = existingNsMembers.first().ids
+                for (extra in existingNsMembers.drop(1)) {
+                    val extraDel = extra.copy(isValid = false, ids = extra.ids).apply { isValid = false }
+                    activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(extraDel, maxIdInGroup), "$startId/$lastDbId")
+                }
+                val combinedBs = rep.copy(
+                    timestamp = firstTs,
+                    amount = totalAmt,
+                    notes = detailStr,
+                    icfg = null,
+                    ids = primaryNsIds
+                ).apply { isValid = true }
+                val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), "$startId/$lastDbId") == true
+                if (updated) {
+                    group.forEach { confirmLastBolusIdIfGreater(it.second) }
+                } else {
+                    aapsLogger.warn(LTag.NSCLIENT, "BOLUS GROUP UPDATE FAIL: id=$maxIdInGroup amt=$totalAmt")
+                    return
+                }
             } else {
-                aapsLogger.warn(LTag.NSCLIENT, "BOLUS GROUP FAIL: id=$maxIdInGroup amt=$totalAmt")
-                return
+                val combinedBs = rep.copy(
+                    timestamp = firstTs,
+                    amount = totalAmt,
+                    notes = detailStr,
+                    icfg = null
+                )
+                val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), " $startId/$lastDbId") == true
+                if (added) {
+                    group.forEach { confirmLastBolusIdIfGreater(it.second) }
+                } else {
+                    aapsLogger.warn(LTag.NSCLIENT, "BOLUS GROUP FAIL: id=$maxIdInGroup amt=$totalAmt")
+                    return
+                }
             }
         }
     }
