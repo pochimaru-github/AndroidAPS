@@ -193,20 +193,20 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val newW = right - left
         val newH = bottom - top
         if (newW > 0 && newH > 0 && (newW != lastGraphW || newH != lastGraphH)) {
-            val isRotationOrResize = lastGraphW > 0 && lastGraphH > 0
             lastGraphW = newW
             lastGraphH = newH
             binding.graphsLayout.bgGraph.postDelayed({
                 if (isAdded && _binding != null && config.appInitialized) {
-                    if (isRotationOrResize) {
-                        try {
-                            binding.graphsLayout.bgGraph.removeAllSeries()
-                            binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
-                        } catch (_: Exception) {}
-                    }
+                    try {
+                        overviewData.reset()
+                        binding.graphsLayout.bgGraph.removeAllSeries()
+                        binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
+                        val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
+                        parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
+                    } catch (_: Exception) {}
                     updateGraph()
                 }
-            }, if (isRotationOrResize) 400L else 150L)
+            }, 350L)
         }
     }
 
