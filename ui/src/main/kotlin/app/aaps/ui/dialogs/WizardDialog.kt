@@ -1011,7 +1011,7 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
 
-      // Singleモード用：1回目投与後の「後打ちアラーム（未来の打ち忘れ予防）」行をsingleModeContainer下部に追加
+      // Singleモード用：1回目投与後の「後打ちアラーム（未来の打ち忘れ予防）」行＋展開式プリセット行を追加
       if (wizardCustomTimeEditText == null) {
           val delayEt = android.widget.EditText(requireContext()).apply {
               hint = "60"
@@ -1028,6 +1028,39 @@ class WizardDialog : DaggerDialogFragment() {
               alpha = 0.5f
               layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(64), rh.dpToPx(38))
           }
+          val presetRow = android.widget.LinearLayout(requireContext()).apply {
+              orientation = android.widget.LinearLayout.HORIZONTAL
+              gravity = android.view.Gravity.CENTER
+              visibility = View.GONE
+              layoutParams = android.widget.LinearLayout.LayoutParams(
+                  ViewGroup.LayoutParams.MATCH_PARENT,
+                  ViewGroup.LayoutParams.WRAP_CONTENT
+              ).apply { topMargin = rh.dpToPx(4) }
+
+              listOf(60, 90, 120, 150).forEachIndexed { idx, mins ->
+                  val btn = android.widget.Button(requireContext(), null, 0, android.R.style.Widget_Material_Button_Borderless).apply {
+                      text = "${mins}分"
+                      textSize = 12f
+                      setTextColor(binding.singleResultText.currentTextColor)
+                      background = binding.modeSingleBtn.background?.constantState?.newDrawable()?.mutate()
+                      minWidth = 0
+                      minimumWidth = 0
+                      minHeight = 0
+                      minimumHeight = rh.dpToPx(32)
+                      setPadding(rh.dpToPx(4), rh.dpToPx(2), rh.dpToPx(4), rh.dpToPx(2))
+                      layoutParams = android.widget.LinearLayout.LayoutParams(
+                          0,
+                          ViewGroup.LayoutParams.WRAP_CONTENT,
+                          1.0f
+                      ).apply { if (idx > 0) marginStart = rh.dpToPx(6) }
+                      setOnClickListener {
+                          delayEt.setText(mins.toString())
+                          delayEt.setSelection(delayEt.text.length)
+                      }
+                  }
+                  addView(btn)
+              }
+          }
           val alarmCb = android.widget.CheckBox(requireContext()).apply {
               text = "後打ちアラーム (分後)"
               setTextColor(binding.singleResultText.currentTextColor)
@@ -1037,6 +1070,7 @@ class WizardDialog : DaggerDialogFragment() {
               setOnCheckedChangeListener { _, isChecked ->
                   delayEt.isEnabled = isChecked
                   delayEt.alpha = if (isChecked) 1.0f else 0.5f
+                  presetRow.visibility = if (isChecked) View.VISIBLE else View.GONE
               }
           }
           val alarmRow = android.widget.LinearLayout(requireContext()).apply {
@@ -1050,6 +1084,7 @@ class WizardDialog : DaggerDialogFragment() {
               addView(delayEt)
           }
           binding.singleModeContainer.addView(alarmRow)
+          binding.singleModeContainer.addView(presetRow)
           wizardCustomTimeEditText = delayEt
       }
 
