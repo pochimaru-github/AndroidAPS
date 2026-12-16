@@ -395,7 +395,73 @@ class WizardDialog : DaggerDialogFragment() {
 
                   val mixGroupTag = if (orderedActive.size >= 2) " #mix_$baseNowMs" else ""
                   val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
-                  if (lyumjevNow > 0.0) {
+                  for (typeKey in orderedActive) {
+                      when (typeKey) {
+                          "Ultra-Rapid" -> if (lyumjevNow > 0.0) {
+                              val bsLyumjev = app.aaps.core.data.model.BS(
+                                  timestamp = timeForMixType("Ultra-Rapid"),
+                                  amount = lyumjevNow,
+                                  type = app.aaps.core.data.model.BS.Type.NORMAL,
+                                  notes = "Ultra-Rapid (MDI)$mixGroupTag",
+                                  icfg = app.aaps.core.data.model.ICfg(
+                                      insulinLabel = "Ultra-Rapid",
+                                      insulinEndTime = 5 * 3600_000L,
+                                      peak = 45 * 60_000L
+                                  )
+                              ).apply { isValid = true }
+                              saveList.add(
+                                  persistenceLayer.insertOrUpdateBolus(
+                                      bolus = bsLyumjev,
+                                      action = app.aaps.core.data.ue.Action.BOLUS,
+                                      source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                      note = "Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U"
+                                  ).ignoreElement()
+                              )
+                          }
+                          "Rapid" -> if (novoRapidNow > 0.0) {
+                              val bsNovoRapid = app.aaps.core.data.model.BS(
+                                  timestamp = timeForMixType("Rapid"),
+                                  amount = novoRapidNow,
+                                  type = app.aaps.core.data.model.BS.Type.NORMAL,
+                                  notes = "Rapid (MDI)$mixGroupTag",
+                                  icfg = app.aaps.core.data.model.ICfg(
+                                      insulinLabel = "Rapid",
+                                      insulinEndTime = 5 * 3600_000L,
+                                      peak = 75 * 60_000L
+                                  )
+                              ).apply { isValid = true }
+                              saveList.add(
+                                  persistenceLayer.insertOrUpdateBolus(
+                                      bolus = bsNovoRapid,
+                                      action = app.aaps.core.data.ue.Action.BOLUS,
+                                      source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                      note = "Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
+                                  ).ignoreElement()
+                              )
+                          }
+                          "Regular" -> if (humulinRNow > 0.0) {
+                              val bsHumulinR = app.aaps.core.data.model.BS(
+                                  timestamp = timeForMixType("Regular"),
+                                  amount = humulinRNow,
+                                  type = app.aaps.core.data.model.BS.Type.NORMAL,
+                                  notes = "Regular (MDI)$mixGroupTag",
+                                  icfg = app.aaps.core.data.model.ICfg(
+                                      insulinLabel = "Regular",
+                                      insulinEndTime = 7 * 3600_000L,
+                                      peak = 120 * 60_000L
+                                  )
+                              ).apply { isValid = true }
+                              saveList.add(
+                                  persistenceLayer.insertOrUpdateBolus(
+                                      bolus = bsHumulinR,
+                                      action = app.aaps.core.data.ue.Action.BOLUS,
+                                      source = app.aaps.core.data.ue.Sources.WizardDialog,
+                                      note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
+                                  ).ignoreElement()
+                              )
+                          }
+                      }
+                  }
                       val bsLyumjev = app.aaps.core.data.model.BS(
                           timestamp = timeForMixType("Ultra-Rapid"),
                           amount = lyumjevNow,
@@ -1452,85 +1518,45 @@ class WizardDialog : DaggerDialogFragment() {
         isUpdatingPickers = true
         try {
             if (!isSplitMode) {
-                binding.speedFastBtn.alpha = if (singleSpeedMode == 0) 1.0f else 0.45f
-                binding.speedNormalBtn.alpha = if (singleSpeedMode == 1) 1.0f else 0.45f
-                binding.speedSlowBtn.alpha = if (singleSpeedMode == 2) 1.0f else 0.45f
-                speedMixBtn?.alpha = if (singleSpeedMode == 3) 1.0f else 0.45f
-
+                singleSpeedMode = 3
                 binding.singleRatioControls.visibility = View.VISIBLE
-                val isMix = (singleSpeedMode == 3)
                 listOfNotNull(binding.singleUltraPicker, singleRapidPicker, singleRegularPicker).forEach { p ->
-                    p.isEnabled = isMix
-                    p.alpha = if (isMix) 1.0f else 0.55f
+                    p.isEnabled = true
+                    p.alpha = 1.0f
                 }
 
-                if (totalPen <= 0.0) {
+                if (totalPen <= 0.0 && !singleManualEdited) {
                     singleUltraUnits = 0.0
                     singleRapidUnits = 0.0
                     singleRegularUnits = 0.0
+                    mixInputOrder.clear()
                     setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
                     singleRapidPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
                     singleRegularPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
-                    binding.singleResultText.text = when (singleSpeedMode) {
-                        0 -> "Single: Ultra-Rapid 100%"
-                        1 -> "Single: Rapid 100%"
-                        2 -> "Single: Regular 100%"
-                        else -> "Single: Mix (Ultra-Rapid / Rapid / Regular)"
-                    }
+                    binding.singleResultText.text = "Single: Ultra-Rapid / Rapid / Regular (0.0U)"
                     scheduledSplitSteps = emptyList()
                     return
                 }
 
-                when (singleSpeedMode) {
-                    0 -> {
-                        singleUltraUnits = totalPen
-                        singleRapidUnits = 0.0
-                        singleRegularUnits = 0.0
-                        setPickerValueIfNotFocused(binding.singleUltraPicker, totalPen)
-                        singleRapidPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
-                        singleRegularPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
-                        binding.singleResultText.text = "Single: Ultra-Rapid ${decimalFormatter.to1Decimal(totalPen)}U"
-                    }
-                    1 -> {
-                        singleUltraUnits = 0.0
-                        singleRapidUnits = totalPen
-                        singleRegularUnits = 0.0
-                        setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
-                        singleRapidPicker?.let { setPickerValueIfNotFocused(it, totalPen) }
-                        singleRegularPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
-                        binding.singleResultText.text = "Single: Rapid ${decimalFormatter.to1Decimal(totalPen)}U"
-                    }
-                    2 -> {
-                        singleUltraUnits = 0.0
-                        singleRapidUnits = 0.0
-                        singleRegularUnits = totalPen
-                        setPickerValueIfNotFocused(binding.singleUltraPicker, 0.0)
-                        singleRapidPicker?.let { setPickerValueIfNotFocused(it, 0.0) }
-                        singleRegularPicker?.let { setPickerValueIfNotFocused(it, totalPen) }
-                        binding.singleResultText.text = "Single: Regular ${decimalFormatter.to1Decimal(totalPen)}U"
-                    }
-                    else -> {
-                        if (!singleManualEdited) {
-                            singleUltraUnits = floorToHalf(totalPen * 0.5).coerceIn(0.0, totalPen)
-                            singleRapidUnits = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
-                            singleRegularUnits = 0.0
-                            mixInputOrder.clear()
-                        } else {
-                            singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, 50.0))
-                            singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, 50.0))
-                            singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, 50.0))
-                            recordMixOrder("Ultra-Rapid", singleUltraUnits)
-                            recordMixOrder("Rapid", singleRapidUnits)
-                            recordMixOrder("Regular", singleRegularUnits)
-                        }
-                        val mixSum = floorToHalf(singleUltraUnits + singleRapidUnits + singleRegularUnits)
-                        setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
-                        singleRapidPicker?.let { setPickerValueIfNotFocused(it, singleRapidUnits) }
-                        singleRegularPicker?.let { setPickerValueIfNotFocused(it, singleRegularUnits) }
-                        binding.singleResultText.text =
-                            "Mix: Ultra-Rapid ${decimalFormatter.to1Decimal(singleUltraUnits)}U + Rapid ${decimalFormatter.to1Decimal(singleRapidUnits)}U + Regular ${decimalFormatter.to1Decimal(singleRegularUnits)}U = ${decimalFormatter.to1Decimal(mixSum)}U"
-                    }
+                if (!singleManualEdited) {
+                    singleUltraUnits = floorToHalf(totalPen * 0.5).coerceIn(0.0, totalPen)
+                    singleRapidUnits = floorToHalf((totalPen - singleUltraUnits).coerceAtLeast(0.0))
+                    singleRegularUnits = 0.0
+                    mixInputOrder.clear()
+                } else {
+                    singleUltraUnits = floorToHalf(singleUltraUnits.coerceIn(0.0, 50.0))
+                    singleRapidUnits = floorToHalf(singleRapidUnits.coerceIn(0.0, 50.0))
+                    singleRegularUnits = floorToHalf(singleRegularUnits.coerceIn(0.0, 50.0))
+                    if (singleUltraUnits <= 0.0) mixInputOrder.remove("Ultra-Rapid")
+                    if (singleRapidUnits <= 0.0) mixInputOrder.remove("Rapid")
+                    if (singleRegularUnits <= 0.0) mixInputOrder.remove("Regular")
                 }
+                val mixSum = floorToHalf(singleUltraUnits + singleRapidUnits + singleRegularUnits)
+                setPickerValueIfNotFocused(binding.singleUltraPicker, singleUltraUnits)
+                singleRapidPicker?.let { setPickerValueIfNotFocused(it, singleRapidUnits) }
+                singleRegularPicker?.let { setPickerValueIfNotFocused(it, singleRegularUnits) }
+                binding.singleResultText.text =
+                    "Single: Ultra-Rapid ${decimalFormatter.to1Decimal(singleUltraUnits)}U + Rapid ${decimalFormatter.to1Decimal(singleRapidUnits)}U + Regular ${decimalFormatter.to1Decimal(singleRegularUnits)}U = ${decimalFormatter.to1Decimal(mixSum)}U"
                 scheduledSplitSteps = emptyList()
             } else {
                 fun typeLabel(t: Int): String = when (t) {
