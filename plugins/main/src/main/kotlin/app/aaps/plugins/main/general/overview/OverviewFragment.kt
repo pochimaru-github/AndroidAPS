@@ -187,15 +187,19 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         carbAnimation?.setEnterFadeDuration(1200)
         carbAnimation?.setExitFadeDuration(1200)
 
-      binding.graphsLayout.bgGraph.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-          if ((right - left) != (oldRight - oldLeft) || (bottom - top) != (oldBottom - oldTop)) {
-              binding.graphsLayout.bgGraph.post {
-                  if (isAdded && _binding != null) {
-                      drawGraphOnUi()
-                  }
-              }
-          }
-      }
+    binding.graphsLayout.bgGraph.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+        val oldW = oldRight - oldLeft
+        val oldH = oldBottom - oldTop
+        val newW = right - left
+        val newH = bottom - top
+        if (oldW > 0 && oldH > 0 && newW > 0 && newH > 0 && (newW != oldW || newH != oldH)) {
+            binding.graphsLayout.bgGraph.postDelayed({
+                if (isAdded && _binding != null && config.appInitialized) {
+                    updateGraph()
+                }
+            }, 200L)
+        }
+    }
       binding.graphsLayout.bgGraph.setOnLongClickListener {
           overviewData.rangeToDisplay += 6
           overviewData.rangeToDisplay = if (overviewData.rangeToDisplay > 24) 6 else overviewData.rangeToDisplay
