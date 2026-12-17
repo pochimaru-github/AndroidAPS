@@ -260,7 +260,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     binding.graphsLayout.bgGraph.removeAllSeries()
                     binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
                 } catch (_: Exception) {}
-                refreshAll()
+                updateGraph()
             }
         }, 450L)
     }
@@ -1030,10 +1030,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     } catch (_: Exception) {}
                 }
 
+                val stepUnit = if (isMgdl) 40.0 else 40.0 * Constants.MGDL_TO_MMOLL
+                val stepCount = kotlin.math.ceil(finalMaxY / stepUnit).toInt().coerceAtLeast(2)
+                val alignedMaxY = stepCount * stepUnit
                 binding.graphsLayout.bgGraph.viewport.isYAxisBoundsManual = true
                 binding.graphsLayout.bgGraph.viewport.setMinY(0.0)
-                binding.graphsLayout.bgGraph.viewport.setMaxY(finalMaxY)
-                binding.graphsLayout.bgGraph.gridLabelRenderer.numVerticalLabels = maxOf(3, if (isMgdl) (finalMaxY / 40 + 1).toInt() else (finalMaxY / 2 + 1).toInt())
+                binding.graphsLayout.bgGraph.viewport.setMaxY(alignedMaxY)
+                binding.graphsLayout.bgGraph.gridLabelRenderer.setHumanRounding(false, false)
+                binding.graphsLayout.bgGraph.gridLabelRenderer.numVerticalLabels = stepCount + 1
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
             } catch (_: Exception) {}
         } catch (e: Exception) {
@@ -1157,6 +1161,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val ctxSafe = context ?: return
         val sp = ctxSafe.getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
         val curMax = sp.getFloat("y_axis_max_mgdl", 280f).toInt()
+        val isYCustomSaved = sp.getBoolean("y_axis_is_custom", false)
         val curTirLow = sp.getFloat("tir_low_mgdl", 70f).toInt()
         val curTirHigh = sp.getFloat("tir_high_mgdl", 180f).toInt()
         val container = android.widget.LinearLayout(ctxSafe).apply {
@@ -1164,12 +1169,28 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             setPadding(rh.dpToPx(20), rh.dpToPx(18), rh.dpToPx(20), rh.dpToPx(8))
         }
 
-        fun setupNumberBox(et: android.widget.EditText) {
+        fun clampWithToast(et: android.widget.EditText, minVal: Int, maxVal: Int, label: String, defaultVal: Int): Int {
+            val raw = et.text.toString().toIntOrNull() ?: defaultVal
+            val clamped = raw.coerceIn(minVal, maxVal)
+            if (raw != clamped) {
+                et.setText(clamped.toString())
+                android.widget.Toast.makeText(
+                    ctxSafe,
+                    "$label は ${minVal}〜${maxVal} mg/dL の範囲で指定してください（${clamped} に補正しました）",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+            return clamped
+        }
+
+        fun setupNumberBox(et: android.widget.EditText, onValidate: (() -> Unit)? = null) {
             et.setSelectAllOnFocus(true)
             et.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             et.setOnFocusChangeListener { v, hasFocus ->
                 if (hasFocus && v is android.widget.EditText) {
                     v.post { v.selectAll() }
+                } else if (!hasFocus) {
+                    onValidate?.invoke()
                 }
             }
             et.setOnTouchListener { v, event ->
@@ -1184,6 +1205,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                     (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                 if (isConfirm && v is android.widget.EditText) {
+                    onValidate?.invoke()
                     val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                     imm?.hideSoftInputFromWindow(v.windowToken, 0)
                     v.clearFocus()
@@ -1214,7 +1236,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             }
         }
         ySpinner.adapter = android.widget.ArrayAdapter<String>(ctxSafe, android.R.layout.simple_spinner_dropdown_item, yLabels)
-        val presetIdx = yValues.indexOf(curMax.toFloat())
+        val presetIdx = if (isYCustomSaved) -1 else yValues.indexOf(curMax.toFloat())
         ySpinner.setSelection(if (presetIdx >= 0) presetIdx else yValues.lastIndex)
 
         val customYEt = android.widget.EditText(ctxSafe).apply {
@@ -1229,7 +1251,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 topMargin = rh.dpToPx(4)
             }
         }
-        setupNumberBox(customYEt)
+        setupNumberBox(customYEt) {
+            if (customYEt.visibility == View.VISIBLE) {
+                clampWithToast(customYEt, 150, 450, "Y-Axis Max", 280)
+            }
+        }
 
         ySpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
@@ -1279,7 +1305,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             setText(curTirLow.toString())
             layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(84), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        setupNumberBox(lowEt)
         val dashTv = TextView(ctxSafe).apply {
             text = "  -  "
             textSize = 17f
@@ -1292,7 +1317,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             setText(curTirHigh.toString())
             layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(84), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        setupNumberBox(highEt)
+        setupNumberBox(lowEt) {
+            if (customRow.visibility == View.VISIBLE) {
+                clampWithToast(lowEt, 50, 150, "TIR 下限", 70)
+            }
+        }
+        setupNumberBox(highEt) {
+            if (customRow.visibility == View.VISIBLE) {
+                val curLowVal = (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(50, 150)
+                clampWithToast(highEt, curLowVal + 10, 450, "TIR 上限", 180)
+            }
+        }
         customRow.addView(lowEt)
         customRow.addView(dashTv)
         customRow.addView(highEt)
@@ -1374,15 +1409,26 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .setView(container)
             .setPositiveButton("OK") { dialog, _ ->
                 val selectedVal = yValues[ySpinner.selectedItemPosition]
-                val finalMaxMgdl = if (selectedVal < 0f) {
-                    (customYEt.text.toString().toIntOrNull() ?: 280).coerceIn(150, 450).toFloat()
+                val isCustomY = selectedVal < 0f
+                val finalMaxMgdl = if (isCustomY) {
+                    clampWithToast(customYEt, 150, 450, "Y-Axis Max", 280).toFloat()
                 } else {
                     selectedVal
                 }
-                val newLow = (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(50, 150)
-                val newHigh = (highEt.text.toString().toIntOrNull() ?: 180).coerceIn(newLow + 10, 300)
+                val isCustomTir = tirPresetSpinner.selectedItemPosition == 2
+                val newLow = if (isCustomTir) {
+                    clampWithToast(lowEt, 50, 150, "TIR 下限", 70)
+                } else {
+                    (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(50, 150)
+                }
+                val newHigh = if (isCustomTir) {
+                    clampWithToast(highEt, newLow + 10, 450, "TIR 上限", 180)
+                } else {
+                    (highEt.text.toString().toIntOrNull() ?: 180).coerceIn(newLow + 10, 450)
+                }
                 sp.edit()
                     .putFloat("y_axis_max_mgdl", finalMaxMgdl)
+                    .putBoolean("y_axis_is_custom", isCustomY)
                     .putFloat("tir_low_mgdl", newLow.toFloat())
                     .putFloat("tir_high_mgdl", newHigh.toFloat())
                     .apply()
