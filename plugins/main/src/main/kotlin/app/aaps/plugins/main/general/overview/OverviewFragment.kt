@@ -1354,7 +1354,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ・FreeStyle Libre の測定上限（400 mg/dL）に合わせて 180〜400 mg/dL から選択できます。<br/>
                         ・「Custom」を選ぶと入力欄が表示され、150〜450 mg/dL の範囲で任意の値を直接指定できます。<br/><br/>
                         <b>【Time In Range（目標血糖範囲の緑帯）】</b><br/>
-                        ・Standard（70–180）、Tight（70–140）、または「Custom」選択時に出現する入力欄から下限・上限を指定できます。<br/>
+                        ・Standard（70–180）、Tight（70–140）、「Custom」から選択できます。<br/>
+                        ・「Custom」を選ぶと入力欄が表示され、下限・上限を指定できます。<br/>
                         ・TIR の上限値が Y-Axis Max より大きい場合も、グラフ上限に合わせて緑帯が自動調整され途切れずに表示されます。
                     """.trimIndent()
                     androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
