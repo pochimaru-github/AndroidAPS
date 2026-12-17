@@ -877,12 +877,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                   t += stepMs
               }
 
-              if (showPredictedIob && futurePoints.size >= 2) {
+              if (showPredictedIob && futurePoints.size >= 2 && futurePoints.any { it.y > baseMinY + 0.1 }) {
                   val iobSeries = com.jjoe64.graphview.series.LineGraphSeries(futurePoints.toTypedArray()).apply {
                       color = android.graphics.Color.parseColor("#29B6F6")
                       thickness = 4
                       isDrawBackground = true
-                      backgroundColor = android.graphics.Color.argb(55, 41, 182, 246)
+                      backgroundColor = android.graphics.Color.argb(65, 41, 182, 246)
                   }
                   binding.graphsLayout.bgGraph.addSeries(iobSeries)
               }
