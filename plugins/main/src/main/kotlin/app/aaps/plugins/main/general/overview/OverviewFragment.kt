@@ -261,7 +261,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
                     binding.graphsLayout.bgGraph.requestLayout()
                 } catch (_: Exception) {}
-                rxBus.send(EventRefreshOverview(now = true))
+                rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
                 refreshAll()
             }
         }, 550L)
