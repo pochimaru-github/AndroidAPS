@@ -1396,13 +1396,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
         setupNumberBox(lowEt) {
             if (customRow.visibility == View.VISIBLE) {
-                clampWithToast(lowEt, 50, 150, "TIR 下限", 70)
+                clampWithToast(lowEt, 70, 170, "TIR 下限", 70)
             }
         }
         setupNumberBox(highEt) {
             if (customRow.visibility == View.VISIBLE) {
-                val curLowVal = (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(50, 150)
-                clampWithToast(highEt, curLowVal + 10, 450, "TIR 上限", 180)
+                val curLowVal = (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(70, 170)
+                clampWithToast(highEt, curLowVal + 10, 180, "TIR 上限", 180)
             }
         }
         customRow.addView(lowEt)
@@ -1495,14 +1495,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
                 val isCustomTir = tirPresetSpinner.selectedItemPosition == 2
                 val newLow = if (isCustomTir) {
-                    clampWithToast(lowEt, 50, 150, "TIR 下限", 70)
+                    clampWithToast(lowEt, 70, 170, "TIR 下限", 70)
                 } else {
-                    (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(50, 150)
+                    (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(70, 170)
                 }
                 val newHigh = if (isCustomTir) {
-                    clampWithToast(highEt, newLow + 10, 450, "TIR 上限", 180)
+                    clampWithToast(highEt, newLow + 10, 180, "TIR 上限", 180)
                 } else {
-                    (highEt.text.toString().toIntOrNull() ?: 180).coerceIn(newLow + 10, 450)
+                    (highEt.text.toString().toIntOrNull() ?: 180).coerceIn(newLow + 10, 180)
                 }
                 sp.edit()
                     .putFloat("y_axis_max_mgdl", finalMaxMgdl)
