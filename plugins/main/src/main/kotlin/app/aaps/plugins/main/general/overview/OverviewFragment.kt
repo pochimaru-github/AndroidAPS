@@ -196,6 +196,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             binding.graphsLayout.bgGraph.postDelayed({
                 if (isAdded && _binding != null && config.appInitialized) {
                     try {
+                        overviewData.reset()
                         val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
                         parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
                         binding.graphsLayout.bgGraph.removeAllSeries()
@@ -253,6 +254,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         binding.graphsLayout.bgGraph.postDelayed({
             if (isAdded && _binding != null && config.appInitialized) {
                 try {
+                    overviewData.reset()
                     val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
                     parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
                     binding.graphsLayout.bgGraph.removeAllSeries()
@@ -534,9 +536,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val ctxSafe = context
                 if (ctxSafe != null) {
                     val spTir = ctxSafe.getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
-                    val tirLowMgdl = spTir.getFloat("tir_low_mgdl", 70f).toDouble()
-                    val tirHighMgdl = spTir.getFloat("tir_high_mgdl", 180f).toDouble()
-                    graphData.addInRangeArea(overviewData.fromTime, displayEndTime, tirLowMgdl, tirHighMgdl)
+                    val curYMax = spTir.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(150.0, 450.0)
+                    val rawLow = spTir.getFloat("tir_low_mgdl", 70f).toDouble()
+                    val rawHigh = spTir.getFloat("tir_high_mgdl", 180f).toDouble()
+                    val effectiveLow = rawLow.coerceAtMost((curYMax - 10.0).coerceAtLeast(40.0))
+                    val effectiveHigh = rawHigh.coerceIn(effectiveLow + 5.0, curYMax)
+                    graphData.addInRangeArea(overviewData.fromTime, displayEndTime, effectiveLow, effectiveHigh)
                 }
             } catch (_: Exception) {}
             if (overviewMenus.setting.isEmpty() || overviewMenus.setting[0].none { it }) {
@@ -1156,7 +1161,37 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val curTirHigh = sp.getFloat("tir_high_mgdl", 180f).toInt()
         val container = android.widget.LinearLayout(ctxSafe).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(rh.dpToPx(20), rh.dpToPx(22), rh.dpToPx(20), rh.dpToPx(8))
+            setPadding(rh.dpToPx(20), rh.dpToPx(18), rh.dpToPx(20), rh.dpToPx(8))
+        }
+
+        fun setupNumberBox(et: android.widget.EditText) {
+            et.setSelectAllOnFocus(true)
+            et.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            et.setOnFocusChangeListener { v, hasFocus ->
+                if (hasFocus && v is android.widget.EditText) {
+                    v.post { v.selectAll() }
+                }
+            }
+            et.setOnTouchListener { v, event ->
+                if (event.action == android.view.MotionEvent.ACTION_UP && v is android.widget.EditText) {
+                    v.post { v.selectAll() }
+                }
+                false
+            }
+            et.setOnEditorActionListener { v, actionId, event ->
+                val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                    (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+                if (isConfirm && v is android.widget.EditText) {
+                    val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                    v.clearFocus()
+                    true
+                } else {
+                    false
+                }
+            }
         }
 
         val yLabel = TextView(ctxSafe).apply {
@@ -1194,6 +1229,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 topMargin = rh.dpToPx(4)
             }
         }
+        setupNumberBox(customYEt)
+
         ySpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 if (yValues[pos] < 0f) {
@@ -1228,36 +1265,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
         tirPresetSpinner.setSelection(initPresetIdx)
 
-        fun setupTirNumberBox(et: android.widget.EditText) {
-            et.setSelectAllOnFocus(true)
-            et.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            et.setOnFocusChangeListener { v, hasFocus ->
-                if (hasFocus && v is android.widget.EditText) {
-                    v.post { v.selectAll() }
-                }
-            }
-            et.setOnClickListener { v ->
-                if (v is android.widget.EditText) v.selectAll()
-            }
-            et.setOnEditorActionListener { v, actionId, event ->
-                val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
-                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
-                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
-                    (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
-                if (isConfirm && v is android.widget.EditText) {
-                    val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-                    imm?.hideSoftInputFromWindow(v.windowToken, 0)
-                    v.clearFocus()
-                    true
-                } else {
-                    false
-                }
-            }
-        }
-
         val customRow = android.widget.LinearLayout(ctxSafe).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER
+            visibility = if (initPresetIdx == 2) View.VISIBLE else View.GONE
             setPadding(0, rh.dpToPx(8), 0, 0)
         }
         val lowEt = android.widget.EditText(ctxSafe).apply {
@@ -1268,7 +1279,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             setText(curTirLow.toString())
             layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(84), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        setupTirNumberBox(lowEt)
+        setupNumberBox(lowEt)
         val dashTv = TextView(ctxSafe).apply {
             text = "  -  "
             textSize = 17f
@@ -1281,7 +1292,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             setText(curTirHigh.toString())
             layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(84), ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        setupTirNumberBox(highEt)
+        setupNumberBox(highEt)
         customRow.addView(lowEt)
         customRow.addView(dashTv)
         customRow.addView(highEt)
@@ -1289,8 +1300,19 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         tirPresetSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
                 when (pos) {
-                    0 -> { lowEt.setText("70"); highEt.setText("180") }
-                    1 -> { lowEt.setText("70"); highEt.setText("140") }
+                    0 -> {
+                        customRow.visibility = View.GONE
+                        lowEt.setText("70")
+                        highEt.setText("180")
+                    }
+                    1 -> {
+                        customRow.visibility = View.GONE
+                        lowEt.setText("70")
+                        highEt.setText("140")
+                    }
+                    else -> {
+                        customRow.visibility = View.VISIBLE
+                    }
                 }
             }
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
@@ -1306,6 +1328,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
             .setTitle("Graph Y-Axis & Time In Range")
             .setView(container)
+            .setNeutralButton("？ ヘルプ", null)
             .setPositiveButton("OK") { dialog, _ ->
                 val selectedVal = yValues[ySpinner.selectedItemPosition]
                 val finalMaxMgdl = if (selectedVal < 0f) {
@@ -1324,8 +1347,28 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 updateGraph()
             }
             .setNegativeButton("Cancel", null)
-            .show()
-    }
+            .create().apply {
+                setOnShowListener {
+                    getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                        val helpMsg = """
+                            【Y-Axis Max（グラフ縦軸上限）】
+                            ・FreeStyle Libre の測定上限（400 mg/dL）に合わせて 180〜400 mg/dL から選択できます。
+                            ・「Custom」を選ぶと入力欄が表示され、150〜450 mg/dL の範囲で任意の値を直接指定できます。
+
+                            【Time In Range（目標血糖範囲の緑帯）】
+                            ・Standard（70-180）、Tight（70-140）、または「Custom」選択時に出現する入力欄から下限・上限を指定できます。
+                            ・TIRの上限値が Y-Axis Max より大きい場合も、グラフ上限に合わせて緑帯が自動調整され途切れずに表示されます。
+                        """.trimIndent()
+                        androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
+.setTitle("グラフ縦軸・TIR ガイド")
+.setMessage(helpMsg)
+.setPositiveButton(android.R.string.ok, null)
+.show()
+}
+}
+show()
+}
+}
 
     private fun updateNotification() {
     }
