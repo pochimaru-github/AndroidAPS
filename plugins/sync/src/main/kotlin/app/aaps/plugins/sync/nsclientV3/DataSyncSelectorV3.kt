@@ -76,6 +76,7 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
     private val uploadedMixTags = java.util.Collections.synchronizedSet(HashSet<String>())
     private val mixNsIdMap = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val deletedBolusIds = java.util.Collections.synchronizedSet(HashSet<Long>())
+    private val deletedTherapyEventIds = java.util.Collections.synchronizedSet(HashSet<Long>())
     private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
 
   override fun queueSize(): Long = queueCounter.size()
@@ -681,11 +682,20 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
                     // only NsId changed, no need to upload
                     te.first.onlyNsIdAdded(te.second)                                ->
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring TherapyEvent. Only NS id changed ID: ${te.second.id} ")
+                    // deleted in AAPS
+                    !te.first.isValid                                                -> {
+                        if (te.first.ids.nightscoutId != null && !deletedTherapyEventIds.contains(te.first.id)) {
+                            cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
+                            if (cont) deletedTherapyEventIds.add(te.first.id)
+                        } else {
+                            cont = true
+                        }
+                    }
                     // without nsId = create new
-                    te.first.ids.nightscoutId == null                                ->
+                    te.first.ids.nightscoutId == null && !deletedTherapyEventIds.contains(te.first.id) ->
                         cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
                     // nsId = update
-                    te.first.ids.nightscoutId != null                                ->
+                    te.first.ids.nightscoutId != null && !deletedTherapyEventIds.contains(te.first.id) ->
                         cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
                 }
                 if (cont) confirmLastTherapyEventIdIfGreater(te.second.id)
