@@ -853,7 +853,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 5 * 60 * 1000L
-                val maxIobScale = maxOf(10.0, baseIob, overviewData.maxIobValueFound)
+                val maxIobScale = maxOf(4.0, baseIob, overviewData.maxIobValueFound)
                 val iobStartTs = if (boluses.isNotEmpty()) {
                     maxOf(overviewData.fromTime, boluses.minOfOrNull { it.timestamp } ?: nowMs)
                 } else {
@@ -921,6 +921,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (sumAct > maxAct) maxAct = sumAct
                         curT += actStepMs
                     }
+                    val maxActScale = maxOf(maxIobScale * 0.006, maxAct)
                     val maxActScale = maxOf(maxIobScale * 0.006, maxAct)
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: (nowMs - 60_000L)
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
