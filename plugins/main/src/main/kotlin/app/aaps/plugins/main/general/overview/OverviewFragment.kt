@@ -196,9 +196,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             binding.graphsLayout.bgGraph.postDelayed({
                 if (isAdded && _binding != null && config.appInitialized) {
                     try {
-                        overviewData.reset()
                         val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
                         parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
+                        parent?.findViewWithTag<View>("mdi_y_axis_overlay")?.let { parent.removeView(it) }
                         binding.graphsLayout.bgGraph.removeAllSeries()
                         binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
                     } catch (_: Exception) {}
@@ -1030,14 +1030,71 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
 
                 val stepUnit = if (isMgdl) 40.0 else 40.0 * Constants.MGDL_TO_MMOLL
-                val stepCount = kotlin.math.ceil(finalMaxY / stepUnit).toInt().coerceAtLeast(2)
-                val alignedMaxY = stepCount * stepUnit
                 binding.graphsLayout.bgGraph.viewport.isYAxisBoundsManual = true
                 binding.graphsLayout.bgGraph.viewport.setMinY(0.0)
-                binding.graphsLayout.bgGraph.viewport.setMaxY(alignedMaxY)
+                binding.graphsLayout.bgGraph.viewport.setMaxY(finalMaxY)
                 binding.graphsLayout.bgGraph.gridLabelRenderer.setHumanRounding(false, false)
-                binding.graphsLayout.bgGraph.gridLabelRenderer.numVerticalLabels = stepCount + 1
+                binding.graphsLayout.bgGraph.gridLabelRenderer.isVerticalLabelsVisible = false
+                binding.graphsLayout.bgGraph.gridLabelRenderer.gridStyle = com.jjoe64.graphview.GridLabelRenderer.GridStyle.NONE
+
+                val startX = binding.graphsLayout.bgGraph.viewport.getMinX(false)
+                val endX = binding.graphsLayout.bgGraph.viewport.getMaxX(false)
+                var gridY = 0.0
+                while (gridY <= finalMaxY + 0.001) {
+                    val gridSeries = com.jjoe64.graphview.series.LineGraphSeries(
+                        arrayOf(
+                            com.jjoe64.graphview.series.DataPoint(startX, gridY),
+                            com.jjoe64.graphview.series.DataPoint(endX, gridY)
+                        )
+                    )
+                    gridSeries.color = Color.argb(60, 180, 180, 180)
+                    gridSeries.thickness = 1
+                    binding.graphsLayout.bgGraph.addSeries(gridSeries)
+                    gridY += stepUnit
+                }
+
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
+                binding.graphsLayout.bgGraph.post {
+                    if (!isAdded || _binding == null) return@post
+                    val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup ?: return@post
+                    parent.findViewWithTag<View>("mdi_y_axis_overlay")?.let { parent.removeView(it) }
+                    val gLeft = binding.graphsLayout.bgGraph.left
+                    val gTop = binding.graphsLayout.bgGraph.top
+                    val gHeight = binding.graphsLayout.bgGraph.height
+                    val contentTop = gTop + binding.graphsLayout.bgGraph.gridLabelRenderer.padding
+                    val contentBottom = gTop + gHeight - binding.graphsLayout.bgGraph.gridLabelRenderer.padding - binding.graphsLayout.bgGraph.gridLabelRenderer.labelHorizontalHeight
+                    val contentHeight = (contentBottom - contentTop).toFloat()
+                    if (contentHeight <= 0f) return@post
+
+                    val overlay = android.widget.FrameLayout(requireContext()).apply {
+                        tag = "mdi_y_axis_overlay"
+                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        isClickable = false
+                        isFocusable = false
+                    }
+                    var labelY = 0.0
+                    while (labelY <= finalMaxY + 0.001) {
+                        val ratio = (labelY / finalMaxY).toFloat()
+                        val py = contentBottom - (contentHeight * ratio)
+                        val textStr = if (isMgdl) labelY.toInt().toString() else String.format(java.util.Locale.US, "%.1f", labelY)
+                        val tv = TextView(requireContext()).apply {
+                            text = textStr
+                            textSize = 10f
+                            setTextColor(Color.LTGRAY)
+                            gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+                        }
+                        val lp = android.widget.FrameLayout.LayoutParams(
+                            (gLeft + binding.graphsLayout.bgGraph.gridLabelRenderer.labelVerticalWidth).coerceAtLeast(80),
+                            40
+                        ).apply {
+                            leftMargin = 4
+                            topMargin = (py - 20f).toInt().coerceAtLeast(0)
+                        }
+                        overlay.addView(tv, lp)
+                        labelY += stepUnit
+                    }
+                    parent.addView(overlay)
+                }
             } catch (_: Exception) {}
         } catch (e: Exception) {
             fabricPrivacy.logException(e)
