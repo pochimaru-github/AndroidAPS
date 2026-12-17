@@ -259,11 +259,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     parent?.findViewWithTag<View>("mdi_y_axis_overlay")?.let { parent.removeView(it) }
                     binding.graphsLayout.bgGraph.removeAllSeries()
                     binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
+                    binding.graphsLayout.bgGraph.requestLayout()
                 } catch (_: Exception) {}
-                updateGraph()
+                refreshAll()
             }
-        }, 450L)
+        }, 550L)
     }
+
 
     override fun onPause() {
         super.onPause()
@@ -875,6 +877,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                   t += stepMs
               }
 
+              if (showPredictedIob && futurePoints.size >= 2) {
+                  val iobSeries = com.jjoe64.graphview.series.LineGraphSeries(futurePoints.toTypedArray()).apply {
+                      color = android.graphics.Color.parseColor("#29B6F6")
+                      thickness = 4
+                      isDrawBackground = true
+                      backgroundColor = android.graphics.Color.argb(55, 41, 182, 246)
+                  }
+                  binding.graphsLayout.bgGraph.addSeries(iobSeries)
+              }
+
               if (showActiveInsulin && (boluses.isNotEmpty() || baseIob > 0.0)) {
                     fun calcOrefActivity(bolusAmount: Double, minsSince: Double, peakMins: Double, endMins: Double): Double {
                         if (minsSince <= 0.0 || minsSince >= endMins || bolusAmount <= 0.0) return 0.0
@@ -1079,7 +1091,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val textStr = if (isMgdl) labelY.toInt().toString() else String.format(java.util.Locale.US, "%.1f", labelY)
                         val tv = TextView(requireContext()).apply {
                             text = textStr
-                            textSize = 10f
+                            textSize = 12f
                             setTextColor(Color.LTGRAY)
                             gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
                         }
