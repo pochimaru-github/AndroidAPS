@@ -256,6 +256,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 try {
                     val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
                     parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
+                    parent?.findViewWithTag<View>("mdi_y_axis_overlay")?.let { parent.removeView(it) }
                     binding.graphsLayout.bgGraph.removeAllSeries()
                     binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
                 } catch (_: Exception) {}
