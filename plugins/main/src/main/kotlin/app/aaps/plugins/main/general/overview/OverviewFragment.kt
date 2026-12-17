@@ -1359,7 +1359,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     """.trimIndent()
                     androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
                         .setTitle("グラフ縦軸・TIR ガイド")
-                        .setMessage(HtmlHelper.fromHtml(helpHtml))
+                        .setMessage(androidx.core.text.HtmlCompat.fromHtml(helpHtml, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY))
                         .setPositiveButton(android.R.string.ok, null)
                         .show()
                 }
