@@ -1325,10 +1325,52 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         container.addView(tirPresetSpinner)
         container.addView(customRow)
 
+        val customTitleView = android.widget.LinearLayout(ctxSafe).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(rh.dpToPx(24), rh.dpToPx(18), rh.dpToPx(18), rh.dpToPx(4))
+            val titleText = TextView(ctxSafe).apply {
+                text = "Graph Y-Axis & Time In Range"
+                textSize = 19f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+            }
+            val iconColor = titleText.currentTextColor
+            val iconSizePx = rh.dpToPx(20)
+            val infoBtn = android.widget.LinearLayout(ctxSafe).apply {
+                gravity = android.view.Gravity.CENTER
+                setPadding(rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6))
+                contentDescription = "Graph Y-Axis & TIR Help"
+                isClickable = true
+                isFocusable = true
+                val iconView = android.widget.ImageView(ctxSafe).apply {
+                    setImageDrawable(OverviewMenusImpl.createCrispInfoIconDrawable(iconColor, rh.dpToPx(1.5f).toFloat()))
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                }
+                addView(iconView, android.widget.LinearLayout.LayoutParams(iconSizePx, iconSizePx))
+                setOnClickListener {
+                    val helpHtml = """
+                        <b>【Y-Axis Max（グラフ縦軸上限）】</b><br/>
+                        ・FreeStyle Libre の測定上限（400 mg/dL）に合わせて 180〜400 mg/dL から選択できます。<br/>
+                        ・「Custom」を選ぶと入力欄が表示され、150〜450 mg/dL の範囲で任意の値を直接指定できます。<br/><br/>
+                        <b>【Time In Range（目標血糖範囲の緑帯）】</b><br/>
+                        ・Standard（70–180）、Tight（70–140）、または「Custom」選択時に出現する入力欄から下限・上限を指定できます。<br/>
+                        ・TIR の上限値が Y-Axis Max より大きい場合も、グラフ上限に合わせて緑帯が自動調整され途切れずに表示されます。
+                    """.trimIndent()
+                    androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
+                        .setTitle("グラフ縦軸・TIR ガイド")
+                        .setMessage(HtmlHelper.fromHtml(helpHtml))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+            addView(titleText)
+            addView(infoBtn)
+        }
+
         androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
-            .setTitle("Graph Y-Axis & Time In Range")
+            .setCustomTitle(customTitleView)
             .setView(container)
-            .setNeutralButton("？ ヘルプ", null)
             .setPositiveButton("OK") { dialog, _ ->
                 val selectedVal = yValues[ySpinner.selectedItemPosition]
                 val finalMaxMgdl = if (selectedVal < 0f) {
@@ -1347,28 +1389,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 updateGraph()
             }
             .setNegativeButton("Cancel", null)
-            .create().apply {
-                setOnShowListener {
-                    getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
-                        val helpMsg = """
-                            【Y-Axis Max（グラフ縦軸上限）】
-                            ・FreeStyle Libre の測定上限（400 mg/dL）に合わせて 180〜400 mg/dL から選択できます。
-                            ・「Custom」を選ぶと入力欄が表示され、150〜450 mg/dL の範囲で任意の値を直接指定できます。
-
-                            【Time In Range（目標血糖範囲の緑帯）】
-                            ・Standard（70-180）、Tight（70-140）、または「Custom」選択時に出現する入力欄から下限・上限を指定できます。
-                            ・TIRの上限値が Y-Axis Max より大きい場合も、グラフ上限に合わせて緑帯が自動調整され途切れずに表示されます。
-                        """.trimIndent()
-                        androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
-.setTitle("グラフ縦軸・TIR ガイド")
-.setMessage(helpMsg)
-.setPositiveButton(android.R.string.ok, null)
-.show()
-}
-}
-show()
-}
-}
+            .show()
+    }
 
     private fun updateNotification() {
     }
