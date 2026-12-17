@@ -93,6 +93,45 @@ class OverviewMenusImpl @Inject constructor(
     companion object {
 
         const val MAX_GRAPHS = 5 // including main
+
+        fun createCrispInfoIconDrawable(color: Int, strokeWidthPx: Float): Drawable {
+            return object : Drawable() {
+                private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.color = color
+                    style = Paint.Style.STROKE
+                    strokeWidth = strokeWidthPx
+                }
+                private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.color = color
+                    style = Paint.Style.FILL
+                }
+
+                override fun draw(canvas: Canvas) {
+                    val b = bounds
+                    val cx = b.exactCenterX()
+                    val cy = b.exactCenterY()
+                    val r = (minOf(b.width(), b.height()) / 2f) - strokePaint.strokeWidth
+                    if (r <= 0f) return
+                    canvas.drawCircle(cx, cy, r, strokePaint)
+                    canvas.drawCircle(cx, cy - r * 0.42f, r * 0.13f, fillPaint)
+                    val bw = r * 0.22f
+                    canvas.drawRect(cx - bw / 2f, cy - r * 0.12f, cx + bw / 2f, cy + r * 0.52f, fillPaint)
+                }
+
+                override fun setAlpha(alpha: Int) {
+                    strokePaint.alpha = alpha
+                    fillPaint.alpha = alpha
+                }
+
+                override fun setColorFilter(colorFilter: ColorFilter?) {
+                    strokePaint.colorFilter = colorFilter
+                    fillPaint.colorFilter = colorFilter
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+            }
+        }
     }
 
     override fun enabledTypes(graph: Int): String {
@@ -161,45 +200,6 @@ class OverviewMenusImpl @Inject constructor(
         }
     }
 
-    private fun createCrispInfoIconDrawable(color: Int): Drawable {
-        return object : Drawable() {
-            private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                style = Paint.Style.STROKE
-                strokeWidth = rh.dpToPx(1.5f).toFloat()
-            }
-            private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                style = Paint.Style.FILL
-            }
-
-            override fun draw(canvas: Canvas) {
-                val b = bounds
-                val cx = b.exactCenterX()
-                val cy = b.exactCenterY()
-                val r = (minOf(b.width(), b.height()) / 2f) - strokePaint.strokeWidth
-                if (r <= 0f) return
-                canvas.drawCircle(cx, cy, r, strokePaint)
-                canvas.drawCircle(cx, cy - r * 0.42f, r * 0.13f, fillPaint)
-                val bw = r * 0.22f
-                canvas.drawRect(cx - bw / 2f, cy - r * 0.12f, cx + bw / 2f, cy + r * 0.52f, fillPaint)
-            }
-
-            override fun setAlpha(alpha: Int) {
-                strokePaint.alpha = alpha
-                fillPaint.alpha = alpha
-            }
-
-            override fun setColorFilter(colorFilter: ColorFilter?) {
-                strokePaint.colorFilter = colorFilter
-                fillPaint.colorFilter = colorFilter
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-        }
-    }
-
     @SuppressLint("SetTextI18n")
     override fun setupChartMenu(chartButton: ImageButton, scaleButton: Button) {
         chartButton.setColorFilter(rh.gac(chartButton.context, app.aaps.core.ui.R.attr.defaultTextColor))
@@ -231,57 +231,14 @@ class OverviewMenusImpl @Inject constructor(
                 }
             }
 
-            // insert header row + くっきり丸囲み「i」ヘルプボタン
+            // insert header row
             var layoutParamsLabel = GridLayout.LayoutParams(GridLayout.spec(itemRow, 1), GridLayout.spec(0, 1))
-            val headerRowLayout = LinearLayout(v.context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                val titleTv = TextView(v.context).also {
-                    it.text = " ${rh.gs(R.string.graph_menu_divider_header)} "
-                    it.maxLines = 3
-                }
-                val iconColor = titleTv.currentTextColor
-                val iconSizePx = rh.dpToPx(18)
-                val helpContainer = LinearLayout(v.context).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
-                    contentDescription = "Graph Help"
-                    isClickable = true
-                    isFocusable = true
-                    val iconView = ImageView(v.context).apply {
-                        setImageDrawable(createCrispInfoIconDrawable(iconColor))
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                    }
-                    addView(iconView, LinearLayout.LayoutParams(iconSizePx, iconSizePx))
-                    setOnClickListener {
-                        val helpHtml = """
-                            <b>【グラフ設定（右上 ▼ または時間幅ボタン長押し）】</b><br/>
-                            ・<b>Y-Axis Max</b>（縦軸上限）と <b>Time In Range</b>（TIR 目標帯：70–180 / 70–140 / カスタム）をプロファイルの Target BG とは独立して変更できます。<br/><br/>
-                            <b>【上段：メイングラフ表示項目（チェックONで表示）】</b><br/>
-                            ・<b>Predictions</b>（緑/紫点線）：血糖値予測ライン（※血糖値データ・APS演算有効時に表示）<br/>
-                            ・<b>Treatments</b>（青三角・橙丸）：ボーラス投与量と食事（炭水化物）の記録・数値ラベル<br/>
-                            ・<b>Long-Acting Basal</b>（濃青帯）：持効型インスリン（Lantus 24h / Tresiba 42h）の基礎レート推移<br/>
-                            ・<b>Predicted IOB Decay (MDI)</b>（水色線）：残存インスリン（IOB）の減衰予測カーブ<br/>
-                            ・<b>Active Insulin Curve (MDI)</b>（白色線）：インスリン活性（効きの強さ・ピーク時間）カーブ<br/><br/>
-                            <b>【下段 Graph 1〜4：サブグラフ追加表示】</b><br/>
-                            ・メイングラフの下に最大4段まで追加グラフを表示できます（1〜4の列にチェックを入れると該当段に表示）。<br/>
-                            ・<b>Absolute insulin</b>：総インスリン量推移<br/>
-                            ・<b>COB</b>：残存炭水化物（未吸収糖質）の推移<br/>
-                            ・<b>Deviations / BGI</b>：血糖変動の偏差・インスリン血糖影響度<br/>
-                            ・<b>Sensitivity</b>：インスリン感受性（ISF）の変化推移<br/>
-                            ・<b>Heart rate / Steps</b>：心拍数・歩数データ（連携時）
-                        """.trimIndent()
-                        androidx.appcompat.app.AlertDialog.Builder(v.context)
-                            .setTitle("グラフ表示項目の説明")
-                            .setMessage(HtmlHelper.fromHtml(helpHtml))
-                            .setPositiveButton(android.R.string.ok, null)
-                            .show()
-                    }
-                }
-                addView(titleTv)
-                addView(helpContainer)
+            val titleTv = TextView(v.context).also {
+                it.text = " ${rh.gs(R.string.graph_menu_divider_header)} "
+                it.maxLines = 3
             }
-            layout.addView(headerRowLayout, layoutParamsLabel)
+            layout.addView(titleTv, layoutParamsLabel)
+
             for (i in 1..(MAX_GRAPHS - 1)) {
                 val item = TextView(v.context).also {
                     it.gravity = Gravity.CENTER
