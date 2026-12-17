@@ -261,11 +261,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
                     binding.graphsLayout.bgGraph.requestLayout()
                 } catch (_: Exception) {}
+                rxBus.send(EventRefreshOverview(now = true))
                 refreshAll()
             }
         }, 550L)
     }
-
 
     override fun onPause() {
         super.onPause()
@@ -853,7 +853,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 5 * 60 * 1000L
-                val maxIobScale = maxOf(0.5, overviewData.maxIobValueFound, baseIob)
+                val maxIobScale = 2.5
                 val iobStartTs = if (boluses.isNotEmpty()) {
                     maxOf(overviewData.fromTime, boluses.minOfOrNull { it.timestamp } ?: nowMs)
                 } else {
@@ -1092,7 +1092,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val tv = TextView(requireContext()).apply {
                             text = textStr
                             textSize = 12f
-                            setTextColor(Color.LTGRAY)
+                            setTypeface(null, android.graphics.Typeface.BOLD)
+                            setTextColor(Color.WHITE)
                             gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
                         }
                         val lp = android.widget.FrameLayout.LayoutParams(
@@ -1242,11 +1243,19 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val clamped = raw.coerceIn(minVal, maxVal)
             if (raw != clamped) {
                 et.setText(clamped.toString())
-                android.widget.Toast.makeText(
-                    ctxSafe,
-                    "$label は ${minVal}〜${maxVal} mg/dL の範囲で指定してください（${clamped} に補正しました）",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                val msgTv = TextView(ctxSafe).apply {
+                    text = "$label は ${minVal}〜${maxVal} mg/dL の範囲で指定してください（${clamped} に補正しました）"
+                    textSize = 16f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    setPadding(rh.dpToPx(18), rh.dpToPx(12), rh.dpToPx(18), rh.dpToPx(12))
+                    setBackgroundColor(Color.argb(235, 40, 40, 40))
+                }
+                @Suppress("DEPRECATION")
+                android.widget.Toast(ctxSafe).apply {
+                    duration = android.widget.Toast.LENGTH_SHORT
+                    view = msgTv
+                }.show()
             }
             return clamped
         }
@@ -1458,7 +1467,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ・「Custom」を選ぶと入力欄が表示され、150〜450 mg/dL の範囲で任意の値を直接指定できます。<br/><br/>
                         <b>【Time In Range（目標血糖範囲の緑帯）】</b><br/>
                         ・Standard（70–180）、Tight（70–140）、「Custom」から選択できます。<br/>
-                        ・「Custom」を選ぶと入力欄が表示され、下限・上限を指定できます。<br/>
+                        ・「Custom」を選ぶと入力欄が表示され、70〜180 mg/dL の範囲内で下限・上限を指定できます。<br/>
+                        ・70 未満や 180 超などの範囲外の値を入力した場合は警告表示のうえ自動で有効範囲内に補正されます。<br/>
                         ・TIR の上限値が Y-Axis Max より大きい場合も、グラフ上限に合わせて緑帯が自動調整され途切れずに表示されます。
                     """.trimIndent()
                     androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
