@@ -650,7 +650,17 @@ class NSClientV3Plugin @Inject constructor(
                   } else {
                       dataPair.value
                   }
-                  teForNs.toNSTherapyEvent()
+                  teForNs.toNSTherapyEvent().let { nsTe ->
+                      try {
+                          val jsonObj = gson.toJsonTree(nsTe).asJsonObject
+                          if (!jsonObj.has("eventType") || jsonObj.get("eventType").isJsonNull || jsonObj.get("eventType").asString.isBlank()) {
+                              jsonObj.addProperty("eventType", "Note")
+                          }
+                          gson.fromJson(jsonObj, nsTe.javaClass)
+                      } catch (_: Exception) {
+                          nsTe
+                      }
+                  }
               }
                 is DataSyncSelector.PairTemporaryBasal         -> profile?.let { dataPair.value.toNSTemporaryBasal(it) } ?: return true
                 is DataSyncSelector.PairExtendedBolus          -> profile?.let { dataPair.value.toNSExtendedBolus(it) } ?: return true
