@@ -74,6 +74,7 @@ class DataSyncSelectorV3 @Inject constructor(
 private val queueCounter = QueueCounter()
 private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
 private val uploadedMixTags = java.util.Collections.synchronizedSet(HashSet<String>())
+private val mixNsIdMap = java.util.concurrent.ConcurrentHashMap<String, String>()
 private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
 
   override fun queueSize(): Long = queueCounter.size()
@@ -191,27 +192,29 @@ private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
                       if (bolusNotes.contains("(MDI)")) {
                           val mixTag = Regex("""#mix_\d+""").find(bolusNotes)?.value
                           if (mixTag != null) {
-                              // 第3引数 false で削除済み(isValid=false)を含む全兄妹を取得し、nightscoutId を持つレコードを確実に特定する
                               val dbAllMixMembers = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
                                   .filter { (it.notes ?: "").contains(mixTag) }
                               val allMembers = (dbAllMixMembers + b).distinctBy { it.id }
                               val membersWithNs = allMembers.filter { it.ids.nightscoutId != null }
-                              val primaryNsMember = membersWithNs.firstOrNull()
-                              val nsIds = primaryNsMember?.ids
-                                if (primaryNsMember != null && nsIds != null && nsIds.nightscoutId != null) {
-                                    for (extra in membersWithNs.filter { it.ids.nightscoutId != nsIds.nightscoutId }) {
-                                        val extraDel = extra.copy(isValid = false, icfg = null, ids = extra.ids).apply { isValid = false }
-                                        activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(extraDel, maxId), "$startId/$lastDbId")
-                                    }
-                                    val activeSiblings = allMembers.filter { it.isValid && it.id != b.id }
-                                    if (activeSiblings.isEmpty()) {
-                                        val delBolus = primaryNsMember.copy(isValid = false, icfg = null, ids = nsIds).apply { isValid = false }
-                                        val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(delBolus, maxId), "$startId/$lastDbId") == true
-                                        if (updated) {
-                                            storeDataForDb.updateNsIds()
-                                            confirmLastBolusIdIfGreater(maxId)
-                                        } else return
-                                    } else {
+                              val foundNsId = membersWithNs.firstOrNull()?.ids?.nightscoutId ?: mixNsIdMap[mixTag]
+                              if (foundNsId != null) {
+                                  mixNsIdMap[mixTag] = foundNsId
+                                  val resolvedIds = (membersWithNs.firstOrNull()?.ids ?: b.ids.copy()).apply { nightscoutId = foundNsId }
+                                  val primaryNsMember = membersWithNs.firstOrNull() ?: b
+                                  for (extra in membersWithNs.filter { it.ids.nightscoutId != foundNsId }) {
+                                      val extraDel = extra.copy(isValid = false, icfg = null, ids = extra.ids).apply { isValid = false }
+                                      activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(extraDel, maxId), "$startId/$lastDbId")
+                                  }
+                                  val activeSiblings = allMembers.filter { it.isValid && it.id != b.id }
+                                  if (activeSiblings.isEmpty()) {
+                                      val delBolus = primaryNsMember.copy(isValid = false, icfg = null, ids = resolvedIds).apply { isValid = false }
+                                      val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(delBolus, maxId), "$startId/$lastDbId") == true
+                                      if (updated) {
+                                          mixNsIdMap.remove(mixTag)
+                                          storeDataForDb.updateNsIds()
+                                          confirmLastBolusIdIfGreater(maxId)
+                                      } else return
+                                  } else {
                                         val orderedSibs = activeSiblings.sortedBy { sib ->
                                             val lbl = sib.icfg?.insulinLabel ?: (sib.notes ?: "")
                                             when {
@@ -235,7 +238,7 @@ private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
                                             amount = remAmt,
                                             notes = remDetail,
                                             icfg = null,
-                                            ids = nsIds
+                                            ids = resolvedIds
                                         ).apply { isValid = true }
                                         val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(updBolus, maxId), "$startId/$lastDbId") == true
                                         if (updated) {
@@ -399,12 +402,15 @@ private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
                       notes = detailStr,
                       icfg = null
                   )
-                  val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), " $startId/$lastDbId") == true
-                  if (added) {
-                      if (groupMixTag != null) uploadedMixTags.add(groupMixTag)
-                      storeDataForDb.updateNsIds()
-                      group.forEach { confirmLastBolusIdIfGreater(it.second) }
-                  } else {
+                    val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairBolus(combinedBs, maxIdInGroup), " $startId/$lastDbId") == true
+                    if (added) {
+                        if (groupMixTag != null) {
+                            uploadedMixTags.add(groupMixTag)
+                            combinedBs.ids.nightscoutId?.let { nsId -> mixNsIdMap[groupMixTag] = nsId }
+                        }
+                        storeDataForDb.updateNsIds()
+                        group.forEach { confirmLastBolusIdIfGreater(it.second) }
+                    } else {
                       aapsLogger.warn(LTag.NSCLIENT, "BOLUS GROUP FAIL: id=$maxIdInGroup amt=$totalAmt")
                       return
                   }
