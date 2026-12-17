@@ -680,7 +680,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                       // 基準レート0.70 U/hまでは単位数に比例して高さが変わり、超過する大単位時は自動圧縮して上限突破を防ぐ
                       val maxRateInGraph = rateList.maxOfOrNull { it.second } ?: 0.0
                       val refRateScale = maxOf(0.70, maxRateInGraph)
-                      val fixedBandMgdl = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 55.0 else 55.0 * Constants.MGDL_TO_MMOLL
+                      val fixedBandMgdl = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 38.0 else 38.0 * Constants.MGDL_TO_MMOLL
                       val basalBandMaxHeight = fixedBandMgdl
                       val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                       if (firstStartMs >= overviewData.fromTime) {
