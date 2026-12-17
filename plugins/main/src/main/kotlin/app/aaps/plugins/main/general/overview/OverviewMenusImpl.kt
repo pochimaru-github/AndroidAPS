@@ -231,13 +231,52 @@ class OverviewMenusImpl @Inject constructor(
                 }
             }
 
-            // insert header row
+            // insert header row + くっきり丸囲み「i」ヘルプボタン（表示項目・サブグラフ説明を復旧）
             var layoutParamsLabel = GridLayout.LayoutParams(GridLayout.spec(itemRow, 1), GridLayout.spec(0, 1))
-            val titleTv = TextView(v.context).also {
-                it.text = " ${rh.gs(R.string.graph_menu_divider_header)} "
-                it.maxLines = 3
+            val headerRowLayout = LinearLayout(v.context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val titleTv = TextView(v.context).also {
+                    it.text = " ${rh.gs(R.string.graph_menu_divider_header)} "
+                    it.maxLines = 3
+                }
+                val iconColor = titleTv.currentTextColor
+                val iconSizePx = rh.dpToPx(18)
+                val helpContainer = LinearLayout(v.context).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
+                    contentDescription = "Graph Help"
+                    isClickable = true
+                    isFocusable = true
+                    val iconView = ImageView(v.context).apply {
+                        setImageDrawable(createCrispInfoIconDrawable(iconColor, rh.dpToPx(1.5f).toFloat()))
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }
+                    addView(iconView, LinearLayout.LayoutParams(iconSizePx, iconSizePx))
+                    setOnClickListener {
+                        val helpHtml = "<b>【上段：メイングラフ表示項目（チェックONで表示）】</b><br/>" +
+                            "・<b>Predictions</b>（緑/紫点線）：血糖値予測ライン（※血糖値データ・APS演算有効時に表示）<br/>" +
+                            "・<b>Treatments</b>（青三角・橙丸）：ボーラス投与量と食事（炭水化物）の記録・数値ラベル<br/>" +
+                            "・<b>Long-Acting Basal</b>（濃青帯）：持効型インスリン（Lantus 24h / Tresiba 42h）の基礎レート推移<br/>" +
+                            "・<b>Active Insulin Curve (MDI)</b>（白色線）：インスリン活性（効きの強さ・ピーク時間）カーブ<br/><br/>" +
+                            "<b>【下段 Graph 1〜4：サブグラフ追加表示】</b><br/>" +
+                            "・メイングラフの下に最大4段まで追加グラフを表示できます（1〜4の列にチェックを入れると該当段に表示）。<br/>" +
+                            "・<b>Absolute insulin</b>：総インスリン量推移<br/>" +
+                            "・<b>COB</b>：残存炭水化物（未吸収糖質）の推移<br/>" +
+                            "・<b>Deviations / BGI</b>：血糖変動の偏差・インスリン血糖影響度<br/>" +
+                            "・<b>Sensitivity</b>：インスリン感受性（ISF）の変化推移<br/>" +
+                            "・<b>Heart rate / Steps</b>：心拍数・歩数データ（連携時）"
+                        androidx.appcompat.app.AlertDialog.Builder(v.context)
+                            .setTitle("グラフ表示項目の説明")
+                            .setMessage(HtmlHelper.fromHtml(helpHtml))
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show()
+                    }
+                }
+                addView(titleTv)
+                addView(helpContainer)
             }
-            layout.addView(titleTv, layoutParamsLabel)
+            layout.addView(headerRowLayout, layoutParamsLabel)
 
             for (i in 1..(MAX_GRAPHS - 1)) {
                 val item = TextView(v.context).also {
