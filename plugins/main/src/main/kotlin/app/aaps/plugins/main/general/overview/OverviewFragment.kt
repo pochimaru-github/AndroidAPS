@@ -677,8 +677,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                           rateList.add(Pair(ts, sumRate))
                       }
 
-                      // Y軸最大値（200〜320等）が変わっても引き伸ばされない固定の高さスケール（mg/dL単位の固定高さ）
-                      val fixedRefRate = 0.70
+                      // 基準レート0.70 U/hまでは単位数に比例して高さが変わり、超過する大単位時は自動圧縮して上限突破を防ぐ
+                      val maxRateInGraph = rateList.maxOfOrNull { it.second } ?: 0.0
+                      val refRateScale = maxOf(0.70, maxRateInGraph)
                       val fixedBandMgdl = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 55.0 else 55.0 * Constants.MGDL_TO_MMOLL
                       val basalBandMaxHeight = fixedBandMgdl
                       val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
@@ -687,7 +688,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                       }
                       for ((ts, r) in rateList) {
                           if (ts == firstStartMs && firstStartMs >= overviewData.fromTime) continue
-                          val ratio = (r / fixedRefRate).coerceAtLeast(0.0)
+                          val ratio = (r / refRateScale).coerceAtLeast(0.0)
                           val yVal = if (r <= 0.0) 0.0 else ratio * basalBandMaxHeight
                           basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
                       }
@@ -921,7 +922,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (sumAct > maxAct) maxAct = sumAct
                         curT += actStepMs
                     }
-                    val maxActScale = maxOf(maxIobScale * 0.006, maxAct)
                     val maxActScale = maxOf(maxIobScale * 0.006, maxAct)
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: (nowMs - 60_000L)
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
