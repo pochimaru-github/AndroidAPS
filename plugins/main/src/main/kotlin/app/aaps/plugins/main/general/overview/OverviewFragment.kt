@@ -187,26 +187,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         carbAnimation?.setEnterFadeDuration(1200)
         carbAnimation?.setExitFadeDuration(1200)
 
-    var lastGraphW = 0
-    var lastGraphH = 0
-    binding.graphsLayout.bgGraph.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+    binding.graphsLayout.bgGraph.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
         val newW = right - left
         val newH = bottom - top
-        if (newW > 0 && newH > 0 && (newW != lastGraphW || newH != lastGraphH)) {
-            lastGraphW = newW
-            lastGraphH = newH
+        val oldW = oldRight - oldLeft
+        val oldH = oldBottom - oldTop
+        if (newW > 0 && newH > 0 && (newW != oldW || newH != oldH)) {
             binding.graphsLayout.bgGraph.postDelayed({
                 if (isAdded && _binding != null && config.appInitialized) {
                     try {
-                        overviewData.reset()
-                        binding.graphsLayout.bgGraph.removeAllSeries()
-                        binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
                         val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
                         parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
+                        binding.graphsLayout.bgGraph.removeAllSeries()
+                        binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
                     } catch (_: Exception) {}
                     updateGraph()
                 }
-            }, 350L)
+            }, 400L)
         }
     }
 
@@ -248,6 +245,22 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         binding.buttonsLayout.quickWizardButton.setOnLongClickListener(this)
         binding.infoLayout.apsMode.setOnClickListener(this)
         binding.infoLayout.apsMode.setOnLongClickListener(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!isAdded || _binding == null) return
+        binding.graphsLayout.bgGraph.postDelayed({
+            if (isAdded && _binding != null && config.appInitialized) {
+                try {
+                    val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
+                    parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
+                    binding.graphsLayout.bgGraph.removeAllSeries()
+                    binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
+                } catch (_: Exception) {}
+                refreshAll()
+            }
+        }, 450L)
     }
 
     override fun onPause() {
@@ -549,7 +562,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             graphData.performUpdate()
 
             val spGraph = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
-            val savedMaxMgdl = spGraph.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
+            val savedMaxMgdl = spGraph.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(150.0, 450.0)
             val configuredMaxY = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) savedMaxMgdl else savedMaxMgdl * Constants.MGDL_TO_MMOLL
             val viewport = binding.graphsLayout.bgGraph.viewport
             viewport.isYAxisBoundsManual = true
@@ -913,7 +926,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
 
                 val spFinal = requireContext().getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
-                val finalMaxMgdl = spFinal.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(160.0, 600.0)
+                val finalMaxMgdl = spFinal.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(150.0, 450.0)
                 val isMgdl = profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL
                 val finalMaxY = if (isMgdl) finalMaxMgdl else finalMaxMgdl * Constants.MGDL_TO_MMOLL
 
@@ -1156,11 +1169,42 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             ).apply { bottomMargin = rh.dpToPx(4) }
         }
         val ySpinner = android.widget.Spinner(ctxSafe)
-        val yValues: List<Float> = listOf(160f, 200f, 240f, 280f, 320f, 360f, 400f, 500f, 600f)
-        val yLabels: List<String> = yValues.map { if (it.toInt() == 280) "280 mg/dL (Default)" else "${it.toInt()} mg/dL" }
+        val yValues: List<Float> = listOf(180f, 200f, 240f, 280f, 320f, 360f, 400f, -1f)
+        val yLabels: List<String> = yValues.map {
+            when (it.toInt()) {
+                280 -> "280 mg/dL (Default)"
+                400 -> "400 mg/dL (Libre Max)"
+                -1  -> "Custom (数値を直接入力)"
+                else -> "${it.toInt()} mg/dL"
+            }
+        }
         ySpinner.adapter = android.widget.ArrayAdapter<String>(ctxSafe, android.R.layout.simple_spinner_dropdown_item, yLabels)
-        val selectedYIdx: Int = yValues.indexOf(curMax.toFloat()).let { idx -> if (idx >= 0) idx else 3 }
-        ySpinner.setSelection(selectedYIdx)
+        val presetIdx = yValues.indexOf(curMax.toFloat())
+        ySpinner.setSelection(if (presetIdx >= 0) presetIdx else yValues.lastIndex)
+
+        val customYEt = android.widget.EditText(ctxSafe).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            gravity = android.view.Gravity.CENTER
+            textSize = 17f
+            hint = "150 - 450"
+            setText(curMax.coerceIn(150, 450).toString())
+            visibility = if (presetIdx >= 0) View.GONE else View.VISIBLE
+            layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(120), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                topMargin = rh.dpToPx(4)
+            }
+        }
+        ySpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, pos: Int, id: Long) {
+                if (yValues[pos] < 0f) {
+                    customYEt.visibility = View.VISIBLE
+                } else {
+                    customYEt.visibility = View.GONE
+                    customYEt.setText(yValues[pos].toInt().toString())
+                }
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
 
         val tirLabel = TextView(ctxSafe).apply {
             text = " ▶ Time In Range (mg/dL)"
@@ -1254,6 +1298,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
         container.addView(yLabel)
         container.addView(ySpinner)
+        container.addView(customYEt)
         container.addView(tirLabel)
         container.addView(tirPresetSpinner)
         container.addView(customRow)
@@ -1262,10 +1307,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .setTitle("Graph Y-Axis & Time In Range")
             .setView(container)
             .setPositiveButton("OK") { dialog, _ ->
+                val selectedVal = yValues[ySpinner.selectedItemPosition]
+                val finalMaxMgdl = if (selectedVal < 0f) {
+                    (customYEt.text.toString().toIntOrNull() ?: 280).coerceIn(150, 450).toFloat()
+                } else {
+                    selectedVal
+                }
                 val newLow = (lowEt.text.toString().toIntOrNull() ?: 70).coerceIn(50, 150)
                 val newHigh = (highEt.text.toString().toIntOrNull() ?: 180).coerceIn(newLow + 10, 300)
                 sp.edit()
-                    .putFloat("y_axis_max_mgdl", yValues[ySpinner.selectedItemPosition])
+                    .putFloat("y_axis_max_mgdl", finalMaxMgdl)
                     .putFloat("tir_low_mgdl", newLow.toFloat())
                     .putFloat("tir_high_mgdl", newHigh.toFloat())
                     .apply()
