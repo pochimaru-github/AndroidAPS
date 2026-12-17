@@ -1034,7 +1034,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 binding.graphsLayout.bgGraph.viewport.isYAxisBoundsManual = true
                 binding.graphsLayout.bgGraph.viewport.setMinY(0.0)
                 binding.graphsLayout.bgGraph.viewport.setMaxY(finalMaxY)
-                binding.graphsLayout.bgGraph.gridLabelRenderer.setHumanRounding(false, false)
                 binding.graphsLayout.bgGraph.gridLabelRenderer.isVerticalLabelsVisible = false
                 binding.graphsLayout.bgGraph.gridLabelRenderer.gridStyle = com.jjoe64.graphview.GridLabelRenderer.GridStyle.NONE
 
