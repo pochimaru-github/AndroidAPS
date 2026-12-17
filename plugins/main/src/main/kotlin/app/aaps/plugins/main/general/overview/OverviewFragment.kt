@@ -254,7 +254,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         binding.graphsLayout.bgGraph.postDelayed({
             if (isAdded && _binding != null && config.appInitialized) {
                 try {
-                    overviewData.reset()
                     val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
                     parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
                     binding.graphsLayout.bgGraph.removeAllSeries()
@@ -1036,6 +1035,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 binding.graphsLayout.bgGraph.viewport.isYAxisBoundsManual = true
                 binding.graphsLayout.bgGraph.viewport.setMinY(0.0)
                 binding.graphsLayout.bgGraph.viewport.setMaxY(alignedMaxY)
+                binding.graphsLayout.bgGraph.gridLabelRenderer.setHumanRounding(false, false)
                 binding.graphsLayout.bgGraph.gridLabelRenderer.numVerticalLabels = stepCount + 1
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
             } catch (_: Exception) {}
@@ -1686,4 +1686,3 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
     }
 }
-
