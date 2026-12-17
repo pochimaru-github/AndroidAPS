@@ -73,9 +73,10 @@ class DataSyncSelectorV3 @Inject constructor(
 
 private val queueCounter = QueueCounter()
 private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
-private val uploadedMixTags = java.util.Collections.synchronizedSet(HashSet<String>())
-private val mixNsIdMap = java.util.concurrent.ConcurrentHashMap<String, String>()
-private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
+    private val uploadedMixTags = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val mixNsIdMap = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val deletedBolusIds = java.util.Collections.synchronizedSet(HashSet<Long>())
+    private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
 
   override fun queueSize(): Long = queueCounter.size()
 
@@ -187,9 +188,10 @@ private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
               val maxId = item.second
               seenIds.add(b.id)
               val bolusNotes = b.notes ?: ""
-              when {
-                  !b.isValid -> {
-                      if (bolusNotes.contains("(MDI)")) {
+                    when {
+                        !b.isValid -> {
+                            deletedBolusIds.add(b.id)
+                            if (bolusNotes.contains("(MDI)")) {
                           val mixTag = Regex("""#mix_\d+""").find(bolusNotes)?.value
                           if (mixTag != null) {
                               val dbAllMixMembers = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
@@ -295,12 +297,12 @@ private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
           }
 
           val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
-          for (b in recentBoluses) {
-              if (b.isValid && b.ids.nightscoutId == null && !seenIds.contains(b.id) && b.id > startId) {
-                  toCreate.add(Pair(b, b.id))
-                  seenIds.add(b.id)
-              }
-          }
+                for (b in recentBoluses) {
+                    if (b.isValid && b.ids.nightscoutId == null && !seenIds.contains(b.id) && !deletedBolusIds.contains(b.id) && b.id > startId) {
+                        toCreate.add(Pair(b, b.id))
+                        seenIds.add(b.id)
+                    }
+                }
 
           val sortedCreate = toCreate.sortedBy { it.first.timestamp }
           val grouped = ArrayList<MutableList<Pair<app.aaps.core.data.model.BS, Long>>>()
@@ -660,7 +662,6 @@ private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
     @OpenForTesting
     suspend fun processChangedTherapyEvents() {
         var cont = true
-        val seenTeIds = HashSet<Long>()
         while (cont) {
             if (isPaused) return
             val lastDbId = persistenceLayer.getLastTherapyEventId() ?: 0L
@@ -673,16 +674,7 @@ private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
             queueCounter.tesRemaining = lastDbId - startId
             rxBus.send(EventNSClientUpdateGuiQueue())
             persistenceLayer.getNextSyncElementTherapyEvent(startId).blockingGet()?.let { te ->
-                seenTeIds.add(te.first.id)
                 when {
-                    !te.first.isValid -> {
-                        if (te.first.ids.nightscoutId != null) {
-                            val delTe = te.first.copy(isValid = false).apply { isValid = false }
-                            cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairTherapyEvent(delTe, te.second.id), "$startId/$lastDbId") == true
-                        } else {
-                            cont = true
-                        }
-                    }
                     // new record with existing NS id => must be coming from NS => ignore
                     te.first.id == te.second.id && te.first.ids.nightscoutId != null ->
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring TherapyEvent. Loaded from NS: ${te.second.id} ")
@@ -701,45 +693,6 @@ private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
                 cont = false
             }
         }
-
-        // 直近24時間以内の未送信TherapyEvent（持効型インスリン等）が同期キューから漏れていた場合のフォールバック送信
-        try {
-            val nowMs = dateUtil.now()
-            val recentTes = ArrayList<app.aaps.core.data.model.TE>()
-            for (m in persistenceLayer.javaClass.methods) {
-                val pTypes = m.parameterTypes
-                val isLong0 = pTypes.isNotEmpty() && (pTypes[0] == Long::class.javaPrimitiveType || pTypes[0] == java.lang.Long::class.java)
-                val isLong1 = pTypes.size >= 2 && (pTypes[1] == Long::class.javaPrimitiveType || pTypes[1] == java.lang.Long::class.java)
-                if (m.name.contains("TherapyEvent", ignoreCase = true) && isLong0 && isLong1) {
-                    val rawRes = when (pTypes.size) {
-                        2 -> m.invoke(persistenceLayer, nowMs - 86_400_000L, nowMs + 60_000L)
-                        3 -> if (pTypes[2] == Boolean::class.javaPrimitiveType || pTypes[2] == java.lang.Boolean::class.java)
-                            m.invoke(persistenceLayer, nowMs - 86_400_000L, nowMs + 60_000L, false)
-                        else null
-                        else -> null
-                    }
-                    val listRes = when (rawRes) {
-                        is List<*> -> rawRes
-                        is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
-                        is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
-                        else -> null
-                    }
-                    if (!listRes.isNullOrEmpty()) {
-                        recentTes.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
-                        break
-                    }
-                }
-            }
-            for (teItem in recentTes) {
-                if (isPaused) return
-                if (teItem.isValid && teItem.ids.nightscoutId == null && !seenTeIds.contains(teItem.id)) {
-                    val added = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairTherapyEvent(teItem, teItem.id), "fallback") == true
-                    if (added) {
-                        confirmLastTherapyEventIdIfGreater(teItem.id)
-                    }
-                }
-            }
-        } catch (_: Exception) {}
     }
 
     @OpenForTesting
