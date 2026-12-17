@@ -1036,7 +1036,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 binding.graphsLayout.bgGraph.viewport.isYAxisBoundsManual = true
                 binding.graphsLayout.bgGraph.viewport.setMinY(0.0)
                 binding.graphsLayout.bgGraph.viewport.setMaxY(alignedMaxY)
-                binding.graphsLayout.bgGraph.gridLabelRenderer.setHumanRounding(false, false)
                 binding.graphsLayout.bgGraph.gridLabelRenderer.numVerticalLabels = stepCount + 1
                 binding.graphsLayout.bgGraph.onDataChanged(false, false)
             } catch (_: Exception) {}
