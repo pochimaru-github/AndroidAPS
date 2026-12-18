@@ -1332,7 +1332,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val clamped = raw.coerceIn(minVal, maxVal)
             if (raw != clamped) {
                 et.setText(clamped.toString())
-                ToastUtils.okToast(ctxSafe, "$label は ${minVal}〜${maxVal} mg/dL の範囲で指定してください（${clamped} に補正しました）")
+                ToastUtils.warnToast(ctxSafe, "$label は ${minVal}〜${maxVal} mg/dL の範囲で指定してください（${clamped} に補正しました）")
             }
             return clamped
         }
