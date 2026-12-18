@@ -97,7 +97,7 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
         val node = mdiPrefsNode()
         val next = node.get("del_bolus_ids", "").split(",").filter { it.isNotEmpty() }.toMutableSet()
         next.add(id.toString())
-        node.put("del_bolus_ids", next.takeLast(200).joinToString(","))
+        node.put("del_bolus_ids", next.toList().takeLast(200).joinToString(","))
         try { node.flush() } catch (_: Exception) {}
     }
 
@@ -116,7 +116,7 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
         val node = mdiPrefsNode()
         val next = node.get("del_te_ids", "").split(",").filter { it.isNotEmpty() }.toMutableSet()
         next.add(id.toString())
-        node.put("del_te_ids", next.takeLast(200).joinToString(","))
+        node.put("del_te_ids", next.toList().takeLast(200).joinToString(","))
         try { node.flush() } catch (_: Exception) {}
     }
 
