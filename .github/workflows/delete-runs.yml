@@ -1,0 +1,31 @@
+name: Delete Old Workflow Runs
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_latest:
+        description: '残す最新件数（0ならすべて削除）'
+        required: true
+        default: '3'
+
+jobs:
+  delete-runs:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KEEP: ${{ github.event.inputs.keep_latest }}
+        run: |
+          ids=$(gh api "repos/$REPO/actions/runs?per_page=100" --jq '.workflow_runs[].id')
+          count=0
+          for id in $ids; do
+            count=$((count + 1))
+            if [ "$count" -gt "$KEEP" ]; then
+              echo "Deleting run $id"
+              gh api -X DELETE "repos/$REPO/actions/runs/$id" || true
+            fi
+          done
