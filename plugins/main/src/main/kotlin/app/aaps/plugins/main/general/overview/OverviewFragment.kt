@@ -673,15 +673,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                       val refRateScale = maxOf(0.70, maxRateInGraph)
                       val fixedBandMgdl = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 38.0 else 38.0 * Constants.MGDL_TO_MMOLL
                       val basalBandMaxHeight = fixedBandMgdl
+                      val minPeakHeight = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 16.0 else 16.0 * Constants.MGDL_TO_MMOLL
+                      val rawPeakHeight = if (maxRateInGraph > 0.0) (maxRateInGraph / refRateScale) * basalBandMaxHeight else 0.0
+                      val peakScaleFactor = if (rawPeakHeight in 0.0001..minPeakHeight) (minPeakHeight / rawPeakHeight) else 1.0
                       val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                       if (firstStartMs >= overviewData.fromTime) {
                           basalPoints.add(com.jjoe64.graphview.series.DataPoint(firstStartMs.toDouble(), 0.0))
                       }
-                      val minBasalHeight = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 10.0 else 10.0 * Constants.MGDL_TO_MMOLL
                       for ((ts, r) in rateList) {
                           if (ts == firstStartMs && firstStartMs >= overviewData.fromTime) continue
                           val ratio = (r / refRateScale).coerceAtLeast(0.0)
-                          val yVal = if (r <= 0.0) 0.0 else (ratio * basalBandMaxHeight).coerceAtLeast(minBasalHeight)
+                          val yVal = if (r <= 0.0) 0.0 else (ratio * basalBandMaxHeight * peakScaleFactor).coerceAtMost(basalBandMaxHeight)
                           basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
                       }
                       if (basalPoints.size >= 2) {
