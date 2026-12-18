@@ -687,10 +687,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                       if (firstStartMs >= overviewData.fromTime) {
                           basalPoints.add(com.jjoe64.graphview.series.DataPoint(firstStartMs.toDouble(), 0.0))
                       }
+                      val minBasalHeight = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 10.0 else 10.0 * Constants.MGDL_TO_MMOLL
                       for ((ts, r) in rateList) {
                           if (ts == firstStartMs && firstStartMs >= overviewData.fromTime) continue
                           val ratio = (r / refRateScale).coerceAtLeast(0.0)
-                          val yVal = if (r <= 0.0) 0.0 else ratio * basalBandMaxHeight
+                          val yVal = if (r <= 0.0) 0.0 else (ratio * basalBandMaxHeight).coerceAtLeast(minBasalHeight)
                           basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
                       }
                       if (basalPoints.size >= 2) {
