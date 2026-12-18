@@ -1,0 +1,88 @@
+# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/18確定版）
+
+## 1. 全体コンセプトとファイルマップ
+本カスタマイズは、インスリンポンプではなく**ペン型注入器による複数回注射（MDI：Multiple Daily Injections）**を運用するユーザー向けに、AndroidAPS（AAPS）のUI・薬理計算・グラフ表示・Nightscout / xDrip+ 同期を最適化したものです。
+
+| 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
+| :--- | :--- |
+| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB・活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベルオーバーレイ・Y軸MAX＆TIR設定ダイアログ） |
+| `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・点タップ時の全内訳一括トースト表示 |
+| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・後打ちアラーム・推奨値差異警告・時計アプリ連携 |
+| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：5行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / Time）・過去18時間遡り入力・入力順1分ずらし登録 |
+| `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
+| `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：`PairTherapyEvent` の `eventType = "Note"` 補完・個別 `(MDI)` ボーラスの上書き抑止・論理削除済み（`isValid=false`）の新規送信遮断 |
+| `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・削除済みデータの送信完全遮断 |
+
+---
+
+## 2. 機能別詳細仕様（改変時の参照ポイント）
+
+### ① メイングラフ描画仕様（`OverviewFragment.kt` / `GraphData.kt`）
+`OverviewFragment.kt` の `drawGraphOnUi()` 内で、AAPS標準描画に加えて以下の独自レイヤー・シリーズを重ねて描画しています。
+
+* **Y軸（縦軸）と40刻み目盛り（720〜825行目付近）**
+  * **範囲と刻み**：下限 `0` 固定、上限 `configuredMaxY`（デフォルト `280`、範囲 `150〜450 mg/dL`）。目盛りと横ラインは常に **`0` 起点の `40` 刻み**（`0, 40, 80, 120, 160...`）で描画。
+  * **視認性**：左側Y軸数字はオーバーレイ `TextView`（`12f`・`Typeface.BOLD`・`Color.WHITE`）、横ラインは `Color.argb(120, 220, 220, 220)`・`thickness = 2`。
+  * **TIR（Time In Range）緑帯**：設定範囲は安全な **`70〜180 mg/dL`** に制限。上限値が Y-Axis Max を超える場合も `configuredMaxY` でクランプして途切れずに描画。
+  * **設定ダイアログ（`showYAxisMaxDialog()`）**：`scaleButton` ロングクリック等で起動。プリセット（180 / 220 / 280 / Custom）および TIR（Standard 70-180 / Tight 70-140 / Custom）を選択でき、`Custom` 選択時のみ入力欄出現・タップ時全選択・選択状態（`y_axis_is_custom` / `tir_is_custom`）を永続保持。範囲外入力時は `ToastUtils.okToast`（緑色）で自動補正通知。
+* **持効型インスリン描画（470〜540行目付近）**
+  * **対応製剤**：`TherapyEvent` の `note` に `Lantus`（作用時間 `24h`・ピーク `8h`）または `Tresiba`（作用時間 `42h`・ピーク `12h`）を含む記録を自動抽出。
+  * **描画エリア分離**：Y軸 **`0 〜 34.0 mg/dL`（`40` の横ラインの 85%）** の下部専用バンドに描画し、`40` より上の追加型ボーラス領域と干渉しない。
+  * **縮尺ロジック**：山なり形状関数 `calcLongActingShape`（`sin` 上昇 → `cos` 減衰）を維持し、有効単位数 `10.0U` までは単位数に比例して高さが変化、`10.0U` 超過時は `maxOf(10.0, maxEffectiveUnits)` で自動圧縮（オートスケール）。ヘッダーには現在合計レート（`U/h`）を表示。
+* **追加型インスリン（水色IOB曲線・白色活性カーブ）＆カーボ曲線（540〜715行目付近）**
+  * **描画ベースライン**：すべて **`baseMinY = 40.0 mg/dL`** を底辺として描画。
+  * **水色 IOB 予測曲線（`futurePoints`）**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール `maxOf(4.0, baseIob, overviewData.maxIobValueFound)`（`4.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。
+  * **白色インスリン活性カーブ（`activitySeries`）**：`maxActScale = maxOf(maxIobScale * 0.006, maxAct)` により、水色 IOB 曲線と同じ比例バランスでピーク高さを統一。
+  * **カーボ消化カーブ**：`maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })` により `10g` 基準＋超過時オートスケールで描画。
+* **数値ラベル描画＆画面回転対応（825〜900行目付近 / `GraphData.kt`）**
+  * `GraphData.kt` 側の `PointsWithLabelGraphSeries` は `override val label: String = ""` として元の斜め文字を無効化し、**点タップ時の全内訳一括トースト機能（`treatmentInfoMap`）のみを維持**。
+  * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時や CALCULATE 登録直後でも消失しない。
+
+---
+
+### ③ CALCULATE 画面仕様（`WizardDialog.kt`）
+* **Single（同時・単独投与）モード**：
+  * **Ultra-Rapid**（超速効：Fiasp / Lyumjev 等）・**Rapid**（速効：Novorapid / Humalog 等）・**Regular**（レギュラー：Actrapid 等）の 3 種類を `0.5U` 刻みで同時入力可能。
+  * **インスリン名タップ**：推奨合計（`recommendedTotal`）から他2種類の入力値を引いた**残余推奨量を自動セット**。
+  * **入力欄長押し**：対象インスリンを `0.0U` に個別リセットし、緑色トースト（`ToastUtils.okToast`）で通知。
+  * **タイムスタンプ規則**：複数種類を同時入力した場合、Nightscout 上での上書きを防ぐため、入力順に **現在時刻 `-1分`, `-2分`, `-3分`** と1分ずつずらして保存し、同一グループ識別用の `#mix_タイムスタンプ` タグを `notes` に付与。
+  * **推奨値との差異警告**：入力合計と推奨合計が一致しない場合、確定時に確認ダイアログ（不足/過剰アラート）を表示。
+* **後打ちアラーム ＆ Split（2〜3回分割投与）モード**：
+  * 食事摂取後の遅延投与（後打ち）や、脂質・タンパク質が多い食事向けの 2〜3 回分割投与（比率・間隔設定）に対応。
+  * **Set Split Alarms / 後打ちアラーム**：Android 標準の時計アプリ（`AlarmClock.ACTION_SET_ALARM`）へ自動登録。
+
+---
+
+### ④ INSULIN 画面仕様（`InsulinDialog.kt`）
+* **5行コンパクトUI**：
+  1. `Ultra-Rapid`（0.5U 刻み入力・長押し 0.0U リセット＋緑色トースト）
+  2. `Rapid`（同上）
+  3. `Regular`（同上）
+  4. `Basal`（持効型 0.5U 刻み入力・製剤名タップで **`Lantus` ⇔ `Tresiba`** 切替）
+  5. `Time (HH:MM)`（過去 18 時間遡り入力）
+* **時刻入力の自動整形と日またぎ判定**：
+  * 4桁数字（例：`1234`）入力で自動的に `12:34` にコロン挿入。
+  * 現在時刻より後の時刻（例：現在 `00:15` に `23:50` を入力）は自動的に「前日」として解釈。未来時刻は赤色エラートースト（`ToastUtils.errorToast`）でブロック。
+* **保存形式**：
+  * ボーラス類は入力順（`inputOrderList`）に従って指定時刻から `-1分, -2分, -3分` ずらしで保存（複数時は `#mix_` タグ付与）。
+  * 持効型は `TherapyEvent`（`Type.NOTE`、`note = "Lantus: 10.0U"` または `"Tresiba: 10.0U"`）として保存。
+
+---
+
+### ⑤ Nightscout V3 ＆ xDrip+ 同期・削除連動仕様（`DataSyncSelectorV3.kt` / `NSClientV3Plugin.kt` / `XdripPlugin.kt`）
+* **Nightscout V3 集約送信（`DataSyncSelectorV3.kt`）**：
+  * `#mix_` タグを持つ複数種類のボーラスは、カテゴリ優先順（`Ultra-Rapid → Rapid → Regular`）で合算した **1つの治療イベント（`#mix_... (MDI)`）** として Nightscout に送信・表示。
+  * 各 `#mix_` グループの `nightscoutId` は `mixNsIdMap` に永続保持され、AAPS 側で一部削除した場合は残余単位・内訳に自動更新（`nsUpdate`）、**全件削除した場合は `isValid = false` を送信して Nightscout 側からも完全に消去**。
+* **xDrip+ 連携と製剤名変換（`XdripPlugin.kt`）**：
+  * `com.eveningoutpost.dexdrip` 向けブロードキャスト送信時、日本での実使用製剤名（`Ultra-Rapid` → `FIASP`、`Rapid` → `Novorapid`、`Regular` → `Actrapid`）に変換し、`eventType = "Note"` のメモとして統一表示。
+* **ゾンビ復活防止（3重ガード）**：
+  1. `DataSyncSelectorV3.kt`：Java 標準 `Preferences`（`java.util.prefs.Preferences.userRoot().node("aaps_mdi_ns_sync")`）に削除済みボーラスID（`del_bolus_ids`）・持効型ID（`del_te_ids`）・持効型シグネチャ（`del_te_sigs`：分単位時刻＋内容）を永続保存し、再送信をブロック。
+  2. `NSClientV3Plugin.kt`：`Operation.CREATE` 送信時に `isValid == false`（論理削除済み）のレコード送信を遮断。
+  3. `XdripPlugin.kt`：単発ボーラス・Mix ボーラス全件削除・持効型インスリン・カーボ等のいずれにおいても、**削除済み（`!isValid`）のデータは xDrip+ へ一切送信しない**（xDrip+ 側での新規メモ再登録→NS逆流を根本遮断）。
+
+---
+
+## 3. 今後の改変時の注意事項（ハマりやすいポイント）
+1. **Nightscout の同一時刻上書き仕様**：Nightscout（NSv3）は `eventType` と `mills`（エポックミリ秒）が完全一致するレコードを同一イベントとみなして上書きします。複数製剤を別レコードで残す場合は必ずタイムスタンプをずらす必要があります。
+2. **Dagger / Kapt ビルドエラー回避（`plugins/sync`）**：`DataSyncSelectorV3.kt` 等で `app.aaps.core.keys.StringKey` を実装する `object` を新規定義すると `:plugins:sync:kaptDebugKotlin` が `InvocationTargetException` で失敗します。独自の永続設定を追加する場合は、現在採用している **Java 標準 `java.util.prefs.Preferences`** を使用してください。
+3. **GraphView のラベル描画**：`GraphData.kt` 標準の `PointsWithLabelGraphSeries` は非同期キャッシュと画面回転時の `removeAllSeries()` に弱いため、ラベル表示を変更する場合は `OverviewFragment.kt` の DB 直結オーバーレイ（`mdi_treatment_label_overlay`）側を調整してください。
