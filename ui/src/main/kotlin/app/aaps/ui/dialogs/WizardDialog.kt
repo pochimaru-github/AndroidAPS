@@ -331,9 +331,9 @@ class WizardDialog : DaggerDialogFragment() {
                 val diff = actualSum - capturedTotalPen
                 if (abs(diff) >= 0.01) {
                     val diffLabel = if (diff > 0) {
-                        "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(diff)}U 多いです"
+                        "Exceeds target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by +${decimalFormatter.to1Decimal(diff)}U"
                     } else {
-                        "※推奨合計 (${decimalFormatter.to1Decimal(capturedTotalPen)}U) より ${decimalFormatter.to1Decimal(-diff)}U 少ないです"
+                        "Below target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by -${decimalFormatter.to1Decimal(-diff)}U"
                     }
                     confirmLines.add("<font color='#FFB74D'>$diffLabel</font>")
                 }
@@ -348,7 +348,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val alarmTs = System.currentTimeMillis() + singleFollowupMins * 60_000L
                     val cal = java.util.Calendar.getInstance().apply { timeInMillis = alarmTs }
                     val hhmm = String.format("%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
-                    confirmLines.add("後打ちアラーム: $hhmm (+${singleFollowupMins}分後)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                    confirmLines.add("Follow-up Alarm: $hhmm (+${singleFollowupMins}m)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
                 }
                 if (hasSplitAlarms) {
                     val baseForAlarm = System.currentTimeMillis()
@@ -362,7 +362,7 @@ class WizardDialog : DaggerDialogFragment() {
 
                 val executeAfterConfirm = {
                     if (hasSingleFollowupAlarm) {
-                        setSplitBolusAlarms(listOf(SplitStep(2, singleFollowupMins, "追加打ち確認", 0.0)), 0)
+                        setSplitBolusAlarms(listOf(SplitStep(2, singleFollowupMins, "Follow-up Bolus", 0.0)), 0)
                     }
                     if (hasSplitAlarms) {
                         setSplitBolusAlarms(scheduledSplitSteps, timeOffsetVal)
@@ -749,7 +749,7 @@ class WizardDialog : DaggerDialogFragment() {
                               }
                               val remaining = floorToHalf((targetTotal - otherSum).coerceIn(0.0, 50.0))
                               if (remaining <= 0.0) {
-                                  ToastUtils.infoToast(ctx, "残りの推奨インスリンはありません")
+                                  ToastUtils.warnToast(ctx, "No remaining recommended insulin")
                                   return@setOnClickListener
                               }
                               singleManualEdited = true
@@ -764,7 +764,7 @@ class WizardDialog : DaggerDialogFragment() {
                               recordMixOrder(title, remaining)
                               isUpdatingPickers = false
                               calculateInsulin()
-                              ToastUtils.okToast(ctx, "$title に残り ${decimalFormatter.to1Decimal(remaining)}U をセットしました")
+                              ToastUtils.okToast(ctx, "Set remaining ${decimalFormatter.to1Decimal(remaining)}U to $title")
                           }
                       }
                       addView(tv)
@@ -971,8 +971,9 @@ class WizardDialog : DaggerDialogFragment() {
                         recordMixOrder(mixTypeKey, 0.0)
                         isUpdatingPickers = false
                         calculateInsulin()
-                        ToastUtils.okToast(ctx, "$mixTypeKey を 0.0U にリセットしました")
+                        ToastUtils.okToast(ctx, "Reset $mixTypeKey to 0.0U")
                         true
+
                     }
                 }
                 editText.setOnEditorActionListener { v, actionId, event ->
@@ -1061,7 +1062,7 @@ class WizardDialog : DaggerDialogFragment() {
 
               listOf(60, 90, 120, 150).forEachIndexed { idx, mins ->
                   val btn = android.widget.Button(requireContext(), null, 0, android.R.style.Widget_Material_Button_Borderless).apply {
-                      text = "${mins}分"
+                      text = "+${mins}m"
                       textSize = 12f
                       setTextColor(binding.singleResultText.currentTextColor)
                       background = binding.modeSingleBtn.background?.constantState?.newDrawable()?.mutate()
@@ -1084,7 +1085,7 @@ class WizardDialog : DaggerDialogFragment() {
               }
           }
           val alarmCb = android.widget.CheckBox(requireContext()).apply {
-              text = "後打ちアラーム (分後)"
+              text = "Follow-up Alarm (min)"
               setTextColor(binding.singleResultText.currentTextColor)
               textSize = 14f
               tag = "single_followup_alarm_cb"
@@ -1571,10 +1572,10 @@ class WizardDialog : DaggerDialogFragment() {
               val sumStr = decimalFormatter.to1Decimal(mixSum)
               val diff = mixSum - totalPen
               binding.singleResultText.text = when {
-                  totalPen <= 0.0 && mixSum <= 0.0 -> "推奨: 0.0U ｜ 入力合計: 0.0U"
-                  abs(diff) < 0.01 -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（一致）"
-                  diff < 0 -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（${decimalFormatter.to1Decimal(-diff)}U 不足）"
-                  else -> "推奨: ${recStr}U ｜ 入力合計: ${sumStr}U（${decimalFormatter.to1Decimal(diff)}U 超過）"
+                  totalPen <= 0.0 && mixSum <= 0.0 -> "Target: 0.0U | Total: 0.0U"
+                  abs(diff) < 0.01 -> "Target: ${recStr}U | Total: ${sumStr}U (Match)"
+                  diff < 0 -> "Target: ${recStr}U | Total: ${sumStr}U (-${decimalFormatter.to1Decimal(-diff)}U)"
+                  else -> "Target: ${recStr}U | Total: ${sumStr}U (+${decimalFormatter.to1Decimal(diff)}U)"
               }
               scheduledSplitSteps = emptyList()
           } else {
