@@ -71,6 +71,7 @@ import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.core.objects.wizard.QuickWizard
 import app.aaps.core.ui.extensions.runOnUiThread
 import app.aaps.core.ui.extensions.toVisibility
+import app.aaps.core.ui.toast.ToastUtils
 import app.aaps.plugins.main.databinding.OverviewFragmentBinding
 import app.aaps.plugins.main.general.overview.graphData.GraphData
 import app.aaps.plugins.main.general.overview.notifications.NotificationStore
@@ -1244,19 +1245,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val clamped = raw.coerceIn(minVal, maxVal)
             if (raw != clamped) {
                 et.setText(clamped.toString())
-                val msgTv = TextView(ctxSafe).apply {
-                    text = "$label は ${minVal}〜${maxVal} mg/dL の範囲で指定してください（${clamped} に補正しました）"
-                    textSize = 16f
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    setTextColor(Color.WHITE)
-                    setPadding(rh.dpToPx(18), rh.dpToPx(12), rh.dpToPx(18), rh.dpToPx(12))
-                    setBackgroundColor(Color.argb(235, 40, 40, 40))
-                }
-                @Suppress("DEPRECATION")
-                android.widget.Toast(ctxSafe).apply {
-                    duration = android.widget.Toast.LENGTH_SHORT
-                    view = msgTv
-                }.show()
+                ToastUtils.warnToast(ctxSafe, "$label は ${minVal}〜${maxVal} mg/dL の範囲で指定してください（${clamped} に補正しました）")
             }
             return clamped
         }
