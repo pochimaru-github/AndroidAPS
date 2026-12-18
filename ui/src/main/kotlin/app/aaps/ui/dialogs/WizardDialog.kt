@@ -331,9 +331,9 @@ class WizardDialog : DaggerDialogFragment() {
                 val diff = actualSum - capturedTotalPen
                 if (abs(diff) >= 0.01) {
                     val diffLabel = if (diff > 0) {
-                        "Exceeds target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by +${decimalFormatter.to1Decimal(diff)}U"
+                        "Exceeds target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by ${decimalFormatter.to1Decimal(diff)}U"
                     } else {
-                        "Below target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by -${decimalFormatter.to1Decimal(-diff)}U"
+                        "Below target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by ${decimalFormatter.to1Decimal(-diff)}U"
                     }
                     confirmLines.add("<font color='#FFB74D'>$diffLabel</font>")
                 }
@@ -511,13 +511,13 @@ class WizardDialog : DaggerDialogFragment() {
 
                 val hostActivity = activity
                 if (hostActivity != null && !hostActivity.isFinishing && confirmLines.isNotEmpty()) {
-                    app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
-                        hostActivity,
-                        rh.gs(app.aaps.core.ui.R.string.bolus),
-                        HtmlHelper.fromHtml(com.google.common.base.Joiner.on("<br/>").join(confirmLines)),
-                        { executeAfterConfirm() },
-                        { okClicked = false }
-                    )
+                    androidx.appcompat.app.AlertDialog.Builder(hostActivity)
+                        .setTitle(rh.gs(app.aaps.core.ui.R.string.bolus))
+                        .setMessage(HtmlHelper.fromHtml(com.google.common.base.Joiner.on("<br/>").join(confirmLines)))
+                        .setPositiveButton("OK") { _, _ -> executeAfterConfirm() }
+                        .setNegativeButton("Cancel") { _, _ -> okClicked = false }
+                        .setOnCancelListener { okClicked = false }
+                        .show()
                 } else {
                     executeAfterConfirm()
                 }
@@ -931,10 +931,11 @@ class WizardDialog : DaggerDialogFragment() {
         binding.splitT3Picker.setParams(120.0, 0.0, 480.0, 15.0, DecimalFormat("0"), true, binding.okcancel.ok, t3Watcher)
 
         binding.btnAlarmHelp.setOnClickListener {
+            val alarmHelpHtml = "<b>Set Split Alarms</b> をONにした状態で【OK】を押すと、1回目の単位数のみ注入処理し、2回目・3回目の設定時刻のアラームを時計アプリへ自動登録します。<br/><br/>※低血糖時などで「今は打たずに先に食べる」場合は、1回目を <code>0.0U</code> にして【OK】を押すと注入せずアラームのみ登録できます。"
             androidx.appcompat.app.AlertDialog.Builder(requireContext())
                 .setTitle("アラーム登録について")
-                .setMessage("チェックONの状態で【OK】を押すと、1回目の単位数のみ注入処理し、2回目・3回目の設定時刻のアラームを時計アプリへ自動登録します。\n\n※低血糖時などで「今は打たずに先に食べる」場合は、1回目を 0.0U にして【OK】を押すと注入せずアラームのみ登録できます。")
-                .setPositiveButton("閉じる", null)
+                .setMessage(HtmlHelper.fromHtml(alarmHelpHtml))
+                .setPositiveButton("OK", null)
                 .show()
         }
 
@@ -1505,12 +1506,12 @@ class WizardDialog : DaggerDialogFragment() {
   private fun showMdiHelpDialog() {
       val helpHtml = """
           <b>【画面の使い分け】</b><br/>
-          ・<b>CALCULATE画面（本画面）</b>：これからの食事・追加打ちの計算と、<b>未来の打ち忘れ予防アラーム</b>の登録用です。<br/>
+          ・<b>CALCULATE画面（本画面）</b>：これからの食事・追加打ちの計算と、<b>未来の打ち忘れ予防アラーム（Follow-up Alarm / Set Split Alarms）</b>の登録用です。<br/>
           ・<b>INSULIN画面</b>：過去の打ち忘れ（マイナス時間指定）や持効型（Lantus / Tresiba）の記録用です。<br/><br/>
           <b>【Single（1回打ち・0.5U刻み）】</b><br/>
           ・3種類（<b>Ultra-Rapid</b>／<b>Rapid</b>／<b>Regular</b>）すべて <code>0.0U</code> からスタートし、1種類の単剤打ちから複数種類の混合（Mix）打ちまで自由に配分できます。<br/>
-          ・各インスリン名の<b>ラベルをタップ</b>すると<b>残りの推奨インスリン量を一括セット</b>できます。入力欄を<b>長押し</b>するとその項目のみ <code>0.0</code> にリセットし、保存順（-1分・-2分・-3分）の順番リストから外れます。<br/>
-          ・1回目に複数種類を打ったあと2回目の打ち忘れを防ぎたい場合は、下部の<b>「後打ちアラーム (分後)」</b>にチェックを入れると時計アラームを同時登録できます。<br/><br/>
+          ・各インスリン名の<b>ラベルをタップ</b>すると<b>残りの推奨インスリン量を一括セット</b>できます。入力欄を<b>長押し</b>するとその項目のみ <code>0.0U</code> にリセットし、保存順（-1分・-2分・-3分）の順番リストから外れます。<br/>
+          ・1回目に複数種類を打ったあと2回目の打ち忘れを防ぎたい場合は、下部の<b>「Follow-up Alarm (min)」</b>にチェックを入れ、分数を直接入力またはプリセット（<code>+60m</code>〜<code>+150m</code>）で選ぶと時計アラームを同時登録できます。<br/><br/>
           <b>【Split（分割打ち・2〜3回分割）】</b><br/>
           ・3回分すべて <code>0.0U</code> からスタートし、Typeボタンをタップするごとに <b>Ultra-Rapid → Rapid → Regular</b> が切り替わります。<br/>
           ・<b>Set Split Alarms</b> をONにして確定すると、1回目の単位数のみ記録し、2回目・3回目の時計アラームを自動登録します（鳴動後に打ったら INSULIN 画面から記録してください）。
