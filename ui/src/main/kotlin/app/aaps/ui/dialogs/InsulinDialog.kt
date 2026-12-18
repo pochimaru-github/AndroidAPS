@@ -311,6 +311,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             if (typeKey != null) {
                                 ToastUtils.okToast(ctx, "Reset $typeKey to 0.0U")
                             }
+                            true
                         } else {
                             false
                         }
