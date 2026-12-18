@@ -194,18 +194,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val oldW = oldRight - oldLeft
         val oldH = oldBottom - oldTop
         if (newW > 0 && newH > 0 && (newW != oldW || newH != oldH)) {
-            binding.graphsLayout.bgGraph.postDelayed({
+            binding.graphsLayout.bgGraph.post {
                 if (isAdded && _binding != null && config.appInitialized) {
-                    try {
-                        val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
-                        parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
-                        parent?.findViewWithTag<View>("mdi_y_axis_overlay")?.let { parent.removeView(it) }
-                        binding.graphsLayout.bgGraph.removeAllSeries()
-                        binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
-                    } catch (_: Exception) {}
                     updateGraph()
                 }
-            }, 400L)
+            }
         }
     }
 
@@ -252,31 +245,26 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         if (!isAdded || _binding == null) return
+        val landscape = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        skinProvider.activeSkin().preProcessLandscapeOverviewLayout(binding, landscape, rh.gb(app.aaps.core.ui.R.bool.isTablet), smallHeight)
         binding.graphsLayout.bgGraph.postDelayed({
             if (isAdded && _binding != null && config.appInitialized) {
-                try {
-                    val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
-                    parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
-                    parent?.findViewWithTag<View>("mdi_y_axis_overlay")?.let { parent.removeView(it) }
-                    binding.graphsLayout.bgGraph.removeAllSeries()
-                    binding.graphsLayout.bgGraph.gridLabelRenderer?.reloadStyles()
-                    binding.graphsLayout.bgGraph.requestLayout()
-                } catch (_: Exception) {}
-                rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
-                refreshAll()
+                val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
+                parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
+                parent?.findViewWithTag<View>("mdi_y_axis_overlay")?.let { parent.removeView(it) }
+                parent?.findViewWithTag<View>("mdi_treatment_label_overlay")?.let { parent.removeView(it) }
+                updateGraph()
             }
-        }, 550L)
+        }, 300L)
     }
 
     override fun onPause() {
-        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         super.onPause()
         disposable.clear()
         handler.removeCallbacksAndMessages(null)
     }
 
     override fun onResume() {
-        activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         super.onResume()
         disposable += activePlugin.activeOverview.overviewBus
             .toObservable(EventUpdateOverviewCalcProgress::class.java)
@@ -1112,6 +1100,97 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         labelY += stepUnit
                     }
                     parent.addView(overlay)
+
+                    // DB直結のボーラス・カーボ数値ラベル描画（回転時・CALCULATE登録直後でも消失しない）
+                    parent.findViewWithTag<View>("mdi_treatment_label_overlay")?.let { parent.removeView(it) }
+                    if (showTreatments) {
+                        val minX = binding.graphsLayout.bgGraph.viewport.getMinX(false)
+                        val maxX = binding.graphsLayout.bgGraph.viewport.getMaxX(false)
+                        val contentLeft = gLeft + binding.graphsLayout.bgGraph.paddingLeft + binding.graphsLayout.bgGraph.gridLabelRenderer.labelVerticalWidth + binding.graphsLayout.bgGraph.gridLabelRenderer.padding
+                        val contentRight = binding.graphsLayout.bgGraph.right - binding.graphsLayout.bgGraph.paddingRight - binding.graphsLayout.bgGraph.gridLabelRenderer.padding
+                        val contentWidth = (contentRight - contentLeft).toFloat()
+
+                        if (maxX > minX && contentWidth > 0f) {
+                            val treatOverlay = android.widget.FrameLayout(requireContext()).apply {
+                                tag = "mdi_treatment_label_overlay"
+                                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                                isClickable = false
+                                isFocusable = false
+                            }
+
+                            val visibleBoluses = cachedGraphBoluses
+                                .filter { it.amount > 0.0 && it.timestamp.toDouble() in minX..maxX }
+                                .sortedBy { it.timestamp }
+                            var prevBolusTs = -1L
+                            var stackIdx = 0
+                            for (b in visibleBoluses) {
+                                if (prevBolusTs > 0L && kotlin.math.abs(b.timestamp - prevBolusTs) <= 15 * 60_000L) {
+                                    stackIdx++
+                                } else {
+                                    stackIdx = 0
+                                }
+                                prevBolusTs = b.timestamp
+                                val ratioX = ((b.timestamp.toDouble() - minX) / (maxX - minX)).toFloat()
+                                val px = contentLeft + ratioX * contentWidth
+                                val baseYVal = (finalMaxY * 0.78 - stackIdx * (finalMaxY * 0.11)).coerceAtLeast(baseMinY + 20.0)
+                                val ratioY = (baseYVal / finalMaxY).toFloat()
+                                val py = contentBottom - (contentHeight * ratioY)
+
+                                val tvBolus = TextView(requireContext()).apply {
+                                    text = "${decimalFormatter.to2Decimal(b.amount)}U"
+                                    textSize = 11f
+                                    setTypeface(null, android.graphics.Typeface.BOLD)
+                                    setTextColor(Color.parseColor("#4FC3F7"))
+                                    setShadowLayer(3f, 1f, 1f, Color.BLACK)
+                                }
+                                val lpB = android.widget.FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT
+                                ).apply {
+                                    leftMargin = (px - rh.dpToPx(16)).toInt().coerceIn(contentLeft, (contentRight - rh.dpToPx(36)).coerceAtLeast(contentLeft))
+                                    topMargin = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
+                                }
+                                treatOverlay.addView(tvBolus, lpB)
+                            }
+
+                            val visibleCarbs = cachedGraphCarbs
+                                .filter { it.second > 0.0 && it.first.toDouble() in minX..maxX }
+                                .sortedBy { it.first }
+                            var prevCarbTs = -1L
+                            var carbStack = 0
+                            for ((cTs, cAmt) in visibleCarbs) {
+                                if (prevCarbTs > 0L && kotlin.math.abs(cTs - prevCarbTs) <= 15 * 60_000L) {
+                                    carbStack++
+                                } else {
+                                    carbStack = 0
+                                }
+                                prevCarbTs = cTs
+                                val ratioX = ((cTs.toDouble() - minX) / (maxX - minX)).toFloat()
+                                val px = contentLeft + ratioX * contentWidth
+                                val carbYVal = (baseMinY + finalMaxY * 0.16 + carbStack * (finalMaxY * 0.10)).coerceAtMost(finalMaxY * 0.55)
+                                val ratioY = (carbYVal / finalMaxY).toFloat()
+                                val py = contentBottom - (contentHeight * ratioY)
+
+                                val tvCarb = TextView(requireContext()).apply {
+                                    text = "${cAmt.toInt()}g"
+                                    textSize = 11f
+                                    setTypeface(null, android.graphics.Typeface.BOLD)
+                                    setTextColor(Color.parseColor("#FF7043"))
+                                    setShadowLayer(3f, 1f, 1f, Color.BLACK)
+                                }
+                                val lpC = android.widget.FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT
+                                ).apply {
+                                    leftMargin = (px - rh.dpToPx(14)).toInt().coerceIn(contentLeft, (contentRight - rh.dpToPx(32)).coerceAtLeast(contentLeft))
+                                    topMargin = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
+                                }
+                                treatOverlay.addView(tvCarb, lpC)
+                            }
+
+                            parent.addView(treatOverlay)
+                        }
+                    }
                 }
             } catch (_: Exception) {}
         } catch (e: Exception) {
