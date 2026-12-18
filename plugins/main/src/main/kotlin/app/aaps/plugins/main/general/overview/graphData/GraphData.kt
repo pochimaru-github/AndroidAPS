@@ -158,35 +158,27 @@ class GraphData @Inject constructor(
             val p = unwrapPoint(rawP)
             val isBolus = (p is BolusDataPoint)
             treatmentInfoMap.add(buildToastEntry(p))
-            if (isBolus) {
+            val targetY = if (isBolus) {
                 if (prevBolusX > 0.0 && abs(p.x - prevBolusX) <= 15 * 60_000.0) {
                     stack++
-                    val shiftedY = (baseStackY + stack * stepY).coerceAtMost(maxY - stepY)
-                    val wrapped = object : DataPointWithLabelInterface by p {
-                        override fun getY(): Double = shiftedY
-                    }
-                    newList.add(wrapped)
+                    (baseStackY + stack * stepY).coerceAtMost(maxY - stepY)
                 } else {
                     stack = 0
                     baseStackY = p.y
-                    newList.add(p)
-                }
-                prevBolusX = p.x
+                    p.y
+                }.also { prevBolusX = p.x }
             } else {
-                val loweredCarbY = maxOf(45.0, p.y - maxY * 0.09)
-                val wrappedCarb = object : DataPointWithLabelInterface by p {
-                    override fun getY(): Double = loweredCarbY
-                }
-                newList.add(wrappedCarb)
+                maxOf(45.0, p.y - maxY * 0.09)
             }
+            val silentPoint = object : DataPointWithLabelInterface by p {
+                override fun getY(): Double = targetY
+                override fun getLabel(): String = ""
+            }
+            newList.add(silentPoint)
         }
 
-        val displaySeries = if (newList.isNotEmpty()) {
-            PointsWithLabelGraphSeries(newList.toTypedArray()).apply {
-                color = android.graphics.Color.TRANSPARENT
-            }
-        } else {
-            tsSeries.apply { color = android.graphics.Color.TRANSPARENT }
+        val displaySeries = PointsWithLabelGraphSeries(newList.toTypedArray()).apply {
+            color = android.graphics.Color.TRANSPARENT
         }
             addSeries(displaySeries)
             displaySeries.setOnDataPointTapListener { _, dataPoint ->
