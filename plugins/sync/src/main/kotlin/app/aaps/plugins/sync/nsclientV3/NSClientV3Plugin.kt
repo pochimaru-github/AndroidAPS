@@ -683,6 +683,14 @@ class NSClientV3Plugin @Inject constructor(
                 return true
             }
         }
+        // AAPS側で既に論理削除(isValid=false)されたレコードの新規CREATE送信を遮断（復活防止）
+        if (operation == Operation.CREATE) {
+            when (dataPair) {
+                is DataSyncSelector.PairBolus -> if (!dataPair.value.isValid) return true
+                is DataSyncSelector.PairTherapyEvent -> if (!dataPair.value.isValid) return true
+                is DataSyncSelector.PairCarbs -> if (!dataPair.value.isValid) return true
+            }
+        }
 
           val id = if (dataPair.value is HasIDs) (dataPair.value as HasIDs).ids.nightscoutId else ""
           rxBus.send(
