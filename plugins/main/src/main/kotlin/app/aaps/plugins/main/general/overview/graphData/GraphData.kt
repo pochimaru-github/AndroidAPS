@@ -179,6 +179,7 @@ class GraphData @Inject constructor(
 
         val displaySeries = PointsWithLabelGraphSeries(newList.toTypedArray()).apply {
             color = android.graphics.Color.TRANSPARENT
+            size = rh.dpToPx(7).toFloat()
         }
             addSeries(displaySeries)
             displaySeries.setOnDataPointTapListener { _, dataPoint ->
