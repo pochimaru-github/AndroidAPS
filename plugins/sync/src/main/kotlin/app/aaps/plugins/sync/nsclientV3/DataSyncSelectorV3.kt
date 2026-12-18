@@ -79,6 +79,46 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
     private val deletedTherapyEventIds = java.util.Collections.synchronizedSet(HashSet<Long>())
     private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
 
+    private fun getDeletedPrefs(): android.content.SharedPreferences? =
+        activePlugin.activeContext?.getSharedPreferences("mdi_ns_deleted_prefs", android.content.Context.MODE_PRIVATE)
+
+    private fun isBolusDeletedPersisted(id: Long): Boolean {
+        if (deletedBolusIds.contains(id)) return true
+        val saved = getDeletedPrefs()?.getStringSet("del_bolus_ids", emptySet()) ?: emptySet()
+        if (saved.contains(id.toString())) {
+            deletedBolusIds.add(id)
+            return true
+        }
+        return false
+    }
+
+    private fun markBolusDeletedPersisted(id: Long) {
+        deletedBolusIds.add(id)
+        val sp = getDeletedPrefs() ?: return
+        val next = HashSet(sp.getStringSet("del_bolus_ids", emptySet()) ?: emptySet())
+        next.add(id.toString())
+        sp.edit().putStringSet("del_bolus_ids", next).apply()
+    }
+
+    private fun isTherapyEventDeletedPersisted(id: Long): Boolean {
+        if (deletedTherapyEventIds.contains(id)) return true
+        val saved = getDeletedPrefs()?.getStringSet("del_te_ids", emptySet()) ?: emptySet()
+        if (saved.contains(id.toString())) {
+            deletedTherapyEventIds.add(id)
+            return true
+        }
+        return false
+    }
+
+    private fun markTherapyEventDeletedPersisted(id: Long) {
+        deletedTherapyEventIds.add(id)
+        val sp = getDeletedPrefs() ?: return
+        val next = HashSet(sp.getStringSet("del_te_ids", emptySet()) ?: emptySet())
+        next.add(id.toString())
+        sp.edit().putStringSet("del_te_ids", next).apply()
+    }
+
+
   override fun queueSize(): Long = queueCounter.size()
 
     val bgUploadEnabled @OpenForTesting get() = preferences.get(BooleanKey.BgSourceUploadToNs) && activePlugin.activeBgSource !is NSClientSource
@@ -191,7 +231,7 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
               val bolusNotes = b.notes ?: ""
                     when {
                         !b.isValid -> {
-                            deletedBolusIds.add(b.id)
+                            markBolusDeletedPersisted(b.id)
                             if (bolusNotes.contains("(MDI)")) {
                           val mixTag = Regex("""#mix_\d+""").find(bolusNotes)?.value
                           if (mixTag != null) {
@@ -299,7 +339,7 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
 
           val recentBoluses = persistenceLayer.getBolusesFromTimeToTime(dateUtil.now() - 86_400_000L, dateUtil.now() + 60_000L, false)
                 for (b in recentBoluses) {
-                    if (b.isValid && b.ids.nightscoutId == null && !seenIds.contains(b.id) && !deletedBolusIds.contains(b.id) && b.id > startId) {
+                    if (b.isValid && b.ids.nightscoutId == null && !seenIds.contains(b.id) && !isBolusDeletedPersisted(b.id) && b.id > startId) {
                         toCreate.add(Pair(b, b.id))
                         seenIds.add(b.id)
                     }
@@ -684,18 +724,19 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring TherapyEvent. Only NS id changed ID: ${te.second.id} ")
                     // deleted in AAPS
                     !te.first.isValid                                                -> {
-                        if (te.first.ids.nightscoutId != null && !deletedTherapyEventIds.contains(te.first.id)) {
+                        if (te.first.ids.nightscoutId != null && !isTherapyEventDeletedPersisted(te.first.id)) {
                             cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
-                            if (cont) deletedTherapyEventIds.add(te.first.id)
+                            if (cont) markTherapyEventDeletedPersisted(te.first.id)
                         } else {
+                            markTherapyEventDeletedPersisted(te.first.id)
                             cont = true
                         }
                     }
                     // without nsId = create new
-                    te.first.ids.nightscoutId == null && !deletedTherapyEventIds.contains(te.first.id) ->
+                    te.first.ids.nightscoutId == null && !isTherapyEventDeletedPersisted(te.first.id) ->
                         cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
                     // nsId = update
-                    te.first.ids.nightscoutId != null && !deletedTherapyEventIds.contains(te.first.id) ->
+                    te.first.ids.nightscoutId != null && !isTherapyEventDeletedPersisted(te.first.id) ->
                         cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
                 }
                 if (cont) confirmLastTherapyEventIdIfGreater(te.second.id)
