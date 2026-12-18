@@ -177,19 +177,18 @@ class GraphData @Inject constructor(
             newList.add(silentPoint)
         }
 
-        val triRadius = rh.dpToPx(7).toFloat()
         val displaySeries = PointsWithLabelGraphSeries(newList.toTypedArray()).apply {
             color = android.graphics.Color.TRANSPARENT
-            setCustomShape { canvas, paint, x, y, _ ->
-                val path = android.graphics.Path().apply {
-                    moveTo(x, y - triRadius)
-                    lineTo(x - triRadius, y + triRadius * 0.8f)
-                    lineTo(x + triRadius, y + triRadius * 0.8f)
-                    close()
+            try {
+                val targetRadius = rh.dpToPx(8).toFloat()
+                val field = this.javaClass.declaredFields.firstOrNull {
+                    it.type == Float::class.javaPrimitiveType || it.type == Float::class.java
                 }
-                paint.style = android.graphics.Paint.Style.FILL
-                canvas.drawPath(path, paint)
-            }
+                if (field != null) {
+                    field.isAccessible = true
+                    field.setFloat(this, targetRadius)
+                }
+            } catch (_: Exception) {}
         }
 
             addSeries(displaySeries)
