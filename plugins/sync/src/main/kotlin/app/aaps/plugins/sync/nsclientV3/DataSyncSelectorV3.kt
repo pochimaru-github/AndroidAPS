@@ -79,16 +79,6 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
     private val deletedTherapyEventIds = java.util.Collections.synchronizedSet(HashSet<Long>())
     private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
 
-    private object MdiDeletedBolusKey : app.aaps.core.keys.StringKey {
-        override val key = "mdi_ns_del_bolus_ids"
-        override val defaultValue = ""
-    }
-
-    private object MdiDeletedTeKey : app.aaps.core.keys.StringKey {
-        override val key = "mdi_ns_del_te_ids"
-        override val defaultValue = ""
-    }
-
     private fun isBolusDeletedPersisted(id: Long): Boolean {
         if (deletedBolusIds.contains(id)) return true
         val saved = preferences.get(MdiDeletedBolusKey).split(",").filter { it.isNotEmpty() }
