@@ -79,9 +79,12 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
     private val deletedTherapyEventIds = java.util.Collections.synchronizedSet(HashSet<Long>())
     private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
 
+    private fun mdiPrefsNode(): java.util.prefs.Preferences =
+        java.util.prefs.Preferences.userRoot().node("aaps_mdi_ns_sync")
+
     private fun isBolusDeletedPersisted(id: Long): Boolean {
         if (deletedBolusIds.contains(id)) return true
-        val saved = preferences.get(MdiDeletedBolusKey).split(",").filter { it.isNotEmpty() }
+        val saved = mdiPrefsNode().get("del_bolus_ids", "").split(",").filter { it.isNotEmpty() }
         if (saved.contains(id.toString())) {
             deletedBolusIds.add(id)
             return true
@@ -91,14 +94,16 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
 
     private fun markBolusDeletedPersisted(id: Long) {
         deletedBolusIds.add(id)
-        val next = preferences.get(MdiDeletedBolusKey).split(",").filter { it.isNotEmpty() }.toMutableSet()
+        val node = mdiPrefsNode()
+        val next = node.get("del_bolus_ids", "").split(",").filter { it.isNotEmpty() }.toMutableSet()
         next.add(id.toString())
-        preferences.put(MdiDeletedBolusKey, next.takeLast(200).joinToString(","))
+        node.put("del_bolus_ids", next.takeLast(200).joinToString(","))
+        try { node.flush() } catch (_: Exception) {}
     }
 
     private fun isTherapyEventDeletedPersisted(id: Long): Boolean {
         if (deletedTherapyEventIds.contains(id)) return true
-        val saved = preferences.get(MdiDeletedTeKey).split(",").filter { it.isNotEmpty() }
+        val saved = mdiPrefsNode().get("del_te_ids", "").split(",").filter { it.isNotEmpty() }
         if (saved.contains(id.toString())) {
             deletedTherapyEventIds.add(id)
             return true
@@ -108,9 +113,11 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
 
     private fun markTherapyEventDeletedPersisted(id: Long) {
         deletedTherapyEventIds.add(id)
-        val next = preferences.get(MdiDeletedTeKey).split(",").filter { it.isNotEmpty() }.toMutableSet()
+        val node = mdiPrefsNode()
+        val next = node.get("del_te_ids", "").split(",").filter { it.isNotEmpty() }.toMutableSet()
         next.add(id.toString())
-        preferences.put(MdiDeletedTeKey, next.takeLast(200).joinToString(","))
+        node.put("del_te_ids", next.takeLast(200).joinToString(","))
+        try { node.flush() } catch (_: Exception) {}
     }
 
   override fun queueSize(): Long = queueCounter.size()
