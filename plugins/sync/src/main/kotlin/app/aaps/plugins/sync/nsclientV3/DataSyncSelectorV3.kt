@@ -101,22 +101,42 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
         try { node.flush() } catch (_: Exception) {}
     }
 
-    private fun isTherapyEventDeletedPersisted(id: Long): Boolean {
+    private fun buildTeSignature(te: app.aaps.core.data.model.TE): String {
+        val minBucket = te.timestamp / 60_000L
+        val cleanNote = (te.note ?: "").replace(Regex("""\s*[:：]\s*"""), " ").trim().lowercase()
+        return "${minBucket}_$cleanNote"
+    }
+
+    private fun isTherapyEventDeletedPersisted(id: Long, te: app.aaps.core.data.model.TE? = null): Boolean {
         if (deletedTherapyEventIds.contains(id)) return true
-        val saved = mdiPrefsNode().get("del_te_ids", "").split(",").filter { it.isNotEmpty() }
+        val node = mdiPrefsNode()
+        val saved = node.get("del_te_ids", "").split(",").filter { it.isNotEmpty() }
         if (saved.contains(id.toString())) {
             deletedTherapyEventIds.add(id)
             return true
         }
+        if (te != null) {
+            val sig = buildTeSignature(te)
+            val savedSigs = node.get("del_te_sigs", "").split("|").filter { it.isNotEmpty() }
+            if (savedSigs.contains(sig)) {
+                deletedTherapyEventIds.add(id)
+                return true
+            }
+        }
         return false
     }
 
-    private fun markTherapyEventDeletedPersisted(id: Long) {
+    private fun markTherapyEventDeletedPersisted(id: Long, te: app.aaps.core.data.model.TE? = null) {
         deletedTherapyEventIds.add(id)
         val node = mdiPrefsNode()
         val next = node.get("del_te_ids", "").split(",").filter { it.isNotEmpty() }.toMutableSet()
         next.add(id.toString())
         node.put("del_te_ids", next.toList().takeLast(200).joinToString(","))
+        if (te != null) {
+            val nextSigs = node.get("del_te_sigs", "").split("|").filter { it.isNotEmpty() }.toMutableSet()
+            nextSigs.add(buildTeSignature(te))
+            node.put("del_te_sigs", nextSigs.toList().takeLast(200).joinToString("|"))
+        }
         try { node.flush() } catch (_: Exception) {}
     }
 
@@ -725,19 +745,25 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
                         aapsLogger.info(LTag.NSCLIENT, "Ignoring TherapyEvent. Only NS id changed ID: ${te.second.id} ")
                     // deleted in AAPS
                     !te.first.isValid                                                -> {
-                        if (te.first.ids.nightscoutId != null && !isTherapyEventDeletedPersisted(te.first.id)) {
+                        if (te.first.ids.nightscoutId != null && !isTherapyEventDeletedPersisted(te.first.id, te.first)) {
                             cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
-                            if (cont) markTherapyEventDeletedPersisted(te.first.id)
+                            if (cont) markTherapyEventDeletedPersisted(te.first.id, te.first)
                         } else {
-                            markTherapyEventDeletedPersisted(te.first.id)
+                            markTherapyEventDeletedPersisted(te.first.id, te.first)
                             cont = true
                         }
                     }
-                    // without nsId = create new
-                    te.first.ids.nightscoutId == null && !isTherapyEventDeletedPersisted(te.first.id) ->
-                        cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
+                    // without nsId = create new (block if same timestamp+note was already deleted)
+                    te.first.ids.nightscoutId == null -> {
+                        if (isTherapyEventDeletedPersisted(te.first.id, te.first)) {
+                            aapsLogger.info(LTag.NSCLIENT, "Blocking resurrected TherapyEvent: ${te.first.id} (${te.first.note})")
+                            cont = true
+                        } else {
+                            cont = activePlugin.activeNsClient?.nsAdd("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
+                        }
+                    }
                     // nsId = update
-                    te.first.ids.nightscoutId != null && !isTherapyEventDeletedPersisted(te.first.id) ->
+                    te.first.ids.nightscoutId != null && !isTherapyEventDeletedPersisted(te.first.id, te.first) ->
                         cont = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairTherapyEvent(te.first, te.second.id), "$startId/$lastDbId") == true
                 }
                 if (cont) confirmLastTherapyEventIdIfGreater(te.second.id)
