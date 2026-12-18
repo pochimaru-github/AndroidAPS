@@ -1056,8 +1056,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             com.jjoe64.graphview.series.DataPoint(endX, gridY)
                         )
                     )
-                    gridSeries.color = Color.argb(60, 180, 180, 180)
-                    gridSeries.thickness = 1
+                    gridSeries.color = Color.argb(120, 220, 220, 220)
+                    gridSeries.thickness = 2
                     binding.graphsLayout.bgGraph.addSeries(gridSeries)
                     gridY += stepUnit
                 }
