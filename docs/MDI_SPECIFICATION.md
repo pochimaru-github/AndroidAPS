@@ -86,3 +86,7 @@
 1. **Nightscout の同一時刻上書き仕様**：Nightscout（NSv3）は `eventType` と `mills`（エポックミリ秒）が完全一致するレコードを同一イベントとみなして上書きします。複数製剤を別レコードで残す場合は必ずタイムスタンプをずらす必要があります。
 2. **Dagger / Kapt ビルドエラー回避（`plugins/sync`）**：`DataSyncSelectorV3.kt` 等で `app.aaps.core.keys.StringKey` を実装する `object` を新規定義すると `:plugins:sync:kaptDebugKotlin` が `InvocationTargetException` で失敗します。独自の永続設定を追加する場合は、現在採用している **Java 標準 `java.util.prefs.Preferences`** を使用してください。
 3. **GraphView のラベル描画**：`GraphData.kt` 標準の `PointsWithLabelGraphSeries` は非同期キャッシュと画面回転時の `removeAllSeries()` に弱いため、ラベル表示を変更する場合は `OverviewFragment.kt` の DB 直結オーバーレイ（`mdi_treatment_label_overlay`）側を調整してください。
+4. **トースト通知の3色使い分け基準（全画面共通）**：
+   - **緑色（`ToastUtils.okToast`）**：操作の正常完了通知（例：`Reset Rapid to 0.0U`、`Set remaining 2.0U to Rapid`）。
+   - **オレンジ色（`ToastUtils.warnToast`）**：注意喚起・範囲外入力の自動補正警告（例：Y軸 MAX・TIR 範囲外入力の自動補正、残余推奨インスリンなし `No remaining recommended insulin`）。
+   - **赤色（`ToastUtils.errorToast`）**：入力拒否・処理中断のエラー（例：INSULIN 画面での未来時刻入力ブロック）。
