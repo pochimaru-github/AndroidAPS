@@ -6,7 +6,7 @@ on:
       keep_latest:
         description: '残す最新件数（0ならすべて削除）'
         required: true
-        default: '3'
+        default: '20'
 
 jobs:
   delete-runs:
