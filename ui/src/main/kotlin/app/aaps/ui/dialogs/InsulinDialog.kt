@@ -308,6 +308,9 @@ class InsulinDialog : DialogFragmentWithDate() {
                                 v.setText("0.0")
                             }
                             v.post { v.selectAll() }
+                            if (typeKey != null) {
+                                ToastUtils.okToast(ctx, "$typeKey を 0.0U にリセットしました")
+                            }
                             true
                         } else {
                             false
