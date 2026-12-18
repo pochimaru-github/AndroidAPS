@@ -624,16 +624,22 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                   }
               }
 
-              // 投与直後 0.0 からピーク時間（Lantus 8h / Tresiba 12h）で頂点をとり作用終了時に 0.0 へ戻る山なりレート関数（面積＝units）
-              fun calcLongActingRate(d: LongActingDose, elapsedHours: Double): Double {
+              // 投与直後 0.0 からピーク時間（Lantus 8h / Tresiba 12h）で頂点 1.0 をとり作用終了時に 0.0 へ戻る山なり形状関数
+              fun calcLongActingShape(d: LongActingDose, elapsedHours: Double): Double {
                   if (elapsedHours <= 0.0 || elapsedHours >= d.durHours) return 0.0
-                  val shape = if (elapsedHours <= d.peakHours) {
+                  return if (elapsedHours <= d.peakHours) {
                       val r = elapsedHours / d.peakHours
                       kotlin.math.sin(r * Math.PI / 2.0)
                   } else {
                       val r = (elapsedHours - d.peakHours) / (d.durHours - d.peakHours)
                       kotlin.math.cos(r * Math.PI / 2.0).coerceAtLeast(0.0)
                   }
+              }
+
+              // ヘッダー表示用の現在基礎レート（面積＝units）
+              fun calcLongActingRate(d: LongActingDose, elapsedHours: Double): Double {
+                  val shape = calcLongActingShape(d, elapsedHours)
+                  if (shape <= 0.0) return 0.0
                   val avgFactor = 2.0 / Math.PI
                   return (d.units / (d.durHours * avgFactor)) * shape
               }
@@ -659,28 +665,27 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                       }
                       timePoints.add(rightEdgeMs)
 
-                      val rateList = ArrayList<Pair<Long, Double>>()
+                      // ボーラス（IOB曲線）と同じ「単位数(U)基準＋超過時オートスケール（40の85%＝34.0へ縮尺）」
+                      val unitCurveList = ArrayList<Pair<Long, Double>>()
                       for (ts in timePoints) {
-                          var sumRate = 0.0
+                          var sumEffectiveUnits = 0.0
                           for (d in doses) {
-                              sumRate += calcLongActingRate(d, (ts - d.startMs) / 3600_000.0)
+                              sumEffectiveUnits += d.units * calcLongActingShape(d, (ts - d.startMs) / 3600_000.0)
                           }
-                          rateList.add(Pair(ts, sumRate))
+                          unitCurveList.add(Pair(ts, sumEffectiveUnits))
                       }
 
-                      // 基準レート0.70 U/hまでは単位数に比例して高さが変わり、超過する大単位時は自動圧縮して上限突破を防ぐ
-                      val maxRateInGraph = rateList.maxOfOrNull { it.second } ?: 0.0
-                      val refRateScale = maxOf(0.70, maxRateInGraph)
-                      val fixedBandMgdl = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 38.0 else 38.0 * Constants.MGDL_TO_MMOLL
-                      val basalBandMaxHeight = fixedBandMgdl
+                      val maxEffectiveUnits = unitCurveList.maxOfOrNull { it.second } ?: 0.0
+                      val refUnitScale = maxOf(10.0, maxEffectiveUnits)
+                      val maxBasalHeight = if (profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL) 34.0 else 34.0 * Constants.MGDL_TO_MMOLL
                       val basalPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                       if (firstStartMs >= overviewData.fromTime) {
                           basalPoints.add(com.jjoe64.graphview.series.DataPoint(firstStartMs.toDouble(), 0.0))
                       }
-                      for ((ts, r) in rateList) {
+                      for ((ts, effU) in unitCurveList) {
                           if (ts == firstStartMs && firstStartMs >= overviewData.fromTime) continue
-                          val ratio = (r / refRateScale).coerceAtLeast(0.0)
-                          val yVal = if (r <= 0.0) 0.0 else ratio * basalBandMaxHeight
+                          val ratio = (effU / refUnitScale).coerceAtLeast(0.0)
+                          val yVal = if (effU <= 0.0) 0.0 else ratio * maxBasalHeight
                           basalPoints.add(com.jjoe64.graphview.series.DataPoint(ts.toDouble(), yVal))
                       }
                       if (basalPoints.size >= 2) {
@@ -1314,6 +1319,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val sp = ctxSafe.getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
         val curMax = sp.getFloat("y_axis_max_mgdl", 280f).toInt()
         val isYCustomSaved = sp.getBoolean("y_axis_is_custom", false)
+        val isTirCustomSaved = sp.getBoolean("tir_is_custom", false)
         val curTirLow = sp.getFloat("tir_low_mgdl", 70f).toInt()
         val curTirHigh = sp.getFloat("tir_high_mgdl", 180f).toInt()
         val container = android.widget.LinearLayout(ctxSafe).apply {
@@ -1433,6 +1439,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val tirPresets = arrayOf("70 - 180 mg/dL (Standard)", "70 - 140 mg/dL (Tight)", "Custom (下限・上限を手動指定)")
         tirPresetSpinner.adapter = android.widget.ArrayAdapter(ctxSafe, android.R.layout.simple_spinner_dropdown_item, tirPresets)
         val initPresetIdx = when {
+            isTirCustomSaved -> 2
             curTirLow == 70 && curTirHigh == 180 -> 0
             curTirLow == 70 && curTirHigh == 140 -> 1
             else -> 2
@@ -1578,6 +1585,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 sp.edit()
                     .putFloat("y_axis_max_mgdl", finalMaxMgdl)
                     .putBoolean("y_axis_is_custom", isCustomY)
+                    .putBoolean("tir_is_custom", isCustomTir)
                     .putFloat("tir_low_mgdl", newLow.toFloat())
                     .putFloat("tir_high_mgdl", newHigh.toFloat())
                     .apply()
