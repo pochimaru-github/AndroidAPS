@@ -442,8 +442,7 @@ class XdripPlugin @Inject constructor(
                 val targetTs = (validItems.ifEmpty { allMembers }).maxOf { it.timestamp }
                 val uid = "mdi_${tag.removePrefix("#")}"
                 if (validItems.isEmpty()) {
-                    applyXdripNoteBolus(baseJson, "", targetTs, uid, isDeleted = true)
-                    array.put(baseJson)
+                    // 全件削除時はxDrip+へ送信しない（xDrip+側でのメモ再登録・NSへの復活防止）
                 } else {
                     val ordered = validItems.sortedBy { categoryOrder(it) }
                     val breakdownNote = ordered.joinToString(" + ") { b ->
@@ -459,13 +458,14 @@ class XdripPlugin @Inject constructor(
 
         for (bp in singleBoluses) {
             val b = bp.value
+            if (!b.isValid) continue
             val baseJson = b.toJson(true, dateUtil)
             val rawLbl = b.icfg?.insulinLabel ?: (b.notes ?: "")
             val xdripName = mapToXdripName(rawLbl)
             val noteText = if (xdripName.isNotBlank()) "$xdripName ${decimalFormatter.to1Decimal(b.amount)}U" else ""
             val uidKey = if (xdripName.isNotBlank()) xdripName else "bolus"
             val uid = "mdi_${b.timestamp}_$uidKey"
-            applyXdripNoteBolus(baseJson, noteText, b.timestamp, uid, isDeleted = !b.isValid)
+            applyXdripNoteBolus(baseJson, noteText, b.timestamp, uid, isDeleted = false)
             array.put(baseJson)
         }
 
@@ -473,29 +473,33 @@ class XdripPlugin @Inject constructor(
             if (dataPair is DataSyncSelector.PairBolus) continue
 
           when (dataPair) {
-              is DataSyncSelector.PairCarbs                  -> dataPair.value.toJson(true, dateUtil)
-              is DataSyncSelector.PairBolusCalculatorResult  -> dataPair.value.toJson(true, dateUtil, profileUtil)
-              is DataSyncSelector.PairTemporaryTarget        -> dataPair.value.toJson(true, dateUtil, profileUtil)
+              is DataSyncSelector.PairCarbs                  -> if (!dataPair.value.isValid) null else dataPair.value.toJson(true, dateUtil)
+              is DataSyncSelector.PairBolusCalculatorResult  -> if (!dataPair.value.isValid) null else dataPair.value.toJson(true, dateUtil, profileUtil)
+              is DataSyncSelector.PairTemporaryTarget        -> if (!dataPair.value.isValid) null else dataPair.value.toJson(true, dateUtil, profileUtil)
               is DataSyncSelector.PairTherapyEvent           -> {
-                  val teJson = dataPair.value.toJson(true, dateUtil)
-                  val noteText = dataPair.value.note ?: ""
-                  if (noteText.contains("Lantus", ignoreCase = true) || noteText.contains("Tresiba", ignoreCase = true)) {
-                      val cleanNote = noteText.replace(Regex("""\s*[:：]\s*"""), " ").trim()
-                      val ts = dataPair.value.timestamp
-                      val uid = "mdi_basal_${ts}_${cleanNote.replace(" ", "_")}"
-                      teJson.remove("insulin")
-                      teJson.remove("insulinInjections")
-                      teJson.remove("insulinName")
-                      teJson.remove("insulinType")
-                      teJson.put("eventType", "Note")
-                      teJson.put("notes", cleanNote)
-                      teJson.put("mills", ts)
-                      teJson.put("date", ts)
-                      teJson.put("created_at", dateUtil.toISOString(ts))
-                      teJson.put("_id", uid)
-                      teJson.put("uuid", uid)
+                  if (!dataPair.value.isValid) {
+                      null
+                  } else {
+                      val teJson = dataPair.value.toJson(true, dateUtil)
+                      val noteText = dataPair.value.note ?: ""
+                      if (noteText.contains("Lantus", ignoreCase = true) || noteText.contains("Tresiba", ignoreCase = true)) {
+                          val cleanNote = noteText.replace(Regex("""\s*[:：]\s*"""), " ").trim()
+                          val ts = dataPair.value.timestamp
+                          val uid = "mdi_basal_${ts}_${cleanNote.replace(" ", "_")}"
+                          teJson.remove("insulin")
+                          teJson.remove("insulinInjections")
+                          teJson.remove("insulinName")
+                          teJson.remove("insulinType")
+                          teJson.put("eventType", "Note")
+                          teJson.put("notes", cleanNote)
+                          teJson.put("mills", ts)
+                          teJson.put("date", ts)
+                          teJson.put("created_at", dateUtil.toISOString(ts))
+                          teJson.put("_id", uid)
+                          teJson.put("uuid", uid)
+                      }
+                      teJson
                   }
-                  teJson
               }
               is DataSyncSelector.PairTemporaryBasal         -> {
                   val profile = profileFunction.getProfile(dataPair.value.timestamp) ?: return
