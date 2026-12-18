@@ -6,7 +6,7 @@ on:
       keep_latest:
         description: '残す最新件数（0ならすべて削除）'
         required: true
-        default: '20'
+        default: '3'
 
 jobs:
   delete-runs:
@@ -14,12 +14,18 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Delete workflow runs
+      - name: Force cancel stuck queued runs and delete old runs
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           KEEP: ${{ github.event.inputs.keep_latest }}
         run: |
+          queued_ids=$(gh api "repos/$REPO/actions/runs?status=queued&per_page=100" --jq '.workflow_runs[].id')
+          for qid in $queued_ids; do
+            echo "Force cancelling queued run $qid"
+            gh api -X POST "repos/$REPO/actions/runs/$qid/force-cancel" || true
+          done
+          sleep 3
           ids=$(gh api "repos/$REPO/actions/runs?per_page=100" --jq '.workflow_runs[].id')
           count=0
           for id in $ids; do
