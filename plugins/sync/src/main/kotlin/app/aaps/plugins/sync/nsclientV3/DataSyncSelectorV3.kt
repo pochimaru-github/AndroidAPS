@@ -79,12 +79,19 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
     private val deletedTherapyEventIds = java.util.Collections.synchronizedSet(HashSet<Long>())
     private val isPaused get() = preferences.get(NsclientBooleanKey.NsPaused)
 
-    private fun getDeletedPrefs(): android.content.SharedPreferences? =
-        activePlugin.activeContext?.getSharedPreferences("mdi_ns_deleted_prefs", android.content.Context.MODE_PRIVATE)
+    private object MdiDeletedBolusKey : app.aaps.core.keys.StringKey {
+        override val key = "mdi_ns_del_bolus_ids"
+        override val defaultValue = ""
+    }
+
+    private object MdiDeletedTeKey : app.aaps.core.keys.StringKey {
+        override val key = "mdi_ns_del_te_ids"
+        override val defaultValue = ""
+    }
 
     private fun isBolusDeletedPersisted(id: Long): Boolean {
         if (deletedBolusIds.contains(id)) return true
-        val saved = getDeletedPrefs()?.getStringSet("del_bolus_ids", emptySet()) ?: emptySet()
+        val saved = preferences.get(MdiDeletedBolusKey).split(",").filter { it.isNotEmpty() }
         if (saved.contains(id.toString())) {
             deletedBolusIds.add(id)
             return true
@@ -94,15 +101,14 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
 
     private fun markBolusDeletedPersisted(id: Long) {
         deletedBolusIds.add(id)
-        val sp = getDeletedPrefs() ?: return
-        val next = HashSet(sp.getStringSet("del_bolus_ids", emptySet()) ?: emptySet())
+        val next = preferences.get(MdiDeletedBolusKey).split(",").filter { it.isNotEmpty() }.toMutableSet()
         next.add(id.toString())
-        sp.edit().putStringSet("del_bolus_ids", next).apply()
+        preferences.put(MdiDeletedBolusKey, next.takeLast(200).joinToString(","))
     }
 
     private fun isTherapyEventDeletedPersisted(id: Long): Boolean {
         if (deletedTherapyEventIds.contains(id)) return true
-        val saved = getDeletedPrefs()?.getStringSet("del_te_ids", emptySet()) ?: emptySet()
+        val saved = preferences.get(MdiDeletedTeKey).split(",").filter { it.isNotEmpty() }
         if (saved.contains(id.toString())) {
             deletedTherapyEventIds.add(id)
             return true
@@ -112,12 +118,10 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
 
     private fun markTherapyEventDeletedPersisted(id: Long) {
         deletedTherapyEventIds.add(id)
-        val sp = getDeletedPrefs() ?: return
-        val next = HashSet(sp.getStringSet("del_te_ids", emptySet()) ?: emptySet())
+        val next = preferences.get(MdiDeletedTeKey).split(",").filter { it.isNotEmpty() }.toMutableSet()
         next.add(id.toString())
-        sp.edit().putStringSet("del_te_ids", next).apply()
+        preferences.put(MdiDeletedTeKey, next.takeLast(200).joinToString(","))
     }
-
 
   override fun queueSize(): Long = queueCounter.size()
 
