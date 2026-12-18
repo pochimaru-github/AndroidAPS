@@ -1034,3 +1034,14 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
         }
     }
 }
+
+private object MdiDeletedBolusKey : app.aaps.core.keys.StringKey {
+    override val key = "mdi_ns_del_bolus_ids"
+    override val defaultValue = ""
+}
+
+private object MdiDeletedTeKey : app.aaps.core.keys.StringKey {
+    override val key = "mdi_ns_del_te_ids"
+    override val defaultValue = ""
+}
+
