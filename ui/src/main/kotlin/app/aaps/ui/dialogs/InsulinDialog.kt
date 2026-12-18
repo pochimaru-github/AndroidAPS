@@ -309,9 +309,8 @@ class InsulinDialog : DialogFragmentWithDate() {
                             }
                             v.post { v.selectAll() }
                             if (typeKey != null) {
-                                ToastUtils.okToast(ctx, "$typeKey を 0.0U にリセットしました")
+                                ToastUtils.okToast(ctx, "Reset $typeKey to 0.0U")
                             }
-                            true
                         } else {
                             false
                         }
@@ -748,7 +747,11 @@ class InsulinDialog : DialogFragmentWithDate() {
 
         if (totalSelected > 0.0) {
             activity?.let { activity ->
-                OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.bolus), HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)), {
+                AlertDialog.Builder(activity)
+                    .setTitle(rh.gs(app.aaps.core.ui.R.string.bolus))
+                    .setMessage(HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)))
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("OK") { _, _ ->
                     val baseTime = when {
                         parsedCustomPastTs != null -> parsedCustomPastTs - 60_000L
                         eventTimeChanged -> eventTime - 60_000L
@@ -824,7 +827,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                                 appSaver.dispose()
                             })
                     }
-                })
+                }.show()
             }
         } else {
             activity?.let { activity ->
