@@ -172,7 +172,7 @@ class GraphData @Inject constructor(
             }
             val silentPoint = object : DataPointWithLabelInterface by p {
                 override fun getY(): Double = targetY
-                override fun getLabel(): String = ""
+                override val label: String = ""
             }
             newList.add(silentPoint)
         }
