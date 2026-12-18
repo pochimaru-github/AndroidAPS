@@ -1147,14 +1147,39 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     setTextColor(Color.parseColor("#4FC3F7"))
                                     setShadowLayer(3f, 1f, 1f, Color.BLACK)
                                 }
+                                val bolusTop = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
                                 val lpB = android.widget.FrameLayout.LayoutParams(
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT
                                 ).apply {
                                     leftMargin = (px - rh.dpToPx(16)).toInt().coerceIn(contentLeft, (contentRight - rh.dpToPx(36)).coerceAtLeast(contentLeft))
-                                    topMargin = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
+                                    topMargin = bolusTop
                                 }
                                 treatOverlay.addView(tvBolus, lpB)
+
+                                val triSize = rh.dpToPx(14)
+                                val triBolus = object : View(requireContext()) {
+                                    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                        color = Color.parseColor("#4FC3F7")
+                                        style = android.graphics.Paint.Style.FILL
+                                    }
+                                    override fun onDraw(c: android.graphics.Canvas) {
+                                        val w = width.toFloat()
+                                        val h = height.toFloat()
+                                        val path = android.graphics.Path().apply {
+                                            moveTo(w / 2f, 0f)
+                                            lineTo(0f, h)
+                                            lineTo(w, h)
+                                            close()
+                                        }
+                                        c.drawPath(path, p)
+                                    }
+                                }
+                                val lpTriB = android.widget.FrameLayout.LayoutParams(triSize, triSize).apply {
+                                    leftMargin = (px - triSize / 2f).toInt().coerceIn(contentLeft, (contentRight - triSize).coerceAtLeast(contentLeft))
+                                    topMargin = (bolusTop + rh.dpToPx(15)).coerceAtMost((contentBottom - triSize).toInt().coerceAtLeast(contentTop))
+                                }
+                                treatOverlay.addView(triBolus, lpTriB)
                             }
 
                             val visibleCarbs = cachedGraphCarbs
@@ -1182,16 +1207,40 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     setTextColor(Color.parseColor("#FF7043"))
                                     setShadowLayer(3f, 1f, 1f, Color.BLACK)
                                 }
+                                val carbTop = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
                                 val lpC = android.widget.FrameLayout.LayoutParams(
                                     ViewGroup.LayoutParams.WRAP_CONTENT,
                                     ViewGroup.LayoutParams.WRAP_CONTENT
                                 ).apply {
                                     leftMargin = (px - rh.dpToPx(14)).toInt().coerceIn(contentLeft, (contentRight - rh.dpToPx(32)).coerceAtLeast(contentLeft))
-                                    topMargin = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
+                                    topMargin = carbTop
                                 }
                                 treatOverlay.addView(tvCarb, lpC)
-                            }
 
+                                val triSizeC = rh.dpToPx(14)
+                                val triCarb = object : View(requireContext()) {
+                                    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                        color = Color.parseColor("#FF7043")
+                                        style = android.graphics.Paint.Style.FILL
+                                    }
+                                    override fun onDraw(c: android.graphics.Canvas) {
+                                        val w = width.toFloat()
+                                        val h = height.toFloat()
+                                        val path = android.graphics.Path().apply {
+                                            moveTo(w / 2f, 0f)
+                                            lineTo(0f, h)
+                                            lineTo(w, h)
+                                            close()
+                                        }
+                                        c.drawPath(path, p)
+                                    }
+                                }
+                                val lpTriC = android.widget.FrameLayout.LayoutParams(triSizeC, triSizeC).apply {
+                                    leftMargin = (px - triSizeC / 2f).toInt().coerceIn(contentLeft, (contentRight - triSizeC).coerceAtLeast(contentLeft))
+                                    topMargin = (carbTop + rh.dpToPx(15)).coerceAtMost((contentBottom - triSizeC).toInt().coerceAtLeast(contentTop))
+                                }
+                                treatOverlay.addView(triCarb, lpTriC)
+                            }
                             parent.addView(treatOverlay)
                         }
                     }
