@@ -177,34 +177,8 @@ class GraphData @Inject constructor(
             newList.add(silentPoint)
         }
 
-        val displaySeries = PointsWithLabelGraphSeries(newList.toTypedArray()).apply {
-            color = android.graphics.Color.TRANSPARENT
-            try {
-                val targetRadius = rh.dpToPx(8).toFloat()
-                val field = this.javaClass.declaredFields.firstOrNull {
-                    it.type == Float::class.javaPrimitiveType || it.type == Float::class.java
-                }
-                if (field != null) {
-                    field.isAccessible = true
-                    field.setFloat(this, targetRadius)
-                }
-            } catch (_: Exception) {}
-        }
+        // 大小▲の2重表示を防ぐため、元の小さな▲シリーズ（displaySeries）の描画を停止（新オーバーレイの大きめ▲に一本化）
 
-            addSeries(displaySeries)
-            displaySeries.setOnDataPointTapListener { _, dataPoint ->
-            val targetX = dataPoint.x
-            val sameGroup = treatmentInfoMap
-                .filter { abs(it.x - targetX) <= 15 * 60_000.0 }
-                .distinctBy { it.text }
-                .sortedWith(compareBy({ it.sortKey }, { it.x }))
-                .map { it.text }
-            if (sameGroup.isNotEmpty()) {
-                ToastUtils.infoToast(context, sameGroup.joinToString("\n"))
-            } else if (dataPoint is DataPointWithLabelInterface) {
-                ToastUtils.infoToast(context, buildToastEntry(dataPoint).text)
-            }
-        }
     }
 
     fun addEps(context: Context?, scale: Double) {
