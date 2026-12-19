@@ -5,9 +5,10 @@
 
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
-| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB・活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆長押し個別削除・Y軸MAX＆TIR設定ダイアログ） |
-| `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・点タップ時の全内訳一括トースト表示 |
-| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力・`.5`/`.0`自動整形）・Split（2〜3回分割投与）・Follow-up Alarm（後打ちアラーム）・推奨値差異警告・時計アプリ連携 |
+| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB・活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆2段階安全削除・Y軸MAX＆TIR設定ダイアログ） |
+| `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・グラフ表示項目ヘルプダイアログ `Close` 統一） |
+| `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止 |
+| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（後打ちアラーム）・推奨値差異警告・時計アプリ連携 |
 | `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：5行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / Time）・過去18時間遡り入力・入力順1分ずらし登録 |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：`PairTherapyEvent` の `eventType = "Note"` 補完・個別 `(MDI)` ボーラスの上書き抑止・論理削除済み（`isValid=false`）の新規送信遮断 |
@@ -17,14 +18,14 @@
 
 ## 2. 機能別詳細仕様（改変時の参照ポイント）
 
-### ① メイングラフ描画仕様（`OverviewFragment.kt` / `GraphData.kt`）
+### ① メイングラフ描画仕様（`OverviewFragment.kt` / `OverviewMenusImpl.kt` / `GraphData.kt`）
 `OverviewFragment.kt` の `drawGraphOnUi()` 内で、AAPS標準描画に加えて以下の独自レイヤー・シリーズを重ねて描画しています。
 
 * **Y軸（縦軸）と40刻み目盛り（720〜825行目付近）**
   * **範囲と刻み**：下限 `0` 固定、上限 `configuredMaxY`（デフォルト `280`、範囲 `150〜450 mg/dL`）。目盛りと横ラインは常に **`0` 起点の `40` 刻み**（`0, 40, 80, 120, 160...`）で描画。
   * **視認性**：左側Y軸数字はオーバーレイ `TextView`（`12f`・`Typeface.BOLD`・`Color.WHITE`）、横ラインは `Color.argb(120, 220, 220, 220)`・`thickness = 2`。
   * **TIR（Time In Range）緑帯**：設定範囲は安全な **`70〜180 mg/dL`** に制限。上限値が Y-Axis Max を超える場合も `configuredMaxY` でクランプして途切れずに描画。
-  * **設定ダイアログ（`showYAxisMaxDialog()`）**：`scaleButton` ロングクリック等で起動。プリセット（180 / 220 / 280 / Custom）および TIR（Standard 70-180 / Tight 70-140 / Custom）を選択でき、`Custom` 選択時のみ入力欄出現・タップ時全選択・選択状態（`y_axis_is_custom` / `tir_is_custom`）を永続保持。範囲外入力時は **オレンジ色の警告トースト（`ToastUtils.warnToast`）** で自動補正通知。ダイアログボタンは `OK` / `Cancel`、ガイドヘルプボタンは `Close` に英語統一。
+  * **設定ダイアログ（`showYAxisMaxDialog()`）**：`scaleButton` ロングクリック等で起動。プリセット（180 / 220 / 280 / Custom）および TIR（Standard 70-180 / Tight 70-140 / Custom）を選択でき、`Custom` 選択時のみ入力欄出現・タップ時全選択・選択状態（`y_axis_is_custom` / `tir_is_custom`）を永続保持。範囲外入力時は **オレンジ色の警告トースト（`ToastUtils.warnToast`）** で自動補正通知。ダイアログボタンは `OK` / `Cancel`、各種ガイドヘルプボタンは `Close` に英語統一。
 * **持効型インスリン描画（470〜540行目付近）**
   * **対応製剤**：`TherapyEvent` の `note` に `Lantus`（作用時間 `24h`・ピーク `8h`）または `Tresiba`（作用時間 `42h`・ピーク `12h`）を含む記録を自動抽出。
   * **描画エリア分離**：Y軸 **`0 〜 34.0 mg/dL`（`40` の横ラインの 85%）** の下部専用バンドに描画し、`40` より上の追加型ボーラス領域と干渉しない。
@@ -35,11 +36,11 @@
   * **白色インスリン活性カーブ（`activitySeries`）**：`maxActScale = maxOf(maxIobScale * 0.006, maxAct)` により、水色 IOB 曲線と同じ比例バランスでピーク高さを統一。
   * **カーボ消化カーブ**：`maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })` により `10g` 基準＋超過時オートスケールで描画。
 * **数値ラベル・▲マーカー描画＆画面回転対応（825〜970行目付近 / `GraphData.kt`）**
-  * `GraphData.kt` 側の `PointsWithLabelGraphSeries` は `override val label: String = ""` として元の斜め文字を無効化し、**点タップ時の全内訳一括トースト機能（`treatmentInfoMap`）を維持**。
-  * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時や CALCULATE 登録直後でも消失しない。
-  * **▲マーカー操作機能**：
-    * **短押し（タップ）**：該当マーカーの時刻・製剤名・単位数（または糖質量）をトースト（`ToastUtils.infoToast`）で個別表示。
-    * **長押し**：確認ダイアログ（`Delete Bolus` / `Delete Carbs`、ボタン `OK` / `Cancel`）を表示し、確定すると AAPS DB 上で論理削除（`isValid = false`）を実行。Nightscout の一部削除・全件削除連動および xDrip+ への復活防止ガードと自動連携。
+  * `GraphData.kt` 側の旧 `PointsWithLabelGraphSeries`（小さな▲）は描画を停止し、大小2重表示を解消。
+  * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`、ラベルと重ならない `18dp` オフセット配置）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時や CALCULATE 登録直後でも消失しない。
+  * **▲マーカー操作機能（グラフ本体の長押し時間軸切替と競合しない短押し2段階フロー）**：
+    * **短押し（タップ）**：該当マーカーの時刻・製剤名・単位数（または糖質量）を表示する第1ダイアログ（`Bolus Detail` / `Carbs Detail`、ボタン `Delete` / `Close`）を表示。
+    * **2段階安全削除**：`Delete` を押すと最終確認ダイアログ（`Delete ... ? / Are you sure?`、ボタン `OK` / `Cancel`）を表示し、`OK` で AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行。Treatments 一覧・Nightscout（一部/全件削除）・xDrip+ 復活防止ガードと完全連動。
 
 ---
 
@@ -89,7 +90,7 @@
 
 ## 3. 全画面共通UIルール＆今後の改変時の注意事項
 1. **UI表記とヘルプの言語統一ルール（全画面共通）**：
-   - **ヘルプダイアログ**（`WizardDialog`・`InsulinDialog`・`OverviewFragment` 等の `[i]` ヘルプ画面）の説明文のみ日本語で記載し、画面上の UI 文言（英語化したボタン・ラベル・プリセット名等）を引用する箇所は実際の英語表記と正確に一致させる。ヘルプダイアログの閉じるボタンはすべて **`Close`** に統一する。
+   - **ヘルプダイアログ**（`WizardDialog`・`InsulinDialog`・`OverviewFragment`・`OverviewMenusImpl` 等の `[i]` ヘルプ画面）の説明文のみ日本語で記載し、画面上の UI 文言（英語化したボタン・ラベル・プリセット名等）を引用する箇所は実際の英語表記と正確に一致させる。ヘルプダイアログの閉じるボタンはすべて **`Close`** に統一する。
    - **それ以外の全 UI**（CALCULATE 画面・INSULIN 画面・メイン画面の各種確認ダイアログ・設定ダイアログのボタン「`OK` / `Cancel`」・ラベル・トースト通知）は、すべて AAPS 標準に合わせて**英語表記に統一**する（`Exceeds/Below ... by ○U` に `+`/`-` 符号は付けない）。
 2. **トースト通知の3色使い分け基準（全画面共通）**：
    - **緑色（`ToastUtils.okToast`）**：操作の正常完了通知（例：`Reset Rapid to 0.0U`、`Set remaining 2.0U to Rapid`、`Deleted 09:00 Rapid: 2.00U`）。
@@ -97,4 +98,4 @@
    - **赤色（`ToastUtils.errorToast`）**：入力拒否・処理中断のエラー（例：INSULIN 画面での未来時刻入力ブロック）。
 3. **Nightscout の同一時刻上書き仕様**：Nightscout（NSv3）は `eventType` と `mills`（エポックミリ秒）が完全一致するレコードを同一イベントとみなして上書きします。複数製剤を別レコードで残す場合は必ずタイムスタンプをずらす必要があります。
 4. **Dagger / Kapt ビルドエラー回避（`plugins/sync`）**：`DataSyncSelectorV3.kt` 等で `app.aaps.core.keys.StringKey` を実装する `object` を新規定義すると `:plugins:sync:kaptDebugKotlin` が `InvocationTargetException` で失敗します。独自の永続設定を追加する場合は、現在採用している **Java 標準 `java.util.prefs.Preferences`** を使用してください。
-5. **GraphView のラベル＆▲マーカー描画**：`GraphData.kt` 標準の `PointsWithLabelGraphSeries` は非同期キャッシュと画面回転時の `removeAllSeries()` に弱いため、ラベルや▲マーカーの見た目・タップ・長押し動作を変更する場合は `OverviewFragment.kt` の DB 直結オーバーレイ（`mdi_treatment_label_overlay`）側を調整してください。
+5. **GraphView のラベル＆▲マーカー描画**：`GraphData.kt` 標準の `PointsWithLabelGraphSeries` は描画を停止済みのため、ラベルや▲マーカーの見た目・タップ動作を変更する場合は `OverviewFragment.kt` の DB 直結オーバーレイ（`mdi_treatment_label_overlay`）側を調整してください。
