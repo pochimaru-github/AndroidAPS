@@ -269,7 +269,7 @@ class OverviewMenusImpl @Inject constructor(
                         androidx.appcompat.app.AlertDialog.Builder(v.context)
                             .setTitle("グラフ表示項目の説明")
                             .setMessage(HtmlHelper.fromHtml(helpHtml))
-                            .setPositiveButton(android.R.string.ok, null)
+                            .setPositiveButton("Close", null)
                             .show()
                     }
                 }
