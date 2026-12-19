@@ -264,11 +264,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 parent?.findViewWithTag<View>("mdi_hourly_x_axis_overlay")?.let { parent.removeView(it) }
                 parent?.findViewWithTag<View>("mdi_y_axis_overlay")?.let { parent.removeView(it) }
                 parent?.findViewWithTag<View>("mdi_treatment_label_overlay")?.let { parent.removeView(it) }
+                drawGraphOnUi()
                 updateGraph()
             }
-        }, 300L)
-    }
-
+        }, 80L)
     override fun onPause() {
         super.onPause()
         disposable.clear()
@@ -1196,7 +1195,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val amtStrB = "${decimalFormatter.to2Decimal(b.amount)} U"
                                 val detailB = "$timeStrB  $lblB: ${decimalFormatter.to2Decimal(b.amount)}U"
                                 val bolusHex = String.format("#%06X", 0xFFFFFF and rh.gac(requireContext(), app.aaps.core.ui.R.attr.bolusColor))
-                                val htmlB = "$lblB : <font color='$bolusHex'>$amtStrB</font><br/>${rh.gs(app.aaps.core.ui.R.string.time)} : $timeStrB"
+                                val htmlB = "$lblB : <font color='$bolusHex'>$amtStrB</font><br/><br/><font color='#B0BEC5'>Logged at : $timeStrB</font>"
                                 triBolus.setOnClickListener {
                                     showUniformTreatmentDialog(1, htmlB) {
                                         disposable += persistenceLayer.invalidateBolus(
@@ -1278,7 +1277,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val amtStrC = "${cAmt.toInt()} g"
                                 val detailC = "$timeStrC  Carbs: ${cAmt.toInt()}g"
                                 val carbsHex = String.format("#%06X", 0xFFFFFF and rh.gac(requireContext(), app.aaps.core.ui.R.attr.carbsColor))
-                                val htmlC = "Carbs : <font color='$carbsHex'>$amtStrC</font><br/>${rh.gs(app.aaps.core.ui.R.string.time)} : $timeStrC"
+                                val htmlC = "Carbs : <font color='$carbsHex'>$amtStrC</font><br/><br/><font color='#B0BEC5'>Logged at : $timeStrC</font>"
                                 triCarb.setOnClickListener {
                                     showUniformTreatmentDialog(1, htmlC) {
                                         handler.post {
