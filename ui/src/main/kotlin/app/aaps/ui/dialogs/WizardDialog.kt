@@ -1037,8 +1037,8 @@ class WizardDialog : DaggerDialogFragment() {
       // Singleモード用：1回目投与後の「後打ちアラーム（未来の打ち忘れ予防）」行＋展開式プリセット行を追加
       if (wizardCustomTimeEditText == null) {
           val delayEt = android.widget.EditText(requireContext()).apply {
-              hint = "60"
-              setText("60")
+              hint = "45"
+              setText("45")
               setTextColor(binding.singleResultText.currentTextColor)
               setHintTextColor(android.graphics.Color.GRAY)
               textSize = 15f
@@ -1105,6 +1105,12 @@ class WizardDialog : DaggerDialogFragment() {
                   delayEt.isEnabled = isChecked
                   delayEt.alpha = if (isChecked) 1.0f else 0.5f
                   presetRow.visibility = if (isChecked) View.VISIBLE else View.GONE
+                  if (isChecked) {
+                      delayEt.post {
+                          delayEt.requestFocus()
+                          delayEt.selectAll()
+                      }
+                  }
                   calculateInsulin()
               }
           }
