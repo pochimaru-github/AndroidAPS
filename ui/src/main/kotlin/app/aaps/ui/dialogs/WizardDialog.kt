@@ -935,7 +935,7 @@ class WizardDialog : DaggerDialogFragment() {
             androidx.appcompat.app.AlertDialog.Builder(requireContext())
                 .setTitle("アラーム登録について")
                 .setMessage(HtmlHelper.fromHtml(alarmHelpHtml))
-                .setPositiveButton("OK", null)
+                .setPositiveButton("Close", null)
                 .show()
         }
 
@@ -983,6 +983,11 @@ class WizardDialog : DaggerDialogFragment() {
                         actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                         (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                     if (isConfirm && v is android.widget.EditText) {
+                        if (mixTypeKey != null) {
+                            val parsed = floorToHalf(SafeParse.stringToDouble(v.text.toString().trim()).coerceIn(0.0, 50.0))
+                            val formatted = String.format(java.util.Locale.US, "%.1f", parsed)
+                            if (v.text.toString() != formatted) v.setText(formatted)
+                        }
                         val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                         imm?.hideSoftInputFromWindow(v.windowToken, 0)
                         v.clearFocus()
@@ -996,6 +1001,11 @@ class WizardDialog : DaggerDialogFragment() {
                     if (!hasFocus && v is android.widget.EditText) {
                         val parsed = SafeParse.stringToDouble(v.text.toString().trim())
                         picker.value = parsed
+                        if (mixTypeKey != null) {
+                            val clamped = floorToHalf(parsed.coerceIn(0.0, 50.0))
+                            val formatted = String.format(java.util.Locale.US, "%.1f", clamped)
+                            if (v.text.toString() != formatted) v.setText(formatted)
+                        }
                     }
                     originalListener?.onFocusChange(v, hasFocus)
                     if (!hasFocus) {
@@ -1509,7 +1519,7 @@ class WizardDialog : DaggerDialogFragment() {
           ・<b>CALCULATE画面（本画面）</b>：これからの食事・追加打ちの計算と、<b>未来の打ち忘れ予防アラーム（Follow-up Alarm / Set Split Alarms）</b>の登録用です。<br/>
           ・<b>INSULIN画面</b>：過去の打ち忘れ（マイナス時間指定）や持効型（Lantus / Tresiba）の記録用です。<br/><br/>
           <b>【Single（1回打ち・0.5U刻み）】</b><br/>
-          ・3種類（<b>Ultra-Rapid</b>／<b>Rapid</b>／<b>Regular</b>）すべて <code>0.0U</code> からスタートし、1種類の単剤打ちから複数種類の混合（Mix）打ちまで自由に配分できます。<br/>
+          ・3種類（<b>Ultra-Rapid</b>／<b>Rapid</b>／<b>Regular</b>）すべて <code>0.0U</code> からスタートし、1種類の単剤打ちから複数種類の混合（Mix）打ちまで自由に配分できます（<code>.5</code>入力対応・整数確定時は自動で <code>.0</code> 表示）。<br/>
           ・各インスリン名の<b>ラベルをタップ</b>すると<b>残りの推奨インスリン量を一括セット</b>できます。入力欄を<b>長押し</b>するとその項目のみ <code>0.0U</code> にリセットし、保存順（-1分・-2分・-3分）の順番リストから外れます。<br/>
           ・1回目に複数種類を打ったあと2回目の打ち忘れを防ぎたい場合は、下部の<b>「Follow-up Alarm (min)」</b>にチェックを入れ、分数を直接入力またはプリセット（<code>+60m</code>〜<code>+150m</code>）で選ぶと時計アラームを同時登録できます。<br/><br/>
           <b>【Split（分割打ち・2〜3回分割）】</b><br/>
@@ -1519,7 +1529,7 @@ class WizardDialog : DaggerDialogFragment() {
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
             .setMessage(HtmlHelper.fromHtml(helpHtml))
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton("Close", null)
             .show()
     }
 
