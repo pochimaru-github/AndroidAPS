@@ -139,6 +139,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private var carbAnimation: AnimationDrawable? = null
     private var lastUserAction = ""
     @Volatile private var currentMdiBasalRate: Double = 0.0
+    private var activeTreatmentDialog: androidx.appcompat.app.AlertDialog? = null
 
     private var _binding: OverviewFragmentBinding? = null
 
@@ -1184,17 +1185,18 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     ?: (b.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").replace("(MDI)", "").trim().ifBlank { "Bolus" }
                                 val detailB = "$timeStrB  $lblB: ${decimalFormatter.to2Decimal(b.amount)}U"
                                 triBolus.setOnClickListener {
-                                    val ctxDel = context ?: return@setOnClickListener
-                                    androidx.appcompat.app.AlertDialog.Builder(ctxDel)
+                                    val act = activity ?: return@setOnClickListener
+                                    activeTreatmentDialog?.dismiss()
+                                    activeTreatmentDialog = androidx.appcompat.app.AlertDialog.Builder(act)
                                         .setTitle("Bolus Detail")
                                         .setMessage(detailB)
-                                        .setPositiveButton("Close", null)
-                                        .setNegativeButton("Delete") { _, _ ->
-                                            androidx.appcompat.app.AlertDialog.Builder(ctxDel)
-                                                .setTitle("Delete Bolus")
-                                                .setMessage("Delete $detailB ?\nAre you sure?")
-                                                .setNegativeButton("Cancel", null)
-                                                .setPositiveButton("OK") { _, _ ->
+                                        .setPositiveButton("CLOSE", null)
+                                        .setNegativeButton("DELETE") { _, _ ->
+                                            app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+                                                act,
+                                                "Confirm Delete",
+                                                "Are you sure you want to delete this treatment?",
+                                                {
                                                     disposable += persistenceLayer.invalidateBolus(
                                                         b.id,
                                                         action = app.aaps.core.data.ue.Action.BOLUS_REMOVED,
@@ -1208,8 +1210,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                                         context?.let { c -> ToastUtils.okToast(c, "Deleted $detailB") }
                                                         updateGraph()
                                                     }, fabricPrivacy::logException)
-                                                }.show()
-                                        }.show()
+                                                }
+                                            )
+                                        }.create().also { dlg ->
+                                            dlg.show()
+                                            val accent = rh.gac(act, app.aaps.core.ui.R.attr.colorAccent)
+                                            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                                            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+                                        }
                                 }
                                 treatOverlay.addView(triBolus, lpTriB)
                             }
@@ -1274,17 +1282,18 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val timeStrC = dateUtil.timeString(cTs)
                                 val detailC = "$timeStrC  Carbs: ${cAmt.toInt()}g"
                                 triCarb.setOnClickListener {
-                                    val ctxDel = context ?: return@setOnClickListener
-                                    androidx.appcompat.app.AlertDialog.Builder(ctxDel)
+                                    val act = activity ?: return@setOnClickListener
+                                    activeTreatmentDialog?.dismiss()
+                                    activeTreatmentDialog = androidx.appcompat.app.AlertDialog.Builder(act)
                                         .setTitle("Carbs Detail")
                                         .setMessage(detailC)
-                                        .setPositiveButton("Close", null)
-                                        .setNegativeButton("Delete") { _, _ ->
-                                            androidx.appcompat.app.AlertDialog.Builder(ctxDel)
-                                                .setTitle("Delete Carbs")
-                                                .setMessage("Delete $detailC ?\nAre you sure?")
-                                                .setNegativeButton("Cancel", null)
-                                                .setPositiveButton("OK") { _, _ ->
+                                        .setPositiveButton("CLOSE", null)
+                                        .setNegativeButton("DELETE") { _, _ ->
+                                            app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+                                                act,
+                                                "Confirm Delete",
+                                                "Are you sure you want to delete this treatment?",
+                                                {
                                                     handler.post {
                                                         val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(cTs - 60_000L, cTs + 60_000L, true)
                                                             .firstOrNull { kotlin.math.abs(it.timestamp - cTs) <= 1000L && kotlin.math.abs(it.amount - cAmt) < 0.1 }
@@ -1306,8 +1315,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                                             }
                                                         }
                                                     }
-                                                }.show()
-                                        }.show()
+                                                }
+                                            )
+                                        }.create().also { dlg ->
+                                            dlg.show()
+                                            val accent = rh.gac(act, app.aaps.core.ui.R.attr.colorAccent)
+                                            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                                            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+                                        }
                                 }
                                 treatOverlay.addView(triCarb, lpTriC)
                             }
