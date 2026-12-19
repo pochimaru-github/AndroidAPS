@@ -140,6 +140,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private var lastUserAction = ""
     @Volatile private var currentMdiBasalRate: Double = 0.0
     private var activeTreatmentDialog: androidx.appcompat.app.AlertDialog? = null
+    private var pendingDialogState: Triple<Int, String, () -> Unit>? = null
 
     private var _binding: OverviewFragmentBinding? = null
 
@@ -248,6 +249,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (!isAdded || _binding == null) return
         val landscape = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         skinProvider.activeSkin().preProcessLandscapeOverviewLayout(binding, landscape, rh.gb(app.aaps.core.ui.R.bool.isTablet), smallHeight)
+        val savedDialog = pendingDialogState
+        if (savedDialog != null && activeTreatmentDialog?.isShowing == true) {
+            activeTreatmentDialog?.dismiss()
+            binding.graphsLayout.bgGraph.postDelayed({
+                if (isAdded && _binding != null) {
+                    showUniformTreatmentDialog(savedDialog.first, savedDialog.second, savedDialog.third)
+                }
+            }, 150L)
+        }
         binding.graphsLayout.bgGraph.postDelayed({
             if (isAdded && _binding != null && config.appInitialized) {
                 val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
@@ -1185,39 +1195,21 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     ?: (b.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").replace("(MDI)", "").trim().ifBlank { "Bolus" }
                                 val detailB = "$timeStrB  $lblB: ${decimalFormatter.to2Decimal(b.amount)}U"
                                 triBolus.setOnClickListener {
-                                    val act = activity ?: return@setOnClickListener
-                                    activeTreatmentDialog?.dismiss()
-                                    activeTreatmentDialog = androidx.appcompat.app.AlertDialog.Builder(act)
-                                        .setTitle("Bolus Detail")
-                                        .setMessage(detailB)
-                                        .setPositiveButton("CLOSE", null)
-                                        .setNegativeButton("DELETE") { _, _ ->
-                                            app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
-                                                act,
-                                                "Confirm Delete",
-                                                "Are you sure you want to delete this treatment?",
-                                                Runnable {
-                                                    disposable += persistenceLayer.invalidateBolus(
-                                                        b.id,
-                                                        action = app.aaps.core.data.ue.Action.BOLUS_REMOVED,
-                                                        source = app.aaps.core.data.ue.Sources.Overview,
-                                                        listValues = listOf(
-                                                            app.aaps.core.data.ue.ValueWithUnit.Timestamp(b.timestamp),
-                                                            app.aaps.core.data.ue.ValueWithUnit.Insulin(b.amount)
-                                                        )
-                                                    ).observeOn(aapsSchedulers.main).subscribe({
-                                                        rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
-                                                        context?.let { c -> ToastUtils.okToast(c, "Deleted $detailB") }
-                                                        updateGraph()
-                                                    }, fabricPrivacy::logException)
-                                                }
+                                    showUniformTreatmentDialog(1, detailB) {
+                                        disposable += persistenceLayer.invalidateBolus(
+                                            b.id,
+                                            action = app.aaps.core.data.ue.Action.BOLUS_REMOVED,
+                                            source = app.aaps.core.data.ue.Sources.Overview,
+                                            listValues = listOf(
+                                                app.aaps.core.data.ue.ValueWithUnit.Timestamp(b.timestamp),
+                                                app.aaps.core.data.ue.ValueWithUnit.Insulin(b.amount)
                                             )
-                                        }.create().also { dlg ->
-                                            dlg.show()
-                                            val accent = rh.gac(act, android.R.attr.colorAccent)
-                                            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-                                            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
-                                        }
+                                        ).observeOn(aapsSchedulers.main).subscribe({
+                                            rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
+                                            context?.let { c -> ToastUtils.okToast(c, "Deleted $detailB") }
+                                            updateGraph()
+                                        }, fabricPrivacy::logException)
+                                    }
                                 }
                                 treatOverlay.addView(triBolus, lpTriB)
                             }
@@ -1282,47 +1274,29 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val timeStrC = dateUtil.timeString(cTs)
                                 val detailC = "$timeStrC  Carbs: ${cAmt.toInt()}g"
                                 triCarb.setOnClickListener {
-                                    val act = activity ?: return@setOnClickListener
-                                    activeTreatmentDialog?.dismiss()
-                                    activeTreatmentDialog = androidx.appcompat.app.AlertDialog.Builder(act)
-                                        .setTitle("Carbs Detail")
-                                        .setMessage(detailC)
-                                        .setPositiveButton("CLOSE", null)
-                                        .setNegativeButton("DELETE") { _, _ ->
-                                            app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
-                                                act,
-                                                "Confirm Delete",
-                                                "Are you sure you want to delete this treatment?",
-                                                Runnable {
-                                                    handler.post {
-                                                        val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(cTs - 60_000L, cTs + 60_000L, true)
-                                                            .firstOrNull { kotlin.math.abs(it.timestamp - cTs) <= 1000L && kotlin.math.abs(it.amount - cAmt) < 0.1 }
-                                                        if (targetC != null) {
-                                                            runOnUiThread {
-                                                                disposable += persistenceLayer.invalidateCarbs(
-                                                                    targetC.id,
-                                                                    action = app.aaps.core.data.ue.Action.CARBS_REMOVED,
-                                                                    source = app.aaps.core.data.ue.Sources.Overview,
-                                                                    listValues = listOf(
-                                                                        app.aaps.core.data.ue.ValueWithUnit.Timestamp(targetC.timestamp),
-                                                                        app.aaps.core.data.ue.ValueWithUnit.Gram(targetC.amount.toInt())
-                                                                    )
-                                                                ).observeOn(aapsSchedulers.main).subscribe({
-                                                                    rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
-                                                                    context?.let { c -> ToastUtils.okToast(c, "Deleted $detailC") }
-                                                                    updateGraph()
-                                                                }, fabricPrivacy::logException)
-                                                            }
-                                                        }
-                                                    }
+                                    showUniformTreatmentDialog(1, detailC) {
+                                        handler.post {
+                                            val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(cTs - 60_000L, cTs + 60_000L, true)
+                                                .firstOrNull { kotlin.math.abs(it.timestamp - cTs) <= 1000L && kotlin.math.abs(it.amount - cAmt) < 0.1 }
+                                            if (targetC != null) {
+                                                runOnUiThread {
+                                                    disposable += persistenceLayer.invalidateCarbs(
+                                                        targetC.id,
+                                                        action = app.aaps.core.data.ue.Action.CARBS_REMOVED,
+                                                        source = app.aaps.core.data.ue.Sources.Overview,
+                                                        listValues = listOf(
+                                                            app.aaps.core.data.ue.ValueWithUnit.Timestamp(targetC.timestamp),
+                                                            app.aaps.core.data.ue.ValueWithUnit.Gram(targetC.amount.toInt())
+                                                        )
+                                                    ).observeOn(aapsSchedulers.main).subscribe({
+                                                        rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
+                                                        context?.let { c -> ToastUtils.okToast(c, "Deleted $detailC") }
+                                                        updateGraph()
+                                                    }, fabricPrivacy::logException)
                                                 }
-                                            )
-                                        }.create().also { dlg ->
-                                            dlg.show()
-                                            val accent = rh.gac(act, android.R.attr.colorAccent)
-                                            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-                                            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+                                            }
                                         }
+                                    }
                                 }
                                 treatOverlay.addView(triCarb, lpTriC)
                             }
@@ -1334,6 +1308,45 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         } catch (e: Exception) {
             fabricPrivacy.logException(e)
         }
+    }
+
+    private fun showUniformTreatmentDialog(step: Int, detailText: String, onConfirmDelete: () -> Unit) {
+        val act = activity ?: return
+        activeTreatmentDialog?.dismiss()
+        pendingDialogState = Triple(step, detailText, onConfirmDelete)
+        val isBolus = detailText.contains("U")
+        val titleStr = if (step == 1) (if (isBolus) "Bolus Detail" else "Carbs Detail") else "Confirm Delete"
+        val msgStr = if (step == 1) detailText else "Are you sure you want to delete this treatment?"
+        val posStr = if (step == 1) "CLOSE" else "OK"
+        val negStr = if (step == 1) "DELETE" else "CANCEL"
+
+        val dlg = androidx.appcompat.app.AlertDialog.Builder(act)
+            .setTitle(titleStr)
+            .setMessage(msgStr)
+            .setPositiveButton(posStr) { _, _ ->
+                if (step == 1) {
+                    pendingDialogState = null
+                } else {
+                    pendingDialogState = null
+                    onConfirmDelete()
+                }
+            }
+            .setNegativeButton(negStr) { _, _ ->
+                if (step == 1) {
+                    showUniformTreatmentDialog(2, detailText, onConfirmDelete)
+                } else {
+                    pendingDialogState = null
+                }
+            }
+            .setOnCancelListener {
+                pendingDialogState = null
+            }
+            .create()
+        activeTreatmentDialog = dlg
+        dlg.show()
+        val accent = rh.gac(act, android.R.attr.colorAccent)
+        dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+        dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
     }
 
     private fun ensureHourlyAxisLabelOverlay(graph: GraphView) {
