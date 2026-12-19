@@ -11,6 +11,8 @@ class TabPageAdapter(private val activity: AppCompatActivity) : FragmentStateAda
     private val visibleFragmentList = ArrayList<PluginBase>()
 
     override fun getItemCount(): Int = visibleFragmentList.size
+    override fun getItemId(position: Int): Long = visibleFragmentList[position].javaClass.name.hashCode().toLong()
+    override fun containsItem(itemId: Long): Boolean = visibleFragmentList.any { it.javaClass.name.hashCode().toLong() == itemId }
     override fun createFragment(position: Int): Fragment =
         activity.supportFragmentManager.fragmentFactory.instantiate(ClassLoader.getSystemClassLoader(), visibleFragmentList[position].pluginDescription.fragmentClass ?: Fragment::class.java.name)
             .also { if (it is PluginFragment) it.plugin = getPluginAt(position) }
