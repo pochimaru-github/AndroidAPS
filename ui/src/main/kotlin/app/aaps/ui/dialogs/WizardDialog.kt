@@ -946,7 +946,7 @@ class WizardDialog : DaggerDialogFragment() {
             .observeOn(aapsSchedulers.main)
             .subscribe({ calculateInsulin() }, fabricPrivacy::logException)
 
-        fun enableDirectInput(picker: app.aaps.core.ui.elements.NumberPicker, mixTypeKey: String? = null) {
+        fun enableDirectInput(picker: app.aaps.core.ui.elements.NumberPicker, mixTypeKey: String? = null, isUnitPicker: Boolean = (mixTypeKey != null)) {
             val editText = picker.findViewById<android.widget.EditText>(picker.editTextId)
             if (editText != null) {
                 editText.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
@@ -983,7 +983,7 @@ class WizardDialog : DaggerDialogFragment() {
                         actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                         (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                     if (isConfirm && v is android.widget.EditText) {
-                        if (mixTypeKey != null) {
+                        if (isUnitPicker) {
                             val parsed = floorToHalf(SafeParse.stringToDouble(v.text.toString().trim()).coerceIn(0.0, 50.0))
                             val formatted = String.format(java.util.Locale.US, "%.1f", parsed)
                             if (v.text.toString() != formatted) v.setText(formatted)
@@ -1001,7 +1001,7 @@ class WizardDialog : DaggerDialogFragment() {
                     if (!hasFocus && v is android.widget.EditText) {
                         val parsed = SafeParse.stringToDouble(v.text.toString().trim())
                         picker.value = parsed
-                        if (mixTypeKey != null) {
+                        if (isUnitPicker) {
                             val clamped = floorToHalf(parsed.coerceIn(0.0, 50.0))
                             val formatted = String.format(java.util.Locale.US, "%.1f", clamped)
                             if (v.text.toString() != formatted) v.setText(formatted)
@@ -1128,12 +1128,11 @@ class WizardDialog : DaggerDialogFragment() {
             binding.carbsInput,
             binding.correctionInput,
             binding.carbTimeInput,
-            binding.splitU1Picker,
-            binding.splitU2Picker,
-            binding.splitU3Picker,
             binding.splitT2Picker,
             binding.splitT3Picker
         ).forEach { enableDirectInput(it) }
+        listOf(binding.splitU1Picker, binding.splitU2Picker, binding.splitU3Picker)
+            .forEach { enableDirectInput(it, isUnitPicker = true) }
         enableDirectInput(binding.singleUltraPicker, "Ultra-Rapid")
         singleRapidPicker?.let { enableDirectInput(it, "Rapid") }
         singleRegularPicker?.let { enableDirectInput(it, "Regular") }
