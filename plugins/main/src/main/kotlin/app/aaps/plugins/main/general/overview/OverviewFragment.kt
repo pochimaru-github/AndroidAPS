@@ -1193,9 +1193,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val timeStrB = dateUtil.timeString(b.timestamp)
                                 val lblB = b.icfg?.insulinLabel?.takeIf { it.isNotBlank() }
                                     ?: (b.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").replace("(MDI)", "").trim().ifBlank { "Bolus" }
+                                val amtStrB = "${decimalFormatter.to2Decimal(b.amount)} U"
                                 val detailB = "$timeStrB  $lblB: ${decimalFormatter.to2Decimal(b.amount)}U"
+                                val bolusHex = String.format("#%06X", 0xFFFFFF and rh.gac(requireContext(), app.aaps.core.ui.R.attr.bolusColor))
+                                val htmlB = "$lblB : <font color='$bolusHex'>$amtStrB</font><br/>${rh.gs(app.aaps.core.ui.R.string.time)} : $timeStrB"
                                 triBolus.setOnClickListener {
-                                    showUniformTreatmentDialog(1, detailB) {
+                                    showUniformTreatmentDialog(1, htmlB) {
                                         disposable += persistenceLayer.invalidateBolus(
                                             b.id,
                                             action = app.aaps.core.data.ue.Action.BOLUS_REMOVED,
@@ -1272,9 +1275,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     topMargin = (carbTop + rh.dpToPx(18)).coerceAtMost((contentBottom - triSizeC).toInt().coerceAtLeast(contentTop))
                                 }
                                 val timeStrC = dateUtil.timeString(cTs)
+                                val amtStrC = "${cAmt.toInt()} g"
                                 val detailC = "$timeStrC  Carbs: ${cAmt.toInt()}g"
+                                val carbsHex = String.format("#%06X", 0xFFFFFF and rh.gac(requireContext(), app.aaps.core.ui.R.attr.carbsColor))
+                                val htmlC = "Carbs : <font color='$carbsHex'>$amtStrC</font><br/>${rh.gs(app.aaps.core.ui.R.string.time)} : $timeStrC"
                                 triCarb.setOnClickListener {
-                                    showUniformTreatmentDialog(1, detailC) {
+                                    showUniformTreatmentDialog(1, htmlC) {
                                         handler.post {
                                             val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(cTs - 60_000L, cTs + 60_000L, true)
                                                 .firstOrNull { kotlin.math.abs(it.timestamp - cTs) <= 1000L && kotlin.math.abs(it.amount - cAmt) < 0.1 }
@@ -1310,19 +1316,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
     }
 
-    private fun showUniformTreatmentDialog(step: Int, detailText: String, onConfirmDelete: () -> Unit) {
+    private fun showUniformTreatmentDialog(step: Int, detailHtml: String, onConfirmDelete: () -> Unit) {
         val act = activity ?: return
         activeTreatmentDialog?.dismiss()
-        pendingDialogState = Triple(step, detailText, onConfirmDelete)
-        val isBolus = detailText.contains("U")
-        val titleStr = if (step == 1) (if (isBolus) "Bolus Detail" else "Carbs Detail") else "Confirm Delete"
-        val msgStr = if (step == 1) detailText else "Are you sure you want to delete this treatment?"
+        pendingDialogState = Triple(step, detailHtml, onConfirmDelete)
+        val isBolus = !detailHtml.startsWith("Carbs")
+        val titleStr = if (step == 1) (if (isBolus) rh.gs(app.aaps.core.ui.R.string.bolus) else rh.gs(app.aaps.core.ui.R.string.carbs)) else "Confirm Delete"
+        val msgCharSeq: CharSequence = if (step == 1) {
+            app.aaps.core.utils.HtmlHelper.fromHtml(detailHtml)
+        } else {
+            "Are you sure you want to delete this treatment?"
+        }
         val posStr = if (step == 1) "CLOSE" else "OK"
         val negStr = if (step == 1) "DELETE" else "CANCEL"
 
         val dlg = androidx.appcompat.app.AlertDialog.Builder(act)
             .setTitle(titleStr)
-            .setMessage(msgStr)
+            .setMessage(msgCharSeq)
             .setPositiveButton(posStr) { _, _ ->
                 if (step == 1) {
                     pendingDialogState = null
@@ -1333,7 +1343,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             }
             .setNegativeButton(negStr) { _, _ ->
                 if (step == 1) {
-                    showUniformTreatmentDialog(2, detailText, onConfirmDelete)
+                    showUniformTreatmentDialog(2, detailHtml, onConfirmDelete)
                 } else {
                     pendingDialogState = null
                 }
