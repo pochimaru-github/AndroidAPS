@@ -1179,6 +1179,35 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     leftMargin = (px - triSize / 2f).toInt().coerceIn(contentLeft, (contentRight - triSize).coerceAtLeast(contentLeft))
                                     topMargin = (bolusTop + rh.dpToPx(15)).coerceAtMost((contentBottom - triSize).toInt().coerceAtLeast(contentTop))
                                 }
+                                val timeStrB = dateUtil.timeString(b.timestamp)
+                                val lblB = b.icfg?.insulinLabel?.takeIf { it.isNotBlank() }
+                                    ?: (b.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").replace("(MDI)", "").trim().ifBlank { "Bolus" }
+                                val detailB = "$timeStrB  $lblB: ${decimalFormatter.to2Decimal(b.amount)}U"
+                                triBolus.setOnClickListener { ToastUtils.infoToast(requireContext(), detailB) }
+                                triBolus.setOnLongClickListener {
+                                    val ctxDel = context ?: return@setOnLongClickListener true
+                                    androidx.appcompat.app.AlertDialog.Builder(ctxDel)
+                                        .setTitle("Delete Bolus")
+                                        .setMessage("Delete $detailB ?")
+                                        .setNegativeButton("Cancel", null)
+                                        .setPositiveButton("OK") { _, _ ->
+                                            handler.post {
+                                                try {
+                                                    b.isValid = false
+                                                    persistenceLayer.javaClass.methods.firstOrNull {
+                                                        (it.name.contains("Bolus", true) || it.name.contains("createOrUpdate", true)) &&
+                                                            it.parameterTypes.size == 1 && it.parameterTypes[0].isAssignableFrom(b.javaClass)
+                                                    }?.invoke(persistenceLayer, b)
+                                                } catch (_: Exception) {}
+                                                rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
+                                                runOnUiThread {
+                                                    context?.let { c -> ToastUtils.okToast(c, "Deleted $detailB") }
+                                                    updateGraph()
+                                                }
+                                            }
+                                        }.show()
+                                    true
+                                }
                                 treatOverlay.addView(triBolus, lpTriB)
                             }
 
@@ -1238,6 +1267,37 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val lpTriC = android.widget.FrameLayout.LayoutParams(triSizeC, triSizeC).apply {
                                     leftMargin = (px - triSizeC / 2f).toInt().coerceIn(contentLeft, (contentRight - triSizeC).coerceAtLeast(contentLeft))
                                     topMargin = (carbTop + rh.dpToPx(15)).coerceAtMost((contentBottom - triSizeC).toInt().coerceAtLeast(contentTop))
+                                }
+                                val timeStrC = dateUtil.timeString(cTs)
+                                val detailC = "$timeStrC  Carbs: ${cAmt.toInt()}g"
+                                triCarb.setOnClickListener { ToastUtils.infoToast(requireContext(), detailC) }
+                                triCarb.setOnLongClickListener {
+                                    val ctxDel = context ?: return@setOnLongClickListener true
+                                    androidx.appcompat.app.AlertDialog.Builder(ctxDel)
+                                        .setTitle("Delete Carbs")
+                                        .setMessage("Delete $detailC ?")
+                                        .setNegativeButton("Cancel", null)
+                                        .setPositiveButton("OK") { _, _ ->
+                                            handler.post {
+                                                try {
+                                                    val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(cTs - 60_000L, cTs + 60_000L, true)
+                                                        .firstOrNull { kotlin.math.abs(it.timestamp - cTs) <= 1000L && kotlin.math.abs(it.amount - cAmt) < 0.1 }
+                                                    if (targetC != null) {
+                                                        targetC.isValid = false
+                                                        persistenceLayer.javaClass.methods.firstOrNull {
+                                                            (it.name.contains("Carb", true) || it.name.contains("createOrUpdate", true)) &&
+                                                                it.parameterTypes.size == 1 && it.parameterTypes[0].isAssignableFrom(targetC.javaClass)
+                                                        }?.invoke(persistenceLayer, targetC)
+                                                    }
+                                                } catch (_: Exception) {}
+                                                rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
+                                                runOnUiThread {
+                                                    context?.let { c -> ToastUtils.okToast(c, "Deleted $detailC") }
+                                                    updateGraph()
+                                                }
+                                            }
+                                        }.show()
+                                    true
                                 }
                                 treatOverlay.addView(triCarb, lpTriC)
                             }
@@ -1601,7 +1661,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
                         .setTitle("グラフ縦軸・TIR ガイド")
                         .setMessage(androidx.core.text.HtmlCompat.fromHtml(helpHtml, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY))
-                        .setPositiveButton(android.R.string.ok, null)
+                        .setPositiveButton("Close", null)
                         .show()
                 }
             }
