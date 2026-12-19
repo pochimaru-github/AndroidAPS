@@ -587,7 +587,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         AlertDialog.Builder(act)
             .setTitle("インスリン手動入力ガイド")
             .setMessage(HtmlHelper.fromHtml(helpHtml))
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton("Close", null)
             .show()
     }
 
