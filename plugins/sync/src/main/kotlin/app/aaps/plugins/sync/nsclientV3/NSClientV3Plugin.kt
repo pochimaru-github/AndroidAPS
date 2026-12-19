@@ -619,7 +619,7 @@ class NSClientV3Plugin @Inject constructor(
         val data = try {
             when (dataPair) {
                 is DataSyncSelector.PairBolus                  -> {
-                    try {
+                    val baseNsBolus = try {
                         val bolusForNs = if ((dataPair.value.notes ?: "").contains("(MDI)")) {
                             dataPair.value.copy(icfg = null)
                         } else {
@@ -629,6 +629,16 @@ class NSClientV3Plugin @Inject constructor(
                     } catch (e: Exception) {
                         aapsLogger.warn(LTag.NSCLIENT, "toNSBolus fallback used for MDI bolus: ${e.message}")
                         dataPair.value.copy(icfg = null).toNSBolus()
+                    }
+                    try {
+                        val jsonObj = gson.toJsonTree(baseNsBolus).asJsonObject
+                        if (!jsonObj.has("eventType") || jsonObj.get("eventType").isJsonNull || jsonObj.get("eventType").asString.isBlank()) {
+                            jsonObj.addProperty("eventType", "Correction Bolus")
+                        }
+                        jsonObj.addProperty("insulin", dataPair.value.amount)
+                        gson.fromJson(jsonObj, baseNsBolus.javaClass)
+                    } catch (_: Exception) {
+                        baseNsBolus
                     }
                 }
                 is DataSyncSelector.PairCarbs                  -> dataPair.value.toNSCarbs().let { nsCarb ->
