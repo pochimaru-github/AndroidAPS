@@ -1196,7 +1196,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                                 act,
                                                 "Confirm Delete",
                                                 "Are you sure you want to delete this treatment?",
-                                                {
+                                                Runnable {
                                                     disposable += persistenceLayer.invalidateBolus(
                                                         b.id,
                                                         action = app.aaps.core.data.ue.Action.BOLUS_REMOVED,
@@ -1214,7 +1214,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                             )
                                         }.create().also { dlg ->
                                             dlg.show()
-                                            val accent = rh.gac(act, app.aaps.core.ui.R.attr.colorAccent)
+                                            val accent = rh.gac(act, android.R.attr.colorAccent)
                                             dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
                                             dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
                                         }
@@ -1293,7 +1293,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                                 act,
                                                 "Confirm Delete",
                                                 "Are you sure you want to delete this treatment?",
-                                                {
+                                                Runnable {
                                                     handler.post {
                                                         val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(cTs - 60_000L, cTs + 60_000L, true)
                                                             .firstOrNull { kotlin.math.abs(it.timestamp - cTs) <= 1000L && kotlin.math.abs(it.amount - cAmt) < 0.1 }
@@ -1319,7 +1319,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                             )
                                         }.create().also { dlg ->
                                             dlg.show()
-                                            val accent = rh.gac(act, app.aaps.core.ui.R.attr.colorAccent)
+                                            val accent = rh.gac(act, android.R.attr.colorAccent)
                                             dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
                                             dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
                                         }
