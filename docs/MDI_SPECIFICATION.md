@@ -55,7 +55,7 @@
   * **推奨値との差異警告**：入力合計と推奨合計が一致しない場合、確定時に確認ダイアログ（`Exceeds target (...) by ○U` / `Below target (...) by ○U`、ボタン `OK` / `Cancel`）を表示。
 * **Follow-up Alarm（後打ちアラーム）＆ Split（2〜3回分割投与）モード**：
   * 食事摂取後の遅延投与（`Follow-up Alarm (min)`、`+60m`〜`+150m` プリセットボタン）や、脂質・タンパク質が多い食事向けの 2〜3 回分割投与（各回の単位数・製剤・間隔設定）に対応。
-  * **Set Split Alarms / Follow-up Alarm**：Android 標準の時計アプリ（`AlarmClock.ACTION_SET_ALARM`）へ自動登録。ヘルプダイアログのボタンは `Close` 統一。
+  * **Set Split Alarms / Follow-up Alarm**：Android 標準の時計アプリ（`AlarmClock.ACTION_SET_ALARM`）へ自動登録。
 
 ---
 
