@@ -44,8 +44,10 @@
 ---
 
 ### ③ CALCULATE 画面仕様（`WizardDialog.kt`）
+* **Single / Split 共通の単位数入力仕様**：
+  * すべての単位数入力欄（Single 3列・Split 1〜3回目）で **`0.5U` 刻み入力・`.5` 入力対応・整数確定時の `.0` 自動表示** に統一。
 * **Single（同時・単独投与）モード**：
-  * **Ultra-Rapid**（超速効：Fiasp / Lyumjev 等）・**Rapid**（速効：Novorapid / Humalog 等）・**Regular**（レギュラー：Actrapid 等）の 3 種類を `0.5U` 刻みで同時入力可能（`.5` 入力対応・整数確定時は自動で `.0` 表示に統一）。
+  * **Ultra-Rapid**（超速効：Fiasp / Lyumjev 等）・**Rapid**（速効：Novorapid / Humalog 等）・**Regular**（レギュラー：Actrapid 等）の 3 種類を同時入力可能。
   * **インスリン名タップ**：推奨合計（`recommendedTotal`）から他2種類の入力値を引いた**残余推奨量を自動セット**（`Set remaining ○U to ...` 緑色トースト）。残量なし時は `No remaining recommended insulin`（オレンジ色警告トースト）。
   * **入力欄長押し**：対象インスリンを `0.0U` に個別リセットし、緑色トースト（`Reset ... to 0.0U`）で通知。
   * **タイムスタンプ規則**：複数種類を同時入力した場合、Nightscout 上での上書きを防ぐため、入力順に **現在時刻 `-1分`, `-2分`, `-3分`** と1分ずつずらして保存し、同一グループ識別用の `#mix_タイムスタンプ` タグを `notes` に付与。
