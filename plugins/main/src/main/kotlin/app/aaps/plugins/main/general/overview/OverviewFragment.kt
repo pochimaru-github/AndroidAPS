@@ -2131,7 +2131,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     navBar.addView(navBtn("›|") { if (statsOffsetPeriods > 0) { statsOffsetPeriods = 0; updateMdiStatsDashboard() } }.apply { alpha = if (statsOffsetPeriods > 0) 1f else 0.3f })
                     navBar.addView(navBtn("?") {
                         val hHtml = "<b>【サマリーカード指標ガイド】</b><br/>・<b>Avg BG</b>：選択期間の平均血糖値<br/>・<b>Highs/Lows</b>：TIR上限超え・下限未満の測定回数<br/>・<b>GMI</b>：推定HbA1c（%）<br/>・<b>TIR</b>：目標範囲内率（%）と高値・低値割合<br/>・<b>CV / SD</b>：血糖変動係数（36%以下目安）と標準偏差<br/>・<b>GRI</b>：低血糖・高血糖リスク指標（0〜100）<br/>・<b>Insulin Mix</b>：Ultra / Rapid / Regular の1日平均内訳<br/>・<b>Avg Carb/Bolus</b>：1日平均糖質(g/d)・追加インスリン(U/d)<br/>・<b>TIR Streak</b>：現在の目標範囲連続達成時間<br/><br/>※中央の期間ラベルタップで <b>24h→7d→14d→30d→90d</b> 切替"
-                        OKDialog.show(c, "統計ダッシュボード ガイド", app.aaps.core.utils.HtmlHelper.fromHtml(hHtml))
+                        androidx.appcompat.app.AlertDialog.Builder(c)
+                            .setTitle("統計ダッシュボード ガイド")
+                            .setMessage(app.aaps.core.utils.HtmlHelper.fromHtml(hHtml))
+                            .setPositiveButton("Close", null)
+                            .show()
                     }.apply { setTextColor(greenCol) })
                     container.addView(navBar)
 
