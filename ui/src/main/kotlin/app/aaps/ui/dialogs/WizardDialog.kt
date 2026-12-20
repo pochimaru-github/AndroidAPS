@@ -1665,7 +1665,7 @@ class WizardDialog : DaggerDialogFragment() {
                     val stepNums = groupSteps.joinToString("+") { "${it.stepNumber}" }
                     val details = groupSteps.joinToString(" + ") { "${it.insulinType} ${decimalFormatter.to1Decimal(it.units)}U" }
                     val sumU = groupSteps.sumOf { it.units }
-                    "[Split #${stepNums}] ${details} (Total ${decimalFormatter.to1Decimal(sumU)}U)"
+                    "[Split #${stepNums}] ${details} ( Total ${decimalFormatter.to1Decimal(sumU)}U )"
                 }
                 times.add("${String.format("%02d:%02d", hour, minute)} (${label})")
 
