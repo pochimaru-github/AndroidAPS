@@ -1628,7 +1628,7 @@ class WizardDialog : DaggerDialogFragment() {
                 setPickerValueIfNotFocused(binding.splitT3Picker, split3DelayMinutes.toDouble())
 
                 val sumUnits = floorToHalf(splitUnits1 + splitUnits2 + (if (is3) splitUnits3 else 0.0))
-                binding.splitTotalSummary.text = "Total: ${decimalFormatter.to1Decimal(sumUnits)}U (Target: ${decimalFormatter.to1Decimal(totalPen)}U)"
+                binding.splitTotalSummary.text = "Total: ${decimalFormatter.to1Decimal(sumUnits)}U | Target: ${decimalFormatter.to1Decimal(totalPen)}U"
 
                 val steps = mutableListOf<SplitStep>()
                 if (splitUnits2 > 0.0 && split2DelayMinutes > 0) {
