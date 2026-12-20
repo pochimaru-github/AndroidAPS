@@ -511,17 +511,15 @@ class WizardDialog : DaggerDialogFragment() {
 
                 val hostActivity = activity
                 if (hostActivity != null && !hostActivity.isFinishing && confirmLines.isNotEmpty()) {
-                    val dlg = androidx.appcompat.app.AlertDialog.Builder(hostActivity)
-                        .setTitle(rh.gs(app.aaps.core.ui.R.string.bolus))
-                        .setMessage(HtmlHelper.fromHtml(com.google.common.base.Joiner.on("<br/>").join(confirmLines)))
-                        .setPositiveButton("OK") { _, _ -> executeAfterConfirm() }
-                        .setNegativeButton("CANCEL") { _, _ -> okClicked = false }
-                        .setOnCancelListener { okClicked = false }
-                        .create()
-                    dlg.show()
-                    val accent = rh.gac(hostActivity, android.R.attr.colorAccent)
-                    dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-                    dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+                    app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+                        hostActivity,
+                        rh.gs(app.aaps.core.ui.R.string.bolus),
+                        HtmlHelper.fromHtml(com.google.common.base.Joiner.on("<br/>").join(confirmLines)),
+                        Runnable { executeAfterConfirm() },
+                        Runnable { okClicked = false }
+                    ).apply {
+                        setOnCancelListener { okClicked = false }
+                    }
                 } else {
                     okClicked = false
                     ToastUtils.warnToast(ctx, "No dose or carbs entered")
