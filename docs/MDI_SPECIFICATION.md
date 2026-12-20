@@ -39,10 +39,9 @@
 * **数値ラベル・▲マーカー描画＆画面回転対応（825〜1100行目付近 / `GraphData.kt`）**
   * `GraphData.kt` 側の旧 `PointsWithLabelGraphSeries`（小さな▲）は描画を停止し、大小2重表示を解消。
   * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`、ラベルと重ならない `18dp` オフセット配置）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時は `onConfigurationChanged`（`80ms` 遅延＋キャッシュ先行 `drawGraphOnUi()` 描画）により回転直後から待ち時間なしで即時応答する。
-  * **▲マーカー操作機能（グラフ本体の長押し時間軸切替と競合しない短押し2段階統一フロー）**：
-    * **第1段階（短押し・詳細表示）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）と、1行空け（`<br/><br/>`）の薄めグレー時刻表記（`Logged at : HH:mm`）を持つダイアログ（タイトル：`Bolus` / `Carbs`、ボタン：`DELETE` / `CLOSE`）を表示。
-    * **第2段階（削除最終確認）**：`DELETE` を押すと同一フォーマットの最終確認ダイアログ（タイトル：`Confirm Delete`、本文：`Are you sure you want to delete this treatment?`、ボタン：`CANCEL` / `OK`）を表示。`OK` で AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除される。
-    * **画面回転維持**：表示中のダイアログ状態（`pendingDialogState`）を保持し、`onConfigurationChanged` 時も自動再構築して閉じないように維持。
+  * **▲マーカー操作機能（グラフ本体の長押し時間軸切替と競合しない短押し1段階削除フロー）**：
+    * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）・`Delete this treatment?` を持つ AAPS 標準の `OKDialog`（タイトル：`Bolus` / `Carbs`）を表示。`OK` を押すと AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除される。
+    * **画面回転維持**：表示中のダイアログ状態（`SavedTreatmentDialog`）を `onSaveInstanceState` / `onViewCreated` で保持・復元し、回転時も閉じないように維持。
 
 ---
 
@@ -95,7 +94,7 @@
 1. **確認ダイアログの統一仕様（全画面共通・AAPS標準準拠）**：
    - すべての確認ダイアログ（CALCULATE 画面・INSULIN 画面・メイン画面の▲詳細＆2段階削除確認・Treatments 削除確認など）は、Profile Switch 等を含む AAPS 本体と完全に統一感を持たせるため、**必ず AAPS 標準の `OKDialog.showConfirmation(...)`（上部に青い✓アイコン帯あり・ボタン文言はアプリ言語設定に準拠）** を使用する。独自デザインの確認ダイアログは作成しない。
    - 確認ダイアログ内の時刻表示は、1行空け（`<br/><br/>`）の薄めグレー文字で **`Logged at : HH:mm`** に統一する。
-   - 全欄 `0.0U`（未入力）確定時は確認ダイアログを出さず、オレンジ警告トースト（`ToastUtils.warnToast(ctx, "No dose or carbs entered")`）で統一する。
+   - 全欄 `0.0U`（未入力）確定時は確認ダイアログを出さず、CALCULATE・INSULIN 両画面ともダイアログを閉じずにオレンジ警告トースト（`ToastUtils.warnToast(ctx, "No dose or carbs entered")`）を表示して入力画面に留まる。
    - 画面回転（`onSaveInstanceState` / `onViewCreated` / `onConfigurationChanged`）時もダイアログ状態（`SavedTreatmentDialog`）を保存・復元して消えないように維持する。
 2. **UI表記とヘルプの言語統一ルール（全画面共通）**：
    - **ヘルプダイアログ**（`WizardDialog`・`InsulinDialog`・`OverviewFragment`・`OverviewMenusImpl` 等の `[i]` ヘルプ画面）の説明文のみ日本語で記載し、画面上の UI 文言（英語化したボタン・ラベル・プリセット名等）を引用する箇所は実際の英語表記と正確に一致させる。ヘルプダイアログの閉じるボタンはすべて **`Close`** に統一する。
