@@ -139,7 +139,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private var carbAnimation: AnimationDrawable? = null
     private var lastUserAction = ""
     @Volatile private var currentMdiBasalRate: Double = 0.0
-    private var activeTreatmentDialog: androidx.appcompat.app.AlertDialog? = null
+    private var isTreatmentDialogOpen: Boolean = false
     private data class SavedTreatmentDialog(
         val step: Int,
         val isBolus: Boolean,
@@ -150,11 +150,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val detailPlain: String
     )
     private var pendingDialogState: SavedTreatmentDialog? = null
-
     private var _binding: OverviewFragmentBinding? = null
-
     private val binding get() = _binding!!
-
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         OverviewFragmentBinding.inflate(inflater, container, false).also {
             _binding = it
@@ -270,7 +267,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         val s = pendingDialogState
-        if (s != null && activeTreatmentDialog?.isShowing == true) {
+        if (s != null && isTreatmentDialogOpen) {
             outState.putBoolean("has_mdi_dlg", true)
             outState.putInt("mdi_dlg_step", s.step)
             outState.putBoolean("mdi_dlg_is_bolus", s.isBolus)
@@ -287,15 +284,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (!isAdded || _binding == null) return
         val landscape = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         skinProvider.activeSkin().preProcessLandscapeOverviewLayout(binding, landscape, rh.gb(app.aaps.core.ui.R.bool.isTablet), smallHeight)
-        val savedDialog = pendingDialogState
-        if (savedDialog != null && activeTreatmentDialog?.isShowing == true) {
-            activeTreatmentDialog?.dismiss()
-            binding.graphsLayout.bgGraph.postDelayed({
-                if (isAdded && _binding != null) {
-                    showUniformTreatmentDialog(savedDialog)
-                }
-            }, 100L)
-        }
         binding.graphsLayout.bgGraph.postDelayed({
             if (isAdded && _binding != null && config.appInitialized) {
                 val parent = binding.graphsLayout.bgGraph.parent as? ViewGroup
@@ -1361,7 +1349,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
     private fun showUniformTreatmentDialog(state: SavedTreatmentDialog) {
         val act = activity ?: return
-        activeTreatmentDialog?.dismiss()
+        isTreatmentDialogOpen = true
         pendingDialogState = state
         val titleStr = if (state.step == 1) {
             if (state.isBolus) rh.gs(app.aaps.core.ui.R.string.bolus) else rh.gs(app.aaps.core.ui.R.string.carbs)
@@ -1369,12 +1357,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             rh.gs(app.aaps.core.ui.R.string.removerecord)
         }
         val msgSpanned = if (state.step == 1) {
-            app.aaps.core.utils.HtmlHelper.fromHtml(state.detailHtml)
+            app.aaps.core.utils.HtmlHelper.fromHtml("${state.detailHtml}<br/><br/>Delete this treatment?")
         } else {
             app.aaps.core.utils.HtmlHelper.fromHtml("Are you sure you want to delete this treatment?")
         }
         if (state.step == 1) {
-            activeTreatmentDialog = app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+            app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
                 act,
                 titleStr,
                 msgSpanned,
@@ -1382,28 +1370,25 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     showUniformTreatmentDialog(state.copy(step = 2))
                 },
                 Runnable {
+                    isTreatmentDialogOpen = false
                     pendingDialogState = null
                 }
-            ).apply {
-                getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.text = "DELETE"
-                getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.text = "CLOSE"
-                setOnCancelListener { pendingDialogState = null }
-            }
+            )
         } else {
-            activeTreatmentDialog = app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+            app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
                 act,
                 titleStr,
                 msgSpanned,
                 Runnable {
+                    isTreatmentDialogOpen = false
                     pendingDialogState = null
                     executeSavedTreatmentDelete(state)
                 },
                 Runnable {
+                    isTreatmentDialogOpen = false
                     pendingDialogState = null
                 }
-            ).apply {
-                setOnCancelListener { pendingDialogState = null }
-            }
+            )
         }
     }
 
