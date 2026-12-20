@@ -1363,38 +1363,48 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val act = activity ?: return
         activeTreatmentDialog?.dismiss()
         pendingDialogState = state
-        val titleStr = if (state.step == 1) (if (state.isBolus) rh.gs(app.aaps.core.ui.R.string.bolus) else rh.gs(app.aaps.core.ui.R.string.carbs)) else "Confirm Delete"
-        val msgCharSeq: CharSequence = if (state.step == 1) {
+        val titleStr = if (state.step == 1) {
+            if (state.isBolus) rh.gs(app.aaps.core.ui.R.string.bolus) else rh.gs(app.aaps.core.ui.R.string.carbs)
+        } else {
+            rh.gs(app.aaps.core.ui.R.string.removerecord)
+        }
+        val msgSpanned = if (state.step == 1) {
             app.aaps.core.utils.HtmlHelper.fromHtml(state.detailHtml)
         } else {
-            "Are you sure you want to delete this treatment?"
+            app.aaps.core.utils.HtmlHelper.fromHtml("Are you sure you want to delete this treatment?")
         }
-        val posStr = if (state.step == 1) "CLOSE" else "OK"
-        val negStr = if (state.step == 1) "DELETE" else "CANCEL"
-
-        val dlg = androidx.appcompat.app.AlertDialog.Builder(act)
-            .setTitle(titleStr)
-            .setMessage(msgCharSeq)
-            .setPositiveButton(posStr) { _, _ ->
-                pendingDialogState = null
-                if (state.step == 2) executeSavedTreatmentDelete(state)
-            }
-            .setNegativeButton(negStr) { _, _ ->
-                if (state.step == 1) {
+        if (state.step == 1) {
+            activeTreatmentDialog = app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+                act,
+                titleStr,
+                msgSpanned,
+                Runnable {
                     showUniformTreatmentDialog(state.copy(step = 2))
-                } else {
+                },
+                Runnable {
                     pendingDialogState = null
                 }
+            ).apply {
+                getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.text = "DELETE"
+                getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.text = "CLOSE"
+                setOnCancelListener { pendingDialogState = null }
             }
-            .setOnCancelListener {
-                pendingDialogState = null
+        } else {
+            activeTreatmentDialog = app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+                act,
+                titleStr,
+                msgSpanned,
+                Runnable {
+                    pendingDialogState = null
+                    executeSavedTreatmentDelete(state)
+                },
+                Runnable {
+                    pendingDialogState = null
+                }
+            ).apply {
+                setOnCancelListener { pendingDialogState = null }
             }
-            .create()
-        activeTreatmentDialog = dlg
-        dlg.show()
-        val accent = rh.gac(act, android.R.attr.colorAccent)
-        dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-        dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+        }
     }
 
     private fun ensureHourlyAxisLabelOverlay(graph: GraphView) {
