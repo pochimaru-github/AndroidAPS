@@ -140,6 +140,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private var lastUserAction = ""
     @Volatile private var currentMdiBasalRate: Double = 0.0
     private var isTreatmentDialogOpen: Boolean = false
+    private var statsSpanDays: Int = 1
+    private var statsOffsetPeriods: Int = 0
     private data class SavedTreatmentDialog(
         val step: Int,
         val isBolus: Boolean,
@@ -262,6 +264,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             pendingDialogState = restored
             view.post { if (isAdded) showUniformTreatmentDialog(restored) }
         }
+        updateMdiStatsDashboard()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -455,6 +458,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         processAps()
         updateProfile()
         updateTemporaryTarget()
+        updateMdiStatsDashboard()
     }
 
     @Synchronized
@@ -2018,4 +2022,181 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             "→"
         }
     }
+
+    @SuppressLint("SetTextI18n")
+    private fun updateMdiStatsDashboard() {
+        val ctx = context ?: return
+        if (!isAdded || _binding == null || !config.appInitialized) return
+        val spanOptions = listOf(1, 7, 14, 30, 90)
+        val days = statsSpanDays.coerceIn(1, 90)
+        val spanMs = days * 24 * 3600_000L
+        val nowMs = dateUtil.now()
+        val endMs = nowMs - (statsOffsetPeriods * spanMs)
+        val startMs = endMs - spanMs
+
+        handler.post {
+            try {
+                val isMgdl = profileFunction.getUnits() == app.aaps.core.data.model.GlucoseUnit.MGDL
+                val readings = try { persistenceLayer.getBgReadingsDataFromTimeToTime(startMs, endMs, false) } catch (_: Exception) { emptyList() }
+                val sp = ctx.getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
+                val tirLowMgdl = sp.getFloat("tir_low_mgdl", 70f).toDouble()
+                val tirHighMgdl = sp.getFloat("tir_high_mgdl", 180f).toDouble()
+
+                val mgList = ArrayList<Double>(readings.size)
+                var sumMgdl = 0.0; var inTir = 0; var highCnt = 0; var lowCnt = 0; var vLowCnt = 0; var vHighCnt = 0
+                for (r in readings) {
+                    val mg = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
+                    if (mg <= 0.0) continue
+                    mgList.add(mg); sumMgdl += mg
+                    if (mg < 54.0) vLowCnt++
+                    if (mg < tirLowMgdl) lowCnt++ else if (mg > tirHighMgdl) highCnt++ else inTir++
+                    if (mg > 250.0) vHighCnt++
+                }
+                val count = mgList.size
+                val avgMgdl = if (count > 0) sumMgdl / count else 0.0
+                val sdMgdl = if (count > 1) kotlin.math.sqrt(mgList.sumOf { (it - avgMgdl) * (it - avgMgdl) } / count) else 0.0
+                val cvPct = if (avgMgdl > 0.0 && count > 1) (sdMgdl / avgMgdl) * 100.0 else 0.0
+                val avgDisplay = if (count > 0) (if (isMgdl) avgMgdl.toInt().toString() else String.format(java.util.Locale.US, "%.1f", avgMgdl * Constants.MGDL_TO_MMOLL)) else "--"
+                val sdDisplay = if (count > 1) (if (isMgdl) "SD ${sdMgdl.toInt()} mg/dL" else "SD ${String.format(java.util.Locale.US, "%.1f", sdMgdl * Constants.MGDL_TO_MMOLL)}") else "SD --"
+
+                val tirPct = if (count > 0) ((inTir * 100.0) / count).toInt() else 0
+                val highPct = if (count > 0) ((highCnt * 100.0) / count).toInt() else 0
+                val lowPct = if (count > 0) (100 - tirPct - highPct).coerceAtLeast(0) else 0
+                val gmiVal = if (count > 0) 3.31 + 0.02392 * avgMgdl else 0.0
+                val griVal = if (count > 0) {
+                    val vLowP = (vLowCnt * 100.0) / count; val lowP = ((lowCnt - vLowCnt).coerceAtLeast(0) * 100.0) / count
+                    val vHighP = (vHighCnt * 100.0) / count; val highP = ((highCnt - vHighCnt).coerceAtLeast(0) * 100.0) / count
+                    ((3.0 * vLowP) + (2.4 * lowP) + (1.6 * vHighP) + (0.8 * highP)).toInt().coerceIn(0, 100)
+                } else 0
+
+                val sortedAsc = readings.sortedBy { it.timestamp }
+                var streakMins = 0
+                for (i in sortedAsc.indices.reversed()) {
+                    val r = sortedAsc[i]
+                    val mg = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
+                    if (mg in tirLowMgdl..tirHighMgdl) streakMins = ((endMs - r.timestamp) / 60_000L).toInt().coerceAtLeast(0) else break
+                }
+                val streakStr = when {
+                    streakMins >= 1440 -> "${streakMins / 1440}d ${(streakMins % 1440) / 60}h"
+                    streakMins >= 60   -> "${streakMins / 60}h ${streakMins % 60}m"
+                    else               -> "${streakMins}m"
+                }
+
+                val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(startMs, endMs, true)
+                val bolusList = when (rawBoluses) {
+                    is List<*> -> rawBoluses.filterIsInstance<app.aaps.core.data.model.BS>()
+                    is io.reactivex.rxjava3.core.Single<*> -> (rawBoluses.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
+                    else -> emptyList()
+                }
+                var ultraSum = 0.0; var rapidSum = 0.0; var regularSum = 0.0
+                for (b in bolusList) {
+                    val lbl = (b.icfg?.insulinLabel ?: b.notes ?: "").lowercase()
+                    when {
+                        lbl.contains("ultra") || lbl.contains("fiasp") || lbl.contains("lyumjev") -> ultraSum += b.amount
+                        lbl.contains("regular") || lbl.contains("actrapid") -> regularSum += b.amount
+                        else -> rapidSum += b.amount
+                    }
+                }
+                val totCarbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(startMs, endMs, true).sumOf { it.amount }
+                val dVal = days.toDouble()
+                val avgBolusDay = (ultraSum + rapidSum + regularSum) / dVal; val avgCarbsDay = totCarbs / dVal
+                val avgUltraDay = ultraSum / dVal; val avgRapidDay = rapidSum / dVal; val avgRegularDay = regularSum / dVal
+                val fmtDate = java.text.SimpleDateFormat("MMM d", java.util.Locale.US)
+                val periodTitle = if (statsOffsetPeriods == 0) (if (days == 1) "Last 24h" else "Last ${days}d") else "${fmtDate.format(java.util.Date(startMs))} - ${fmtDate.format(java.util.Date(endMs))}"
+
+                runOnUiThread {
+                    val container = _binding?.mdiStatsDashboard ?: return@runOnUiThread
+                    val c = context ?: return@runOnUiThread
+                    container.removeAllViews()
+                    val cardBg = Color.parseColor("#1E242B"); val subTxt = Color.parseColor("#90A4AE")
+                    val greenCol = Color.parseColor("#00C853"); val orangeCol = Color.parseColor("#FF9800")
+                    val redCol = Color.parseColor("#FF5252"); val blueCol = Color.parseColor("#29B6F6")
+
+                    val navBar = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                        setPadding(rh.dpToPx(6), rh.dpToPx(6), rh.dpToPx(6), rh.dpToPx(6)); setBackgroundColor(cardBg)
+                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(6) }
+                    }
+                    fun navBtn(txt: String, onClick: () -> Unit) = TextView(c).apply {
+                        text = txt; textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE)
+                        gravity = android.view.Gravity.CENTER; setPadding(rh.dpToPx(12), rh.dpToPx(4), rh.dpToPx(12), rh.dpToPx(4)); setOnClickListener { onClick() }
+                    }
+                    navBar.addView(navBtn("‹") { if ((statsOffsetPeriods + 1) * days <= 90) { statsOffsetPeriods++; updateMdiStatsDashboard() } })
+                    navBar.addView(TextView(c).apply {
+                        text = "$periodTitle  ▾"; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE); gravity = android.view.Gravity.CENTER
+                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        setOnClickListener { statsSpanDays = spanOptions[(spanOptions.indexOf(statsSpanDays) + 1) % spanOptions.size]; statsOffsetPeriods = 0; updateMdiStatsDashboard() }
+                    })
+                    navBar.addView(navBtn("›") { if (statsOffsetPeriods > 0) { statsOffsetPeriods--; updateMdiStatsDashboard() } }.apply { alpha = if (statsOffsetPeriods > 0) 1f else 0.3f })
+                    navBar.addView(navBtn("›|") { if (statsOffsetPeriods > 0) { statsOffsetPeriods = 0; updateMdiStatsDashboard() } }.apply { alpha = if (statsOffsetPeriods > 0) 1f else 0.3f })
+                    navBar.addView(navBtn("?") {
+                        val hHtml = "<b>【サマリーカード指標ガイド】</b><br/>・<b>Avg BG</b>：選択期間の平均血糖値<br/>・<b>Highs/Lows</b>：TIR上限超え・下限未満の測定回数<br/>・<b>GMI</b>：推定HbA1c（%）<br/>・<b>TIR</b>：目標範囲内率（%）と高値・低値割合<br/>・<b>CV / SD</b>：血糖変動係数（36%以下目安）と標準偏差<br/>・<b>GRI</b>：低血糖・高血糖リスク指標（0〜100）<br/>・<b>Insulin Mix</b>：Ultra / Rapid / Regular の1日平均内訳<br/>・<b>Avg Carb/Bolus</b>：1日平均糖質(g/d)・追加インスリン(U/d)<br/>・<b>TIR Streak</b>：現在の目標範囲連続達成時間<br/><br/>※中央の期間ラベルタップで <b>24h→7d→14d→30d→90d</b> 切替"
+                        OKDialog.show(c, "統計ダッシュボード ガイド", app.aaps.core.utils.HtmlHelper.fromHtml(hHtml))
+                    }.apply { setTextColor(greenCol) })
+                    container.addView(navBar)
+
+                    fun makeCard(title: String, bodyBuilder: (android.widget.LinearLayout) -> Unit) = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(cardBg); setPadding(rh.dpToPx(8), rh.dpToPx(7), rh.dpToPx(8), rh.dpToPx(7))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = rh.dpToPx(2); marginEnd = rh.dpToPx(2) }
+                        addView(TextView(c).apply { text = title; textSize = 11f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
+                        bodyBuilder(this)
+                    }
+                    fun addRow(c1: View, c2: View, c3: View) {
+                        container.addView(android.widget.LinearLayout(c).apply {
+                            orientation = android.widget.LinearLayout.HORIZONTAL
+                            layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(5) }
+                            addView(c1); addView(c2); addView(c3)
+                        })
+                    }
+                    addRow(
+                        makeCard("Avg BG") { b ->
+                            b.addView(TextView(c).apply { text = avgDisplay; textSize = 22f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(greenCol); setPadding(0, rh.dpToPx(4), 0, rh.dpToPx(2)) })
+                            b.addView(TextView(c).apply { text = if (isMgdl) "mg/dL ($count)" else "mmol/L ($count)"; textSize = 10f; setTextColor(subTxt) })
+                        },
+                        makeCard("Highs/Lows") { b ->
+                            b.addView(TextView(c).apply { text = "$highCnt"; textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(orangeCol) })
+                            b.addView(TextView(c).apply { text = "${tirLowMgdl.toInt()}-${tirHighMgdl.toInt()}"; textSize = 9.5f; setTextColor(subTxt) })
+                            b.addView(TextView(c).apply { text = "$lowCnt"; textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(redCol) })
+                        },
+                        makeCard("GMI") { b ->
+                            b.addView(TextView(c).apply { text = if (count > 0) String.format(java.util.Locale.US, "%.1f%%", gmiVal) else "--"; textSize = 21f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE); setPadding(0, rh.dpToPx(4), 0, rh.dpToPx(2)) })
+                            b.addView(TextView(c).apply { text = "Est. HbA1c"; textSize = 10f; setTextColor(subTxt) })
+                        }
+                    )
+                    addRow(
+                        makeCard("TIR") { b ->
+                            b.addView(TextView(c).apply { text = "${highPct}% High"; textSize = 9.5f; setTextColor(orangeCol) })
+                            b.addView(TextView(c).apply { text = "${tirPct}%"; textSize = 21f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(greenCol) })
+                            b.addView(TextView(c).apply { text = "${lowPct}% Low"; textSize = 9.5f; setTextColor(redCol) })
+                        },
+                        makeCard("CV / SD") { b ->
+                            b.addView(TextView(c).apply { text = if (count > 1) String.format(java.util.Locale.US, "%.1f%%", cvPct) else "--"; textSize = 21f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(if (cvPct <= 36.0) greenCol else orangeCol); setPadding(0, rh.dpToPx(4), 0, rh.dpToPx(2)) })
+                            b.addView(TextView(c).apply { text = sdDisplay; textSize = 9.5f; setTextColor(subTxt) })
+                        },
+                        makeCard("GRI") { b ->
+                            val griColor = when { griVal <= 20 -> greenCol; griVal <= 40 -> blueCol; griVal <= 60 -> orangeCol; else -> redCol }
+                            b.addView(TextView(c).apply { text = if (count > 0) "$griVal" else "--"; textSize = 22f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(griColor); setPadding(0, rh.dpToPx(4), 0, rh.dpToPx(2)) })
+                            b.addView(TextView(c).apply { text = "Risk Index"; textSize = 10f; setTextColor(subTxt) })
+                        }
+                    )
+                    addRow(
+                        makeCard("Insulin Mix") { b ->
+                            b.addView(TextView(c).apply { text = "U: ${decimalFormatter.to1Decimal(avgUltraDay)}U/d"; textSize = 10.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.parseColor("#4FC3F7")) })
+                            b.addView(TextView(c).apply { text = "R: ${decimalFormatter.to1Decimal(avgRapidDay)}U/d"; textSize = 10.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.parseColor("#81D4FA")) })
+                            b.addView(TextView(c).apply { text = "Reg: ${decimalFormatter.to1Decimal(avgRegularDay)}U/d"; textSize = 10.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.parseColor("#B3E5FC")) })
+                        },
+                        makeCard("Avg Carb/Bolus") { b ->
+                            b.addView(TextView(c).apply { text = "🍴 ${avgCarbsDay.toInt()}g/d"; textSize = 13.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.parseColor("#FF7043")); setPadding(0, rh.dpToPx(2), 0, rh.dpToPx(2)) })
+                            b.addView(TextView(c).apply { text = "💉 ${decimalFormatter.to1Decimal(avgBolusDay)}U/d"; textSize = 13.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(blueCol) })
+                        },
+                        makeCard("TIR Streak") { b ->
+                            b.addView(TextView(c).apply { text = streakStr; textSize = 21f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(greenCol); setPadding(0, rh.dpToPx(4), 0, rh.dpToPx(2)) })
+                            b.addView(TextView(c).apply { text = "In Range Now"; textSize = 10f; setTextColor(subTxt) })
+                        }
+                    )
+                }
+            } catch (_: Exception) {}
+        }
+    }
 }
+
