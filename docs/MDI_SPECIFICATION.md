@@ -1,18 +1,18 @@
-# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/19最終確定版）
+# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/20最終確定版）
 
 ## 1. 全体コンセプトとファイルマップ
 本カスタマイズは、インスリンポンプではなく**ペン型注入器による複数回注射（MDI：Multiple Daily Injections）**を運用するユーザー向けに、AndroidAPS（AAPS）のUI・薬理計算・グラフ表示・Nightscout / xDrip+ 同期を最適化したものです。
 
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
-| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB・活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆2段階安全削除・Y軸MAX＆TIR設定ダイアログ） |
+| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB・活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆2段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・グラフ表示項目の説明ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止 |
 | `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告・時計アプリ連携 |
 | `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：5行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / Time）・過去18時間遡り入力・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
-| `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：`PairTherapyEvent` の `eventType = "Note"` 補完・個別 `(MDI)` ボーラスの上書き抑止・論理削除済み（`isValid=false`）の新規送信遮断 |
+| `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・削除済みデータの送信完全遮断 |
 
 ---
@@ -38,10 +38,10 @@
   * **カーボ消化カーブ**：`maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })` により `10g` 基準＋超過時オートスケールで描画。
 * **数値ラベル・▲マーカー描画＆画面回転対応（825〜1100行目付近 / `GraphData.kt`）**
   * `GraphData.kt` 側の旧 `PointsWithLabelGraphSeries`（小さな▲）は描画を停止し、大小2重表示を解消。
-  * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`、ラベルと重ならない `18dp` オフセット配置）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時や CALCULATE 登録直後でも消失しない。
+  * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`、ラベルと重ならない `18dp` オフセット配置）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時は `onConfigurationChanged`（`80ms` 遅延＋キャッシュ先行 `drawGraphOnUi()` 描画）により回転直後から待ち時間なしで即時応答する。
   * **▲マーカー操作機能（グラフ本体の長押し時間軸切替と競合しない短押し2段階統一フロー）**：
-    * **第1段階（短押し・詳細表示）**：該当マーカーの時刻・製剤名・単位数（または糖質量）を表示するダイアログ（タイトル：`Bolus Detail` / `Carbs Detail`、ボタン：`DELETE` / `CLOSE`）を表示。
-    * **第2段階（削除最終確認）**：`DELETE` を押すと同一フォーマットの最終確認ダイアログ（タイトル：`Confirm Delete`、本文：`Are you sure you want to delete this treatment?`、ボタン：`CANCEL` / `OK`）を表示。`OK` で AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（一部/全件削除）から削除される（xDrip+ 側へは削除データが送信されないため復活しない）。
+    * **第1段階（短押し・詳細表示）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）と、1行空け（`<br/><br/>`）の薄めグレー時刻表記（`Logged at : HH:mm`）を持つダイアログ（タイトル：`Bolus` / `Carbs`、ボタン：`DELETE` / `CLOSE`）を表示。
+    * **第2段階（削除最終確認）**：`DELETE` を押すと同一フォーマットの最終確認ダイアログ（タイトル：`Confirm Delete`、本文：`Are you sure you want to delete this treatment?`、ボタン：`CANCEL` / `OK`）を表示。`OK` で AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除される。
     * **画面回転維持**：表示中のダイアログ状態（`pendingDialogState`）を保持し、`onConfigurationChanged` 時も自動再構築して閉じないように維持。
 
 ---
@@ -78,9 +78,10 @@
 ---
 
 ### ⑤ Nightscout V3 ＆ xDrip+ 同期・削除連動仕様（`DataSyncSelectorV3.kt` / `NSClientV3Plugin.kt` / `XdripPlugin.kt`）
-* **Nightscout V3 集約送信（`DataSyncSelectorV3.kt`）**：
-  * `#mix_` タグを持つ複数種類のボーラスは、カテゴリ優先順（`Ultra-Rapid → Rapid → Regular`）で合算した **1つの治療イベント（`#mix_... (MDI)`）** として Nightscout に送信・表示。
-  * 各 `#mix_` グループの `nightscoutId` は `mixNsIdMap` に永続保持され、AAPS 側で一部削除した場合は残余単位・内訳に自動更新（`nsUpdate`）、**全件削除した場合は `isValid = false` を送信して Nightscout 側からも完全に消去**。
+* **Nightscout V3 集約送信＆Day to Day 対応（方針A：`DataSyncSelectorV3.kt` / `NSClientV3Plugin.kt`）**：
+  * **追加型ボーラス（単発・Mix）**：`#mix_` タグを持つ複数種類のボーラスは、カテゴリ優先順（`Ultra-Rapid → Rapid → Regular`）で合算した **1つの治療イベント（`#mix_... (MDI)`）** として送信。`NSClientV3Plugin.kt` で `eventType`（`Meal Bolus` / `Correction Bolus`）と `insulin`（合計単位数）を確実に保持することで、**Nightscout の「Day to Day」レポートにもボーラスマーカーと1日合計インスリン数値が集計・表示され、`notes` 欄で製剤名内訳も確認可能**。
+  * **持効型インスリン（`Lantus` / `Tresiba`）**：Day to Day の追加打ち合計数値に混ざらないよう、`eventType = "Note"` として分離送信（Treatments タブにタイムスタンプ付きで記録）。
+  * **一部削除・全件削除連動**：各 `#mix_` グループの `nightscoutId` は `mixNsIdMap` に永続保持され、AAPS 側で一部削除した場合は残余単位・内訳に自動更新（`nsUpdate`）、**全件削除した場合は `isValid = false` を送信して Nightscout（Day to Day および Treatments）から完全に消去**。
 * **xDrip+ 連携と製剤名変換（`XdripPlugin.kt`）**：
   * `com.eveningoutpost.dexdrip` 向けブロードキャスト送信時、日本での実使用製剤名（`Ultra-Rapid` → `FIASP`、`Rapid` → `Novorapid`、`Regular` → `Actrapid`）に変換し、`eventType = "Note"` のメモとして統一表示。
 * **ゾンビ復活防止（3重ガード）**：
@@ -104,3 +105,5 @@
 4. **Nightscout の同一時刻上書き仕様**：Nightscout（NSv3）は `eventType` と `mills`（エポックミリ秒）が完全一致するレコードを同一イベントとみなして上書きします。複数製剤を別レコードで残す場合は必ずタイムスタンプをずらす必要があります。
 5. **Dagger / Kapt ビルドエラー回避（`plugins/sync`）**：`DataSyncSelectorV3.kt` 等で `app.aaps.core.keys.StringKey` を実装する `object` を新規定義すると `:plugins:sync:kaptDebugKotlin` が `InvocationTargetException` で失敗します。独自の永続設定を追加する場合は、現在採用している **Java 標準 `java.util.prefs.Preferences`** を使用してください。
 6. **GraphView のラベル＆▲マーカー描画**：`GraphData.kt` 標準の `PointsWithLabelGraphSeries` は描画を停止済みのため、ラベルや▲マーカーの見た目・タップ動作を変更する場合は `OverviewFragment.kt` の DB 直結オーバーレイ（`mdi_treatment_label_overlay`）側を調整してください。
+7. **Nightscout・xDrip+ 連携における仕様上のトレードオフ（外部連携の制約）**：
+   - **過去履歴の参照先**：AAPS 本体は直近24時間のグラフ表示を中心としており、xDrip+ 側へはメモ（`Note`）形式での送信となるため独自 IOB カーブ等は機能しない。数日前〜数ヶ月前の振り返り・統計確認には **Nightscout の「Reports → Day to Day」（追加型ボーラス集計・血糖推移）および「Treatments」（持効型メモ・全内訳一覧）** を参照する。
