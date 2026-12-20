@@ -92,9 +92,11 @@
 ---
 
 ## 3. 全画面共通UIルール＆今後の改変時の注意事項
-1. **確認ダイアログの統一仕様（全画面共通）**：
-   - すべての確認ダイアログ（CALCULATE 画面の差異警告・INSULIN 画面の保存確認・メイン画面の▲詳細＆2段階削除確認・Y軸MAX＆TIR設定ダイアログ）は、**同一の標準 `AlertDialog` フォーマット（チェックアイコン帯なし・テーマ水色 `colorAccent` ボタン・`CANCEL` / `OK` または `DELETE` / `CLOSE` 英語固定）**に統一する。
-   - 画面回転（`onConfigurationChanged`）時もダイアログが閉じないよう保持・復元する。
+1. **確認ダイアログの統一仕様（全画面共通・AAPS標準準拠）**：
+   - すべての確認ダイアログ（CALCULATE 画面・INSULIN 画面・メイン画面の▲詳細＆2段階削除確認・Treatments 削除確認など）は、Profile Switch 等を含む AAPS 本体と完全に統一感を持たせるため、**必ず AAPS 標準の `OKDialog.showConfirmation(...)`（上部に青い✓アイコン帯あり・ボタン文言はアプリ言語設定に準拠）** を使用する。独自デザインの確認ダイアログは作成しない。
+   - 確認ダイアログ内の時刻表示は、1行空け（`<br/><br/>`）の薄めグレー文字で **`Logged at : HH:mm`** に統一する。
+   - 全欄 `0.0U`（未入力）確定時は確認ダイアログを出さず、オレンジ警告トースト（`ToastUtils.warnToast(ctx, "No dose or carbs entered")`）で統一する。
+   - 画面回転（`onSaveInstanceState` / `onViewCreated` / `onConfigurationChanged`）時もダイアログ状態（`SavedTreatmentDialog`）を保存・復元して消えないように維持する。
 2. **UI表記とヘルプの言語統一ルール（全画面共通）**：
    - **ヘルプダイアログ**（`WizardDialog`・`InsulinDialog`・`OverviewFragment`・`OverviewMenusImpl` 等の `[i]` ヘルプ画面）の説明文のみ日本語で記載し、画面上の UI 文言（英語化したボタン・ラベル・プリセット名等）を引用する箇所は実際の英語表記と正確に一致させる。ヘルプダイアログの閉じるボタンはすべて **`Close`** に統一する。
    - **それ以外の全 UI**（ボタン・ラベル・ダイアログ文言・トースト通知）は、すべて AAPS 標準に合わせて**英語表記に統一**する（`Exceeds/Below ... by ○U` に `+`/`-` 符号は付けない）。
@@ -107,3 +109,5 @@
 6. **GraphView のラベル＆▲マーカー描画**：`GraphData.kt` 標準の `PointsWithLabelGraphSeries` は描画を停止済みのため、ラベルや▲マーカーの見た目・タップ動作を変更する場合は `OverviewFragment.kt` の DB 直結オーバーレイ（`mdi_treatment_label_overlay`）側を調整してください。
 7. **Nightscout・xDrip+ 連携における仕様上のトレードオフ（外部連携の制約）**：
    - **過去履歴の参照先**：AAPS 本体は直近24時間のグラフ表示を中心としており、xDrip+ 側へはメモ（`Note`）形式での送信となるため独自 IOB カーブ等は機能しない。数日前〜数ヶ月前の振り返り・統計確認には **Nightscout の「Reports → Day to Day」（追加型ボーラス集計・血糖推移）および「Treatments」（持効型メモ・全内訳一覧）** を参照する。
+   - **削除連動の非対称性（AAPS・Nightscout と xDrip+ の違い）**：AAPS 上（グラフ▲または Treatments 画面）でインスリンやカーボを削除すると、**AAPS と Nightscout（Day to Day・Treatments）からは即座に削除（または残余更新）**されるが、**xDrip+ 側には外部からのブロードキャスト受信で既存メモを削除する仕組みが存在しないため、xDrip+ 画面上のメモは自動では消えない**（必要に応じて xDrip+ 側で手動削除する）。その代わり 3 重のゾンビ復活防止ガードにより、xDrip+ に残ったメモが Nightscout や AAPS へ再送信されて復活することはない。
+
