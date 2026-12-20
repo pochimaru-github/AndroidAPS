@@ -407,11 +407,7 @@ class TreatmentsBolusCarbsFragment : DaggerFragment(), MenuProvider {
 
     private fun removeSelected(selectedItems: SparseArray<MealLink>) {
         activity?.let { activity ->
-            val dlg = androidx.appcompat.app.AlertDialog.Builder(activity)
-                .setTitle("Confirm Delete")
-                .setMessage("Are you sure you want to delete this treatment?")
-                .setNegativeButton("CANCEL", null)
-                .setPositiveButton("OK") { _, _ ->
+            OKDialog.showConfirmation(activity, rh.gs(app.aaps.core.ui.R.string.removerecord), getConfirmationText(selectedItems), Runnable {
                 selectedItems.forEach { _, ml ->
                     ml.bolus?.let { bolus ->
                         disposable += persistenceLayer.invalidateBolus(
@@ -444,11 +440,7 @@ class TreatmentsBolusCarbsFragment : DaggerFragment(), MenuProvider {
                     }
                 }
                 actionHelper.finish()
-            }.create()
-            dlg.show()
-            val accent = rh.gac(activity, android.R.attr.colorAccent)
-            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-            dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+            })
         }
     }
 }
