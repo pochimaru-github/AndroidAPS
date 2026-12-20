@@ -14,6 +14,7 @@
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・削除済みデータの送信完全遮断 |
+| `ui/src/.../dialogs/OKDialog.kt` | **共通確認ダイアログ統一**：`showConfirmation` のボタンリソースを OS 標準（`android.R.string.cancel`）から AAPS アプリ内リソース（`R.string.ok` / `R.string.cancel`）へ統一し、全画面の確認ダイアログを CARBS 画面と同じ `CANCEL` / `OK` に統一 |
 
 ---
 
@@ -92,7 +93,7 @@
 
 ## 3. 全画面共通UIルール＆今後の改変時の注意事項
 1. **確認ダイアログの統一仕様（全画面共通・AAPS標準準拠）**：
-   - すべての確認ダイアログ（CALCULATE 画面・INSULIN 画面・メイン画面の▲詳細＆2段階削除確認・Treatments 削除確認など）は、Profile Switch 等を含む AAPS 本体と完全に統一感を持たせるため、**必ず AAPS 標準の `OKDialog.showConfirmation(...)`（上部に青い✓アイコン帯あり・ボタン文言はアプリ言語設定に準拠）** を使用する。独自デザインの確認ダイアログは作成しない。
+   - すべての確認ダイアログ（CALCULATE 画面・INSULIN 画面・メイン画面の▲詳細＆1段階削除確認・Treatments 削除確認・Profile Switch 等）は、CARBS 画面と完全に統一感を持たせるため、**必ず AAPS 標準の `OKDialog.showConfirmation(...)`（上部に青い✓アイコン帯あり・`OKDialog.kt` 統一により `CANCEL` / `OK` 表記）** を使用する。独自デザインの確認ダイアログは作成しない。
    - 確認ダイアログ内の時刻表示は、1行空け（`<br/><br/>`）の薄めグレー文字で **`Logged at : HH:mm`** に統一する。
    - 全欄 `0.0U`（未入力）確定時は確認ダイアログを出さず、CALCULATE・INSULIN 両画面ともダイアログを閉じずにオレンジ警告トースト（`ToastUtils.warnToast(ctx, "No dose or carbs entered")`）を表示して入力画面に留まる。
    - 画面回転（`onSaveInstanceState` / `onViewCreated` / `onConfigurationChanged`）時もダイアログ状態（`SavedTreatmentDialog`）を保存・復元して消えないように維持する。
