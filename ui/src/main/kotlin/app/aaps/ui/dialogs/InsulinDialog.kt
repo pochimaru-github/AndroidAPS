@@ -745,11 +745,11 @@ class InsulinDialog : DialogFragmentWithDate() {
 
         if (totalSelected > 0.0) {
             activity?.let { activity ->
-                val dlg = AlertDialog.Builder(activity)
-                    .setTitle(rh.gs(app.aaps.core.ui.R.string.bolus))
-                    .setMessage(HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)))
-                    .setNegativeButton("CANCEL", null)
-                    .setPositiveButton("OK") { _, _ ->
+                OKDialog.showConfirmation(
+                    activity,
+                    rh.gs(app.aaps.core.ui.R.string.bolus),
+                    HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)),
+                    Runnable {
                     val baseTime = when {
                         parsedCustomPastTs != null -> parsedCustomPastTs - 60_000L
                         eventTimeChanged -> eventTime - 60_000L
@@ -825,11 +825,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                                 appSaver.dispose()
                             })
                     }
-                }.create()
-                dlg.show()
-                val accent = rh.gac(activity, android.R.attr.colorAccent)
-                dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-                dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+                })
             }
         } else {
             ToastUtils.warnToast(ctx, "No dose or carbs entered")
