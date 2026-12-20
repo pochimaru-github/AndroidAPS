@@ -616,9 +616,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             viewport.isYAxisBoundsManual = true
             viewport.setMinY(0.0)
             viewport.setMaxY(configuredMaxY)
-            val baseMinY = 40.0
-            val baseMaxY = configuredMaxY
-            val bandHeight = (baseMaxY - baseMinY) * 0.35
+                val baseMinY = 40.0
+                val baseMaxY = configuredMaxY
+                val bandHeight = (baseMaxY * 0.85 - baseMinY).coerceAtLeast(10.0)
 
             // 1. 持効型インスリン（Lantus 24h / Tresiba 42h）の薬物動態カーブを動的に計算しグラフ完全右端まで描画
             try {
