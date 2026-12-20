@@ -268,6 +268,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 updateGraph()
             }
         }, 80L)
+    }
+
     override fun onPause() {
         super.onPause()
         disposable.clear()
