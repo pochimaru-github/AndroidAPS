@@ -5,7 +5,8 @@
 
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
-| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB・活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆2段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ） |
+| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB・活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード） |
+| `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・グラフ表示項目の説明ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止 |
 | `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告・時計アプリ連携 |
@@ -43,6 +44,13 @@
   * **▲マーカー操作機能（グラフ本体の長押し時間軸切替と競合しない短押し1段階削除フロー）**：
     * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）・`Delete this treatment?` を持つ AAPS 標準の `OKDialog`（タイトル：`Bolus` / `Carbs`）を表示。`OK` を押すと AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除される。
     * **画面回転維持**：表示中のダイアログ状態（`SavedTreatmentDialog`）を `onSaveInstanceState` / `onViewCreated` で保持・復元し、回転時も閉じないように維持。
+* **グラフ下部 MDI 統計ダッシュボード（`updateMdiStatsDashboard()` / `overview_fragment.xml`）**：
+  * **期間ナビゲーション**：期間切替（`Last 24h` → `7d` → `14d` → `30d` → `90d`）、前後期間送り（`‹` / `›`）、最新期間復帰（`›|`）、および他画面と統一した水色 **`ⓘ`** ガイドボタン（日本語解説・閉じるボタン `Close`）を配置。
+  * **MDI 最適化 9枚サマリーカード（3列 × 3行・重複排除構成）**：
+    * **1行目**：`Avg BG`（平均血糖値・測定回数）、`Highs / Lows`（TIR上限超え・下限未満回数）、`GMI`（推定HbA1c `%`）。
+    * **2行目**：`TIR`（目標範囲内率 `%`・高値/低値割合）、`CV / SD`（血糖変動係数 `%`・標準偏差）、`GRI`（血糖リスク指標 `0〜100`）。
+    * **3行目**：`Insulin Mix`（Ultra-Rapid / Rapid / Regular の1日平均内訳 `U/d`）、`Avg Carb / Bolus`（1日平均糖質 `g/d`・追加インスリン `U/d`）、`TIR Streak`（現在の目標範囲連続達成時間）。
+  * **非同期処理**：バックグラウンドスレッド（`handler.post`）で DB 集計を行い、90日分のデータ集計時でもメイングラフ描画を重くしない設計。
 
 ---
 
@@ -97,8 +105,8 @@
    - 確認ダイアログ内の時刻表示は、1行空け（`<br/><br/>`）の薄めグレー文字で **`Logged at : HH:mm`** に統一する。
    - 全欄 `0.0U`（未入力）確定時は確認ダイアログを出さず、CALCULATE・INSULIN 両画面ともダイアログを閉じずにオレンジ警告トースト（`ToastUtils.warnToast(ctx, "No dose or carbs entered")`）を表示して入力画面に留まる。
    - 画面回転（`onSaveInstanceState` / `onViewCreated` / `onConfigurationChanged`）時もダイアログ状態（`SavedTreatmentDialog`）を保存・復元して消えないように維持する。
-2. **UI表記とヘルプの言語統一ルール（全画面共通）**：
-   - **ヘルプダイアログ**（`WizardDialog`・`InsulinDialog`・`OverviewFragment`・`OverviewMenusImpl` 等の `[i]` ヘルプ画面）の説明文のみ日本語で記載し、画面上の UI 文言（英語化したボタン・ラベル・プリセット名等）を引用する箇所は実際の英語表記と正確に一致させる。ヘルプダイアログの閉じるボタンはすべて **`Close`** に統一する。
+2. **UI表記とヘルプの言語・アイコン統一ルール（全画面共通）**：
+   - **ヘルプボタンとダイアログ**：ヘルプ起動アイコンは全画面で水色の **`ⓘ`** に統一する。ヘルプダイアログ（`WizardDialog`・`InsulinDialog`・`OverviewFragment`・`OverviewMenusImpl`・統計ダッシュボード等）の説明文のみ日本語で記載し、画面上の UI 文言（英語化したボタン・ラベル・プリセット名等）を引用する箇所は実際の英語表記と正確に一致させる。ヘルプダイアログの閉じるボタンはすべて **`Close`** に統一する。
    - **それ以外の全 UI**（ボタン・ラベル・ダイアログ文言・トースト通知）は、すべて AAPS 標準に合わせて**英語表記に統一**する（`Exceeds/Below ... by ○U` に `+`/`-` 符号は付けない）。
 3. **トースト通知の3色使い分け基準（全画面共通）**：
    - **緑色（`ToastUtils.okToast`）**：操作の正常完了通知（例：`Reset Rapid to 0.0U`、`Set remaining 2.0U to Rapid`、`Deleted 09:00 Rapid: 2.00U`）。
