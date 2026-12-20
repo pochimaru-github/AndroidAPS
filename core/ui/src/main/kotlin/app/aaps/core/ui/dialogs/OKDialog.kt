@@ -107,7 +107,7 @@ object OKDialog {
         MaterialAlertDialogBuilder(activity, R.style.DialogTheme)
             .setMessage(message)
             .setCustomTitle(AlertDialogHelper.buildCustomTitle(activity, title))
-            .setPositiveButton(android.R.string.ok) { dialog: DialogInterface, _: Int ->
+            .setPositiveButton(R.string.ok) { dialog: DialogInterface, _: Int ->
                 if (okClicked) return@setPositiveButton
                 else {
                     okClicked = true
@@ -116,7 +116,7 @@ object OKDialog {
                     ok?.let { activity.runOnUiThread(it) }
                 }
             }
-            .setNegativeButton(android.R.string.cancel) { dialog: DialogInterface, _: Int ->
+            .setNegativeButton(R.string.cancel) { dialog: DialogInterface, _: Int ->
                 if (okClicked) return@setNegativeButton
                 else {
                     okClicked = true
@@ -135,7 +135,7 @@ object OKDialog {
         MaterialAlertDialogBuilder(activity, R.style.DialogTheme)
             .setMessage(message)
             .setCustomTitle(AlertDialogHelper.buildCustomTitle(activity, title))
-            .setPositiveButton(android.R.string.ok) { dialog: DialogInterface, _: Int ->
+            .setPositiveButton(R.string.ok) { dialog: DialogInterface, _: Int ->
                 if (okClicked) return@setPositiveButton
                 else {
                     okClicked = true
@@ -144,7 +144,7 @@ object OKDialog {
                     ok?.let { activity.runOnUiThread(it) }
                 }
             }
-            .setNegativeButton(android.R.string.cancel) { dialog: DialogInterface, _: Int ->
+            .setNegativeButton(R.string.cancel) { dialog: DialogInterface, _: Int ->
                 if (okClicked) return@setNegativeButton
                 else {
                     okClicked = true
@@ -167,7 +167,7 @@ object OKDialog {
         MaterialAlertDialogBuilder(context, R.style.DialogTheme)
             .setMessage(message)
             .setCustomTitle(AlertDialogHelper.buildCustomTitle(context, title))
-            .setPositiveButton(android.R.string.ok) { dialog: DialogInterface, _: Int ->
+            .setPositiveButton(R.string.ok) { dialog: DialogInterface, _: Int ->
                 if (okClicked) return@setPositiveButton
                 else {
                     okClicked = true
@@ -176,7 +176,7 @@ object OKDialog {
                     runOnUiThread(ok)
                 }
             }
-            .setNegativeButton(android.R.string.cancel) { dialog: DialogInterface, _: Int ->
+            .setNegativeButton(R.string.cancel) { dialog: DialogInterface, _: Int ->
                 if (okClicked) return@setNegativeButton
                 else {
                     okClicked = true
@@ -199,7 +199,7 @@ object OKDialog {
         MaterialAlertDialogBuilder(context, R.style.DialogTheme)
             .setMessage(message)
             .setCustomTitle(AlertDialogHelper.buildCustomTitle(context, title))
-            .setPositiveButton(android.R.string.ok) { dialog: DialogInterface, _: Int ->
+            .setPositiveButton(R.string.ok) { dialog: DialogInterface, _: Int ->
                 if (okClicked) return@setPositiveButton
                 else {
                     okClicked = true
@@ -208,7 +208,7 @@ object OKDialog {
                     runOnUiThread(ok)
                 }
             }
-            .setNegativeButton(android.R.string.cancel) { dialog: DialogInterface, _: Int ->
+            .setNegativeButton(R.string.cancel) { dialog: DialogInterface, _: Int ->
                 if (okClicked) return@setNegativeButton
                 else {
                     okClicked = true
@@ -227,7 +227,7 @@ object OKDialog {
         MaterialAlertDialogBuilder(context, R.style.DialogTheme)
             .setMessage(message)
             .setCustomTitle(AlertDialogHelper.buildCustomTitle(context, title))
-            .setPositiveButton(android.R.string.ok) { dialog: DialogInterface, which: Int ->
+            .setPositiveButton(R.string.ok) { dialog: DialogInterface, which: Int ->
                 if (okClicked) return@setPositiveButton
                 else {
                     okClicked = true
@@ -236,7 +236,7 @@ object OKDialog {
                     ok?.onClick(dialog, which)
                 }
             }
-            .setNegativeButton(android.R.string.cancel) { dialog: DialogInterface, which: Int ->
+            .setNegativeButton(R.string.cancel) { dialog: DialogInterface, which: Int ->
                 if (okClicked) return@setNegativeButton
                 else {
                     okClicked = true
