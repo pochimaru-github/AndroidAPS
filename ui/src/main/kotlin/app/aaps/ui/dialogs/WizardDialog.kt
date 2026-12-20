@@ -517,9 +517,7 @@ class WizardDialog : DaggerDialogFragment() {
                         HtmlHelper.fromHtml(com.google.common.base.Joiner.on("<br/>").join(confirmLines)),
                         Runnable { executeAfterConfirm() },
                         Runnable { okClicked = false }
-                    ).apply {
-                        setOnCancelListener { okClicked = false }
-                    }
+                    )
                 } else {
                     okClicked = false
                     ToastUtils.warnToast(ctx, "No dose or carbs entered")
