@@ -829,6 +829,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
         } else {
             ToastUtils.warnToast(ctx, "No dose or carbs entered")
+            return false
         }
         return true
     }
