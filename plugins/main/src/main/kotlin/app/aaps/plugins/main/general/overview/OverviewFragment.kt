@@ -2120,22 +2120,48 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                     navBar.addView(navBtn("‹") { if ((statsOffsetPeriods + 1) * days <= 90) { statsOffsetPeriods++; updateMdiStatsDashboard() } })
                     navBar.addView(TextView(c).apply {
-                        text = "$periodTitle  ▾"; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE); gravity = android.view.Gravity.CENTER
+                        text = "$periodTitle  ▾"; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD)
+                        setTextColor(if (statsOffsetPeriods > 0) Color.parseColor("#81D4FA") else Color.WHITE)
+                        gravity = android.view.Gravity.CENTER
                         layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                        setOnClickListener { statsSpanDays = spanOptions[(spanOptions.indexOf(statsSpanDays) + 1) % spanOptions.size]; statsOffsetPeriods = 0; updateMdiStatsDashboard() }
+                        setOnClickListener { anchor ->
+                            val popup = android.widget.PopupMenu(c, anchor)
+                            spanOptions.forEachIndexed { idx, d ->
+                                val label = if (d == 1) "Last 24h" else "Last ${d}d"
+                                val titleSpan: CharSequence = if (d == statsSpanDays) {
+                                    app.aaps.core.utils.HtmlHelper.fromHtml("<font color='#29B6F6'><b>✓ $label</b></font>")
+                                } else {
+                                    label
+                                }
+                                popup.menu.add(0, idx, idx, titleSpan)
+                            }
+                            popup.setOnMenuItemClickListener { item ->
+                                statsSpanDays = spanOptions[item.itemId]; statsOffsetPeriods = 0; updateMdiStatsDashboard(); true
+                            }
+                            popup.show()
+                        }
                     })
                     navBar.addView(navBtn("›") { if (statsOffsetPeriods > 0) { statsOffsetPeriods--; updateMdiStatsDashboard() } }.apply { alpha = if (statsOffsetPeriods > 0) 1f else 0.3f })
                     navBar.addView(navBtn("›|") { if (statsOffsetPeriods > 0) { statsOffsetPeriods = 0; updateMdiStatsDashboard() } }.apply { alpha = if (statsOffsetPeriods > 0) 1f else 0.3f })
-                    val dotsTv = TextView(c).apply {
-                        text = if (statsPageIdx == 0) "● ○" else "○ ●"; textSize = 11f; setTextColor(blueCol); setPadding(rh.dpToPx(6), 0, rh.dpToPx(6), 0)
-                        setOnClickListener { statsPageIdx = 1 - statsPageIdx; updateMdiStatsDashboard() }
-                    }
-                    navBar.addView(dotsTv)
                     val infoBtn = android.widget.LinearLayout(c).apply {
                         gravity = android.view.Gravity.CENTER; setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
                         addView(android.widget.ImageView(c).apply { setImageDrawable(OverviewMenusImpl.createCrispInfoIconDrawable(Color.WHITE, rh.dpToPx(1.5f).toFloat())); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }, android.widget.LinearLayout.LayoutParams(rh.dpToPx(18), rh.dpToPx(18)))
                         setOnClickListener {
-                            val hHtml = "<b>【統計ダッシュボード ガイド】</b><br/><b>■ 1ページ目：</b>Avg BG / TIR / CV・SD / GMI・GRI<br/><b>■ 2ページ目：</b>Insulin Mix / Avg Carb・Bolus / Highs・Lows / TIR Streak<br/><br/>※カード左右スワイプでページ切替、期間タップで <b>24h→7d→14d→30d→90d</b> 切替"
+                            val hHtml = "<b>【統計ダッシュボード ガイド】</b><br/><br/>" +
+                                "<b>■ 1ページ目（血糖コントロール）</b><br/>" +
+                                "・<b>Avg BG</b>：選択期間の平均血糖値と測定回数<br/>" +
+                                "・<b>TIR</b>：設定目標範囲内の達成率（%）と高値・低値割合<br/>" +
+                                "・<b>CV / SD</b>：血糖変動係数（36%以下が安定目安）と標準偏差<br/>" +
+                                "・<b>GMI / GRI</b>：推定HbA1c（%）と低高血糖リスク指標（0〜100）<br/><br/>" +
+                                "<b>■ 2ページ目（インスリン・食事・達成記録）</b><br/>" +
+                                "・<b>Insulin Mix</b>：Ultra / Rapid / Regular の1日平均内訳（U/d）<br/>" +
+                                "・<b>Avg Carb / Bolus</b>：1日平均糖質（g/d）と追加インスリン（U/d）<br/>" +
+                                "・<b>Highs / Lows</b>：目標上限超え・下限未満の測定回数<br/>" +
+                                "・<b>TIR Streak</b>：現在の目標範囲の連続達成時間<br/><br/>" +
+                                "<b>■ 操作方法</b><br/>" +
+                                "・下部の <b>● ○</b> タップまたは横スワイプでページ切替<br/>" +
+                                "・中央の <b>Last 24h ▾</b> で集計期間を選択（24h〜90d）<br/>" +
+                                "・<b>‹ / ›</b> で過去の期間（日付範囲表示）へ移動、<b>›|</b> で最新へ復帰"
                             androidx.appcompat.app.AlertDialog.Builder(c).setTitle("統計ダッシュボード ガイド").setMessage(app.aaps.core.utils.HtmlHelper.fromHtml(hHtml)).setPositiveButton("Close", null).show()
                         }
                     }
@@ -2150,15 +2176,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         for ((rTxt, rCol) in rightLines) rightCol.addView(TextView(c).apply { text = rTxt; textSize = 11.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(rCol); gravity = android.view.Gravity.END })
                         body.addView(rightCol); addView(body)
                     }
+                    val dotsBar = TextView(c).apply {
+                        text = if (statsPageIdx == 0) "●   ○" else "○   ●"
+                        textSize = 14f; setTextColor(blueCol); gravity = android.view.Gravity.CENTER
+                        setPadding(0, rh.dpToPx(6), 0, rh.dpToPx(4))
+                    }
                     val pager = object : android.widget.HorizontalScrollView(c) {
                         var downX = 0f
+                        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                            return super.dispatchTouchEvent(ev)
+                        }
                         override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean { if (ev.action == android.view.MotionEvent.ACTION_DOWN) downX = ev.x; return super.onInterceptTouchEvent(ev) }
                         override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
                             if (ev.action == android.view.MotionEvent.ACTION_UP) {
                                 val dx = ev.x - downX
-                                if (kotlin.math.abs(dx) > rh.dpToPx(40)) statsPageIdx = if (dx < 0) 1 else 0
+                                if (kotlin.math.abs(dx) > rh.dpToPx(35)) statsPageIdx = if (dx < 0) 1 else 0
                                 smoothScrollTo(if (statsPageIdx == 1) width else 0, 0)
-                                dotsTv.text = if (statsPageIdx == 0) "● ○" else "○ ●"; return true
+                                dotsBar.text = if (statsPageIdx == 0) "●   ○" else "○   ●"; return true
                             }
                             return super.onTouchEvent(ev)
                         }
@@ -2166,6 +2201,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val pagesRow = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
                     container.post {
                         val pageW = container.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+                        dotsBar.setOnClickListener {
+                            statsPageIdx = 1 - statsPageIdx
+                            pager.smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
+                            dotsBar.text = if (statsPageIdx == 0) "●   ○" else "○   ●"
+                        }
                         fun buildPage(r1c1: View, r1c2: View, r2c1: View, r2c2: View) = android.widget.LinearLayout(c).apply {
                             orientation = android.widget.LinearLayout.VERTICAL; layoutParams = android.widget.LinearLayout.LayoutParams(pageW, ViewGroup.LayoutParams.WRAP_CONTENT)
                             addView(android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(5) }; addView(r1c1); addView(r1c2) })
