@@ -1361,35 +1361,20 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         } else {
             app.aaps.core.utils.HtmlHelper.fromHtml("Are you sure you want to delete this treatment?")
         }
-        if (state.step == 1) {
-            app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
-                act,
-                titleStr,
-                msgSpanned,
-                Runnable {
-                    showUniformTreatmentDialog(state.copy(step = 2))
-                },
-                Runnable {
-                    isTreatmentDialogOpen = false
-                    pendingDialogState = null
-                }
-            )
-        } else {
-            app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
-                act,
-                titleStr,
-                msgSpanned,
-                Runnable {
-                    isTreatmentDialogOpen = false
-                    pendingDialogState = null
-                    executeSavedTreatmentDelete(state)
-                },
-                Runnable {
-                    isTreatmentDialogOpen = false
-                    pendingDialogState = null
-                }
-            )
-        }
+        app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+            act,
+            titleStr,
+            msgSpanned,
+            Runnable {
+                isTreatmentDialogOpen = false
+                pendingDialogState = null
+                executeSavedTreatmentDelete(state)
+            },
+            Runnable {
+                isTreatmentDialogOpen = false
+                pendingDialogState = null
+            }
+        )
     }
 
     private fun ensureHourlyAxisLabelOverlay(graph: GraphView) {
