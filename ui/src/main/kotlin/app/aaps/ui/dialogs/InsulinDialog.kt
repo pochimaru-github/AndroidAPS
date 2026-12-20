@@ -740,18 +740,15 @@ class InsulinDialog : DialogFragmentWithDate() {
             parsedCustomPastTs = resolved
         }
 
-        if (parsedCustomPastTs != null) {
-            actions.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(parsedCustomPastTs))
-        } else if (eventTimeChanged) {
-            actions.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(eventTime))
-        }
+        val displayTs = parsedCustomPastTs ?: (if (eventTimeChanged) eventTime else System.currentTimeMillis())
+        actions.add("<br/><font color='#B0BEC5'>Logged at : ${dateUtil.timeString(displayTs)}</font>")
 
         if (totalSelected > 0.0) {
             activity?.let { activity ->
-                AlertDialog.Builder(activity)
+                val dlg = AlertDialog.Builder(activity)
                     .setTitle(rh.gs(app.aaps.core.ui.R.string.bolus))
                     .setMessage(HtmlHelper.fromHtml(Joiner.on("<br/>").join(actions)))
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton("CANCEL", null)
                     .setPositiveButton("OK") { _, _ ->
                     val baseTime = when {
                         parsedCustomPastTs != null -> parsedCustomPastTs - 60_000L
@@ -828,12 +825,14 @@ class InsulinDialog : DialogFragmentWithDate() {
                                 appSaver.dispose()
                             })
                     }
-                }.show()
+                }.create()
+                dlg.show()
+                val accent = rh.gac(activity, android.R.attr.colorAccent)
+                dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
             }
         } else {
-            activity?.let { activity ->
-                OKDialog.show(activity, rh.gs(app.aaps.core.ui.R.string.bolus), rh.gs(app.aaps.core.ui.R.string.no_action_selected))
-            }
+            ToastUtils.warnToast(ctx, "No dose or carbs entered")
         }
         return true
     }
