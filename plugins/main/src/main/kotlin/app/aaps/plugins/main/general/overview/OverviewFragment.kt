@@ -532,7 +532,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     @Volatile private var cachedGraphCarbs: List<Pair<Long, Double>> = emptyList()
 
     private fun updateGraph() {
-        if (!isAdded || _binding == null) return
+        if (!isAdded || _binding == null || isTreatmentDialogOpen) return
         handler.post {
             try {
                 val nowBg = dateUtil.now()
@@ -1160,7 +1160,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val contentWidth = (contentRight - contentLeft).toFloat()
 
                         if (maxX > minX && contentWidth > 0f) {
-                            val treatOverlay = android.widget.FrameLayout(requireContext()).apply {
+                            val treatOverlay = object : android.widget.FrameLayout(requireContext()) {
+                                override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                                    parent?.requestDisallowInterceptTouchEvent(true)
+                                    return super.dispatchTouchEvent(ev)
+                                }
+                            }.apply {
                                 tag = "mdi_treatment_label_overlay"
                                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                                 isClickable = false
@@ -1472,6 +1477,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val stepVal = if (state.isBolus) 0.5 else 1.0
                 val initVal = state.editNewAmt.coerceIn(minVal, maxVal)
                 val fmt = if (state.isBolus) java.text.DecimalFormat("0.0") else java.text.DecimalFormat("0")
+                val defaultStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", initVal) else initVal.toInt().toString()
 
                 val editDlg = androidx.appcompat.app.AlertDialog.Builder(act)
                     .setTitle("Edit $titleBase")
@@ -1498,6 +1504,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     text = if (state.isBolus) "U" else "g"
                     textSize = 18f
                     setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.WHITE)
                     setPadding(rh.dpToPx(8), 0, 0, 0)
                 }
                 box.addView(picker)
@@ -1510,57 +1517,80 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 okBtn?.setTextColor(accent)
                 editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
 
-                picker.setParams(initVal, minVal, maxVal, stepVal, fmt, false, okBtn, object : android.text.TextWatcher {
-                    override fun afterTextChanged(s: android.text.Editable) {}
+                val pickerWatcher = object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable) {
+                        if (s.isEmpty()) return
+                        val typed = app.aaps.core.interfaces.utils.SafeParse.stringToDouble(s.toString())
+                        if (typed > maxVal) {
+                            picker.value = initVal
+                            ToastUtils.warnToast(act, if (state.isBolus) "Enter ${minVal}U - ${maxVal}U" else "Enter 1g - 300g")
+                        }
+                    }
                     override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-                })
+                }
+
+                picker.setParams(initVal, minVal, maxVal, stepVal, fmt, false, okBtn, pickerWatcher)
                 picker.value = initVal
 
-                fun syncAndValidatePicker(vg: ViewGroup): Double? {
-                    var innerEt: android.widget.EditText? = null
-                    for (i in 0 until vg.childCount) {
-                        val c = vg.getChildAt(i)
-                        if (c is android.widget.EditText) { innerEt = c; break }
+                fun formatAndValidateOnConfirm(editText: android.widget.EditText?): Double? {
+                    val raw = editText?.text?.toString()?.trim() ?: ""
+                    val parsed = if (raw.isEmpty() || raw == "-" || raw == "." || raw == "-.") {
+                        picker.value
+                    } else {
+                        app.aaps.core.interfaces.utils.SafeParse.stringToDouble(raw)
                     }
-                    val rawStr = innerEt?.text?.toString()?.trim()?.let { if (it.startsWith(".")) "0$it" else it } ?: ""
-                    val parsed = if (rawStr.isEmpty()) picker.value else (rawStr.toDoubleOrNull() ?: 0.0)
-                    if (parsed < minVal || parsed > maxVal) {
-                        ToastUtils.warnToast(act, if (state.isBolus) "Enter ${minVal}U - ${maxVal}U" else "Enter 1g - 300g")
+                    if (parsed <= 0.0 || parsed < minVal || parsed > maxVal) {
+                        ToastUtils.warnToast(act, if (state.isBolus) "Enter ${minVal}U - ${maxVal}U (use DELETE to remove)" else "Enter 1g - 300g (use DELETE to remove)")
                         return null
                     }
-                    return if (state.isBolus) {
+                    val validVal = if (state.isBolus) {
                         val rem = kotlin.math.abs((parsed * 2.0) - kotlin.math.round(parsed * 2.0))
                         if (rem > 0.01) {
                             ToastUtils.warnToast(act, "Please enter in 0.5U increments")
-                            null
-                        } else {
-                            kotlin.math.round(parsed * 2.0) / 2.0
+                            return null
                         }
+                        kotlin.math.round(parsed * 2.0) / 2.0
                     } else {
                         kotlin.math.round(parsed)
                     }
+                    val formatted = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", validVal) else validVal.toInt().toString()
+                    picker.currentValue = validVal
+                    if (kotlin.math.abs(picker.value - validVal) > 0.001) {
+                        picker.value = validVal
+                    }
+                    if (editText != null && editText.text.toString() != formatted) {
+                        editText.setText(formatted)
+                    }
+                    return validVal
                 }
 
+                var innerEditTextRef: android.widget.EditText? = null
                 fun bindPickerInnerEdit(vg: ViewGroup) {
                     for (i in 0 until vg.childCount) {
                         val c = vg.getChildAt(i)
                         if (c is android.widget.EditText) {
+                            innerEditTextRef = c
                             c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
+                            c.setTextColor(Color.WHITE)
                             c.setSelectAllOnFocus(true)
                             c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                             c.setOnClickListener { c.selectAll() }
+                            c.setOnLongClickListener {
+                                picker.currentValue = initVal
+                                picker.value = initVal
+                                if (c.text.toString() != defaultStr) {
+                                    c.setText(defaultStr)
+                                }
+                                c.post { c.selectAll() }
+                                ToastUtils.okToast(act, "Reset to $defaultStr${if (state.isBolus) "U" else "g"}")
+                                true
+                            }
                             c.setOnFocusChangeListener { _, hasFocus ->
                                 if (hasFocus) {
                                     c.post { c.selectAll() }
                                 } else {
-                                    val v = syncAndValidatePicker(picker)
-                                    if (v != null) {
-                                        picker.currentValue = v
-                                        picker.value = v
-                                        val fStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", v) else v.toInt().toString()
-                                        if (c.text.toString() != fStr) c.setText(fStr)
-                                    }
+                                    formatAndValidateOnConfirm(c)
                                 }
                             }
                             c.setOnEditorActionListener { v, actionId, event ->
@@ -1569,19 +1599,32 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                                     (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                                 if (isConfirm && v is android.widget.EditText) {
-                                    val valid = syncAndValidatePicker(picker)
-                                    if (valid != null) {
-                                        picker.currentValue = valid
-                                        picker.value = valid
-                                        val fStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", valid) else valid.toInt().toString()
-                                        if (v.text.toString() != fStr) v.setText(fStr)
-                                        val imm = androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
-                                        imm?.hideSoftInputFromWindow(v.windowToken, 0)
-                                        v.clearFocus()
-                                    }
+                                    formatAndValidateOnConfirm(v)
+                                    val imm = androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
+                                    imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                                    v.clearFocus()
                                     true
                                 } else false
                             }
+                            c.addTextChangedListener(object : android.text.TextWatcher {
+                                override fun afterTextChanged(s: android.text.Editable) {
+                                    val raw = s.toString().trim()
+                                    if (raw.isEmpty()) {
+                                        if (!c.hasFocus()) c.setText(defaultStr)
+                                        return
+                                    }
+                                    if (raw == "-" || raw == "." || raw == "-.") return
+                                    val typed = app.aaps.core.interfaces.utils.SafeParse.stringToDouble(raw)
+                                    if (c.hasFocus()) {
+                                        picker.currentValue = typed
+                                    } else if (kotlin.math.abs(picker.value - typed) > 0.001) {
+                                        picker.value = typed
+                                    }
+                                }
+                                override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                                override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+                            })
+                            if (c.text.isNullOrBlank()) c.setText(defaultStr)
                         } else if (c is ViewGroup) {
                             bindPickerInnerEdit(c)
                         }
@@ -1590,11 +1633,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 bindPickerInnerEdit(picker)
 
                 okBtn?.setOnClickListener {
-                    val finalVal = syncAndValidatePicker(picker) ?: return@setOnClickListener
+                    val finalVal = formatAndValidateOnConfirm(innerEditTextRef) ?: return@setOnClickListener
                     editDlg.dismiss()
                     showUniformTreatmentDialog(state.copy(step = 3, editNewAmt = finalVal))
                 }
             }
+
             else -> {
                 val timeStr = dateUtil.timeString(state.itemTs)
                 val oldStr = if (state.isBolus) "${decimalFormatter.to2Decimal(state.itemAmt)} U" else "${state.itemAmt.toInt()} g"
