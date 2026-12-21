@@ -141,7 +141,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     @Volatile private var currentMdiBasalRate: Double = 0.0
     private var isTreatmentDialogOpen: Boolean = false
     private var statsSpanDays: Int = 1
-    private var statsOffsetPeriods: Int = 0
     private var statsPageIdx: Int = 0
     private data class SavedTreatmentDialog(
         val step: Int,
@@ -2031,8 +2030,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val spanOptions = listOf(1, 7, 14, 30, 90)
         val days = statsSpanDays.coerceIn(1, 90)
         val spanMs = days * 24 * 3600_000L
-        val nowMs = dateUtil.now()
-        val endMs = nowMs - (statsOffsetPeriods * spanMs)
+        val endMs = dateUtil.now()
         val startMs = endMs - spanMs
 
         handler.post {
@@ -2099,59 +2097,40 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val dVal = days.toDouble()
                 val avgBolusDay = (ultraSum + rapidSum + regularSum) / dVal; val avgCarbsDay = totCarbs / dVal
                 val avgUltraDay = ultraSum / dVal; val avgRapidDay = rapidSum / dVal; val avgRegularDay = regularSum / dVal
-                val fmtDate = java.text.SimpleDateFormat("MMM d", java.util.Locale.US)
-                val periodTitle = if (statsOffsetPeriods == 0) (if (days == 1) "Last 24h" else "Last ${days}d") else "${fmtDate.format(java.util.Date(startMs))} - ${fmtDate.format(java.util.Date(endMs))}"
 
                 runOnUiThread {
                     val container = _binding?.mdiStatsDashboard ?: return@runOnUiThread
                     val c = context ?: return@runOnUiThread
                     container.removeAllViews()
-                    val cardBg = Color.parseColor("#1E242B"); val subTxt = Color.parseColor("#90A4AE")
+                    val cardBg = Color.parseColor("#1E242B"); val subTxt = Color.parseColor("#B0BEC5")
                     val greenCol = Color.parseColor("#00C853"); val orangeCol = Color.parseColor("#FF9800")
                     val redCol = Color.parseColor("#FF5252"); val blueCol = Color.parseColor("#29B6F6")
                     val navBar = android.widget.LinearLayout(c).apply {
                         orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
-                        setPadding(rh.dpToPx(6), rh.dpToPx(5), rh.dpToPx(6), rh.dpToPx(5)); setBackgroundColor(cardBg)
-                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(5) }
+                        setPadding(rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4)); setBackgroundColor(cardBg)
+                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(4) }
                     }
-                    fun navBtn(txt: String, onClick: () -> Unit) = TextView(c).apply {
-                        text = txt; textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE)
-                        gravity = android.view.Gravity.CENTER; setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4)); setOnClickListener { onClick() }
+                    for (d in spanOptions) {
+                        val isSel = (d == statsSpanDays)
+                        navBar.addView(TextView(c).apply {
+                            text = if (d == 1) "24h" else "${d}d"
+                            textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD)
+                            setTextColor(if (isSel) blueCol else Color.WHITE)
+                            gravity = android.view.Gravity.CENTER
+                            setPadding(0, rh.dpToPx(4), 0, rh.dpToPx(4))
+                            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                            setOnClickListener { if (statsSpanDays != d) { statsSpanDays = d; updateMdiStatsDashboard() } }
+                        })
                     }
-                    navBar.addView(navBtn("‹") { if ((statsOffsetPeriods + 1) * days <= 90) { statsOffsetPeriods++; updateMdiStatsDashboard() } })
-                    navBar.addView(TextView(c).apply {
-                        text = "$periodTitle  ▾"; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD)
-                        setTextColor(if (statsOffsetPeriods > 0) Color.parseColor("#81D4FA") else Color.WHITE)
-                        gravity = android.view.Gravity.CENTER
-                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                        setOnClickListener { anchor ->
-                            val popup = android.widget.PopupMenu(c, anchor)
-                            spanOptions.forEachIndexed { idx, d ->
-                                val label = if (d == 1) "Last 24h" else "Last ${d}d"
-                                val titleSpan: CharSequence = if (d == statsSpanDays) {
-                                    app.aaps.core.utils.HtmlHelper.fromHtml("<font color='#29B6F6'><b>✓ $label</b></font>")
-                                } else {
-                                    label
-                                }
-                                popup.menu.add(0, idx, idx, titleSpan)
-                            }
-                            popup.setOnMenuItemClickListener { item ->
-                                statsSpanDays = spanOptions[item.itemId]; statsOffsetPeriods = 0; updateMdiStatsDashboard(); true
-                            }
-                            popup.show()
-                        }
-                    })
-                    navBar.addView(navBtn("›") { if (statsOffsetPeriods > 0) { statsOffsetPeriods--; updateMdiStatsDashboard() } }.apply { alpha = if (statsOffsetPeriods > 0) 1f else 0.3f })
-                    navBar.addView(navBtn("›|") { if (statsOffsetPeriods > 0) { statsOffsetPeriods = 0; updateMdiStatsDashboard() } }.apply { alpha = if (statsOffsetPeriods > 0) 1f else 0.3f })
                     val infoBtn = android.widget.LinearLayout(c).apply {
-                        gravity = android.view.Gravity.CENTER; setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
+                        gravity = android.view.Gravity.CENTER; setPadding(rh.dpToPx(8), rh.dpToPx(4), rh.dpToPx(8), rh.dpToPx(4))
                         addView(android.widget.ImageView(c).apply { setImageDrawable(OverviewMenusImpl.createCrispInfoIconDrawable(Color.WHITE, rh.dpToPx(1.5f).toFloat())); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER }, android.widget.LinearLayout.LayoutParams(rh.dpToPx(18), rh.dpToPx(18)))
                         setOnClickListener {
                             val hHtml = "<b>【統計ダッシュボード ガイド】</b><br/><br/>" +
                                 "<b>■ 1ページ目（血糖コントロール）</b><br/>" +
                                 "・<b>Avg BG</b>：選択期間の平均血糖値と測定回数<br/>" +
                                 "・<b>TIR</b>：設定目標範囲内の達成率（%）と高値・低値割合<br/>" +
-                                "・<b>CV / SD</b>：血糖変動係数（36%以下が安定目安）と標準偏差<br/>" +
+                                "・<b>CV / SD</b>：血糖変動係数（36%以下目安）と標準偏差<br/>" +
                                 "・<b>GMI / GRI</b>：推定HbA1c（%）と低高血糖リスク指標（0〜100）<br/><br/>" +
                                 "<b>■ 2ページ目（インスリン・食事・達成記録）</b><br/>" +
                                 "・<b>Insulin Mix</b>：Ultra / Rapid / Regular の1日平均内訳（U/d）<br/>" +
@@ -2159,76 +2138,63 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 "・<b>Highs / Lows</b>：目標上限超え・下限未満の測定回数<br/>" +
                                 "・<b>TIR Streak</b>：現在の目標範囲の連続達成時間<br/><br/>" +
                                 "<b>■ 操作方法</b><br/>" +
-                                "・下部の <b>● ○</b> タップまたは横スワイプでページ切替<br/>" +
-                                "・中央の <b>Last 24h ▾</b> で集計期間を選択（24h〜90d）<br/>" +
-                                "・<b>‹ / ›</b> で過去の期間（日付範囲表示）へ移動、<b>›|</b> で最新へ復帰"
+                                "・上部の <b>24h / 7d / 14d / 30d / 90d</b> を直接タップして集計期間を切替<br/>" +
+                                "・下部の <b>●   ○</b> タップまたは横スワイプでページ切替"
                             androidx.appcompat.app.AlertDialog.Builder(c).setTitle("統計ダッシュボード ガイド").setMessage(app.aaps.core.utils.HtmlHelper.fromHtml(hHtml)).setPositiveButton("Close", null).show()
                         }
                     }
                     navBar.addView(infoBtn); container.addView(navBar)
+
                     fun makeCard(title: String, leftText: String, leftColor: Int, leftSize: Float, rightLines: List<Pair<String, Int>>) = android.widget.LinearLayout(c).apply {
-                        orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(cardBg); setPadding(rh.dpToPx(10), rh.dpToPx(8), rh.dpToPx(10), rh.dpToPx(8))
+                        orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(cardBg); setPadding(rh.dpToPx(8), rh.dpToPx(5), rh.dpToPx(8), rh.dpToPx(5))
                         layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = rh.dpToPx(2); marginEnd = rh.dpToPx(2) }
-                        addView(TextView(c).apply { text = title; textSize = 12f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
-                        val body = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, rh.dpToPx(4), 0, 0) }
-                        body.addView(TextView(c).apply { text = leftText; textSize = leftSize; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(leftColor); layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f) })
-                        val rightCol = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.END; layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f) }
-                        for ((rTxt, rCol) in rightLines) rightCol.addView(TextView(c).apply { text = rTxt; textSize = 11.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(rCol); gravity = android.view.Gravity.END })
+                        addView(TextView(c).apply { text = title; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
+                        val body = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, rh.dpToPx(2), 0, 0) }
+                        body.addView(TextView(c).apply { text = leftText; textSize = leftSize; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(leftColor); layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f) })
+                        val rightCol = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.VERTICAL; gravity = android.view.Gravity.END; layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f) }
+                        for ((rTxt, rCol) in rightLines) rightCol.addView(TextView(c).apply { text = rTxt; textSize = 13.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(rCol); gravity = android.view.Gravity.END })
                         body.addView(rightCol); addView(body)
                     }
+                    val pageW = container.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - rh.dpToPx(8))
                     val dotsBar = TextView(c).apply {
                         text = if (statsPageIdx == 0) "●   ○" else "○   ●"
-                        textSize = 14f; setTextColor(blueCol); gravity = android.view.Gravity.CENTER
-                        setPadding(0, rh.dpToPx(6), 0, rh.dpToPx(4))
+                        textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(blueCol); gravity = android.view.Gravity.CENTER
+                        setBackgroundColor(cardBg); setPadding(0, rh.dpToPx(5), 0, rh.dpToPx(5))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = rh.dpToPx(4) }
                     }
                     val pager = object : android.widget.HorizontalScrollView(c) {
                         var downX = 0f
-                        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-                            parent?.requestDisallowInterceptTouchEvent(true)
-                            return super.dispatchTouchEvent(ev)
-                        }
+                        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { parent?.requestDisallowInterceptTouchEvent(true); return super.dispatchTouchEvent(ev) }
                         override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean { if (ev.action == android.view.MotionEvent.ACTION_DOWN) downX = ev.x; return super.onInterceptTouchEvent(ev) }
                         override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
                             if (ev.action == android.view.MotionEvent.ACTION_UP) {
                                 val dx = ev.x - downX
                                 if (kotlin.math.abs(dx) > rh.dpToPx(35)) statsPageIdx = if (dx < 0) 1 else 0
-                                smoothScrollTo(if (statsPageIdx == 1) width else 0, 0)
+                                smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
                                 dotsBar.text = if (statsPageIdx == 0) "●   ○" else "○   ●"; return true
                             }
                             return super.onTouchEvent(ev)
                         }
                     }.apply { isHorizontalScrollBarEnabled = false }
-                    val pagesRow = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
-                    container.post {
-                        val pageW = container.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
-                        dotsBar.setOnClickListener {
-                            statsPageIdx = 1 - statsPageIdx
-                            pager.smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
-                            dotsBar.text = if (statsPageIdx == 0) "●   ○" else "○   ●"
-                        }
-                        fun buildPage(r1c1: View, r1c2: View, r2c1: View, r2c2: View) = android.widget.LinearLayout(c).apply {
-                            orientation = android.widget.LinearLayout.VERTICAL; layoutParams = android.widget.LinearLayout.LayoutParams(pageW, ViewGroup.LayoutParams.WRAP_CONTENT)
-                            addView(android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(5) }; addView(r1c1); addView(r1c2) })
-                            addView(android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(r2c1); addView(r2c2) })
-                        }
-                        val page1 = buildPage(
-                            makeCard("Avg BG", avgDisplay, greenCol, 22f, listOf((if (isMgdl) "mg/dL" else "mmol/L") to subTxt, "($count)" to subTxt)),
-                            makeCard("TIR (${tirLowMgdl.toInt()}-${tirHighMgdl.toInt()})", "${tirPct}%", greenCol, 22f, listOf("High ${highPct}%" to orangeCol, "Low ${lowPct}%" to redCol)),
-                            makeCard("CV / SD", if (count > 1) String.format(java.util.Locale.US, "%.1f%%", cvPct) else "--", if (cvPct <= 36.0) greenCol else orangeCol, 21f, listOf(sdDisplay to subTxt, "Target ≤36%" to subTxt)),
-                            makeCard("GMI / GRI", if (count > 0) String.format(java.util.Locale.US, "%.1f%%", gmiVal) else "--", Color.WHITE, 21f, listOf("Est. HbA1c" to subTxt, "GRI: $griVal" to (if (griVal <= 20) greenCol else orangeCol)))
-                        )
-                        val page2 = buildPage(
-                            makeCard("Insulin Mix (U/d)", "${decimalFormatter.to1Decimal(avgBolusDay)}U", blueCol, 21f, listOf("U: ${decimalFormatter.to1Decimal(avgUltraDay)}U" to Color.parseColor("#4FC3F7"), "R: ${decimalFormatter.to1Decimal(avgRapidDay)} / Reg: ${decimalFormatter.to1Decimal(avgRegularDay)}" to Color.parseColor("#B3E5FC"))),
-                            makeCard("Avg Carb / Bolus", "${avgCarbsDay.toInt()}g", Color.parseColor("#FF7043"), 21f, listOf("per day" to subTxt, "💉 ${decimalFormatter.to1Decimal(avgBolusDay)} U/d" to blueCol)),
-                            makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
-                            makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
-                        )
-                        pagesRow.addView(page1); pagesRow.addView(page2); pager.addView(pagesRow); container.addView(pager)
-                        if (statsPageIdx == 1) pager.post { pager.scrollTo(pageW, 0) }
+                    dotsBar.setOnClickListener {
+                        statsPageIdx = 1 - statsPageIdx
+                        pager.smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
+                        dotsBar.text = if (statsPageIdx == 0) "●   ○" else "○   ●"
                     }
-                }
-            } catch (_: Exception) {}
-        }
-    }
-}
-
+                    fun buildPage(r1c1: View, r1c2: View, r2c1: View, r2c2: View) = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL; layoutParams = android.widget.LinearLayout.LayoutParams(pageW, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        addView(android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(4) }; addView(r1c1); addView(r1c2) })
+                        addView(android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(r2c1); addView(r2c2) })
+                    }
+                    val page1 = buildPage(
+                        makeCard("Avg BG", avgDisplay, greenCol, 22f, listOf((if (isMgdl) "mg/dL" else "mmol/L") to subTxt, "($count)" to subTxt)),
+                        makeCard("TIR (${tirLowMgdl.toInt()}-${tirHighMgdl.toInt()})", "${tirPct}%", greenCol, 22f, listOf("High ${highPct}%" to orangeCol, "Low ${lowPct}%" to redCol)),
+                        makeCard("CV / SD", if (count > 1) String.format(java.util.Locale.US, "%.1f%%", cvPct) else "--", if (cvPct <= 36.0) greenCol else orangeCol, 21f, listOf(sdDisplay to subTxt, "Target ≤36%" to subTxt)),
+                        makeCard("GMI / GRI", if (count > 0) String.format(java.util.Locale.US, "%.1f%%", gmiVal) else "--", Color.WHITE, 21f, listOf("Est. HbA1c" to subTxt, "GRI: $griVal" to (if (griVal <= 20) greenCol else orangeCol)))
+                    )
+                    val page2 = buildPage(
+                        makeCard("Insulin Mix (U/d)", "${decimalFormatter.to1Decimal(avgBolusDay)}U", blueCol, 21f, listOf("U: ${decimalFormatter.to1Decimal(avgUltraDay)}U" to Color.parseColor("#4FC3F7"), "R:${decimalFormatter.to1Decimal(avgRapidDay)} / Reg:${decimalFormatter.to1Decimal(avgRegularDay)}" to Color.parseColor("#B3E5FC"))),
+                        makeCard("Avg Carb / Bolus", "${avgCarbsDay.toInt()}g", Color.parseColor("#FF7043"), 21f, listOf("per day" to subTxt, "💉 ${decimalFormatter.to1Decimal(avgBolusDay)} U/d" to blueCol)),
+                        makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
+                        makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
+                    )
