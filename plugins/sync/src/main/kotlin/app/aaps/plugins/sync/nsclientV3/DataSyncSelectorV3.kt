@@ -340,8 +340,32 @@ private val bolusSyncMutex = kotlinx.coroutines.sync.Mutex()
                   }
                   b.id != maxId -> {
                       if (bolusNotes.contains("(MDI)")) {
-                          aapsLogger.info(LTag.NSCLIENT, "Skipping individual MDI Bolus update: $maxId ($bolusNotes)")
-                          confirmLastBolusIdIfGreater(maxId)
+                          val mixTag = Regex("""#mix_\d+""").find(bolusNotes)?.value
+                          if (mixTag != null) {
+                              val siblings = persistenceLayer.getBolusesFromTimeToTime(b.timestamp - 600_000L, b.timestamp + 600_000L, false)
+                                  .filter { it.isValid && (it.notes ?: "").contains(mixTag) }
+                              val primaryNsMember = siblings.firstOrNull { it.ids.nightscoutId != null }
+                              val foundNsId = primaryNsMember?.ids?.nightscoutId ?: mixNsIdMap[mixTag]
+                              if (foundNsId != null && siblings.isNotEmpty()) {
+                                  val ordered = siblings.sortedBy { s ->
+                                      val l = s.icfg?.insulinLabel ?: (s.notes ?: "")
+                                      when { l.contains("Ultra-Rapid", true) -> 0; l.contains("Regular", true) -> 2; l.contains("Rapid", true) -> 1; else -> 3 }
+                                  }
+                                  val remDetail = ordered.joinToString(" + ") { s ->
+                                      val clean = (s.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").removeSuffix(" (MDI)").trim()
+                                      "${s.icfg?.insulinLabel ?: clean} ${String.format(java.util.Locale.US, "%.1f", s.amount)}U"
+                                  }
+                                  val resolvedIds = (primaryNsMember?.ids ?: b.ids.copy()).apply { nightscoutId = foundNsId }
+                                  val upd = ordered.first().copy(id = primaryNsMember?.id ?: b.id, timestamp = siblings.maxOf { it.timestamp }, amount = siblings.sumOf { it.amount }, notes = remDetail, icfg = null, ids = resolvedIds).apply { isValid = true }
+                                  if (activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(upd, maxId), "$startId/$lastDbId") == true) confirmLastBolusIdIfGreater(maxId) else return
+                              } else confirmLastBolusIdIfGreater(maxId)
+                          } else if (b.ids.nightscoutId != null) {
+                              val cleanNote = bolusNotes.removeSuffix(" (MDI)").trim()
+                              val lbl = b.icfg?.insulinLabel ?: cleanNote
+                              val detail = if (lbl.isNotBlank()) "$lbl ${String.format(java.util.Locale.US, "%.1f", b.amount)}U" else ""
+                              val upd = b.copy(notes = detail, icfg = null).apply { isValid = true }
+                              if (activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(upd, maxId), "$startId/$lastDbId") == true) confirmLastBolusIdIfGreater(maxId) else return
+                          } else confirmLastBolusIdIfGreater(maxId)
                       } else if (b.ids.nightscoutId != null) {
                           val updated = activePlugin.activeNsClient?.nsUpdate("treatments", DataSyncSelector.PairBolus(b, maxId), "$startId/$lastDbId") == true
                           if (updated) confirmLastBolusIdIfGreater(maxId) else return
