@@ -41,8 +41,11 @@
 * **数値ラベル・▲マーカー描画＆画面回転対応（825〜1100行目付近 / `GraphData.kt`）**
   * `GraphData.kt` 側の旧 `PointsWithLabelGraphSeries`（小さな▲）は描画を停止し、大小2重表示を解消。
   * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`、ラベルと重ならない `18dp` オフセット配置）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時は `onConfigurationChanged`（`80ms` 遅延＋キャッシュ先行 `drawGraphOnUi()` 描画）により回転直後から待ち時間なしで即時応答する。
-  * **▲マーカー操作機能（グラフ本体の長押し時間軸切替と競合しない短押し1段階削除フロー）**：
-    * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）・`Delete this treatment?` を持つ AAPS 標準の `OKDialog`（タイトル：`Bolus` / `Carbs`）を表示。`OK` を押すと AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除される。
+  * * **▲マーカー操作機能（グラフ本体の長押し時間軸切替と競合しない短押し編集・削除フロー）**：
+    * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）を表示するダイアログから **`EDIT` / `DELETE` / `CANCEL`** を選択可能。
+      * **`EDIT`（修正）**：自動全選択された数値入力画面（`0.5U` 刻み／`g` 整数、`0.0` 入力時はオレンジ警告トーストでブロック）を経て、AAPS 標準 `OKDialog`（`CANCEL` / `OK`）確認後に同一タイムスタンプ・製剤のまま AAPS DB と Nightscout（Day to Day 集計および Treatments 一覧）を上書き更新する。
+      * **`DELETE`（削除）**：AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除する。
+
     * **画面回転維持**：表示中のダイアログ状態（`SavedTreatmentDialog`）を `onSaveInstanceState` / `onViewCreated` で保持・復元し、回転時も閉じないように維持。
 * **グラフ下部 MDI 統計ダッシュボード（`updateMdiStatsDashboard()` / `overview_fragment.xml`）**：
   * **1タップ期間ナビゲーション**：`24h`（デフォルト）・`7d`・`14d`・`30d`・`90d` の横並び直接タップ切替バー（選択中はテーマ水色 `#29B6F6` 太字強調）と、右端に他画面と統一サイズの白い丸囲み `i` ガイドアイコン（`OverviewMenusImpl.createCrispInfoIconDrawable`、`18dp`、日本語解説・閉じるボタン `Close`）を配置。
