@@ -427,7 +427,15 @@ class XdripPlugin @Inject constructor(
                     val tag = match.value
                     touchedMixTags.add(tag)
                     val memberMap = xdripMixCache.getOrPut(tag) { LinkedHashMap() }
-                    memberMap[bp.value.id] = bp.value
+                    if (bp.value.isValid) {
+                        // 同一インスリン種別（カテゴリ）の古いキャッシュがあれば置き換える
+                        val cat = categoryOrder(bp.value)
+                        val staleIds = memberMap.values.filter { categoryOrder(it) == cat && it.id != bp.value.id }.map { it.id }
+                        staleIds.forEach { memberMap.remove(it) }
+                        memberMap[bp.value.id] = bp.value
+                    } else {
+                        memberMap.remove(bp.value.id)
+                    }
                 } else {
                     singleBoluses.add(bp)
                 }
@@ -435,16 +443,16 @@ class XdripPlugin @Inject constructor(
 
             for (tag in touchedMixTags) {
                 val memberMap = xdripMixCache[tag] ?: continue
-                val allMembers = memberMap.values.toList()
-                val validItems = allMembers.filter { it.isValid }
-                val rep = (validItems.ifEmpty { allMembers }).first()
-                val baseJson = rep.toJson(true, dateUtil)
-                val targetTs = (validItems.ifEmpty { allMembers }).maxOf { it.timestamp }
-                val uid = "mdi_${tag.removePrefix("#")}"
+                val validItems = memberMap.values.filter { it.isValid }
                 if (validItems.isEmpty()) {
+                    xdripMixCache.remove(tag)
                     // 全件削除時はxDrip+へ送信しない（xDrip+側でのメモ再登録・NSへの復活防止）
                 } else {
                     val ordered = validItems.sortedBy { categoryOrder(it) }
+                    val rep = ordered.first()
+                    val baseJson = rep.toJson(true, dateUtil)
+                    val targetTs = ordered.minOf { it.timestamp }
+                    val uid = "mdi_${tag.removePrefix("#")}"
                     val breakdownNote = ordered.joinToString(" + ") { b ->
                         val rawLbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus")
                         val xdripName = mapToXdripName(rawLbl)
