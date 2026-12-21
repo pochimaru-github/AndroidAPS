@@ -307,13 +307,19 @@ class XdripPlugin @Inject constructor(
         }
     }
 
+    private val xdripSendExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+
     override fun sendToXdrip(collection: String, dataPairs: List<DataSyncSelector.DataPair>, progress: String) {
-        scope.launch {
-            when (collection) {
-                "entries"    -> sendEntries(dataPairs = dataPairs, progress = progress)
-                "food"       -> sendFood(dataPairs = dataPairs, progress = progress)
-                "treatments" -> sendTreatments(dataPairs = dataPairs, progress = progress)
-                else         -> error("Invalid collection")
+        xdripSendExecutor.execute {
+            try {
+                when (collection) {
+                    "entries"    -> sendEntries(dataPairs = dataPairs, progress = progress)
+                    "food"       -> sendFood(dataPairs = dataPairs, progress = progress)
+                    "treatments" -> sendTreatments(dataPairs = dataPairs, progress = progress)
+                    else         -> error("Invalid collection")
+                }
+            } catch (e: Exception) {
+                aapsLogger.error(LTag.XDRIP, "sendToXdrip failed", e)
             }
         }
     }
