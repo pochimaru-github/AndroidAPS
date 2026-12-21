@@ -1399,7 +1399,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 "${decimalFormatter.to1Decimal(newVal)}U"
             )
             for (comp in companionBoluses) {
-                val touchedComp = comp.copy(amount = comp.amount).apply { isValid = true }
+                val touchedComp = comp.copy(amount = comp.amount, timestamp = comp.timestamp).apply { isValid = true }
                 chain = chain.flatMap {
                     persistenceLayer.insertOrUpdateBolus(
                         touchedComp,
