@@ -963,7 +963,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (sumAct > maxAct) maxAct = sumAct
                         curT += actStepMs
                     }
-                    val maxActScale = maxOf(0.001, maxAct)
+                    val refPeakAct4U = calcOrefActivity(4.0, 75.0, 75.0, 300.0)
+                    val maxActScale = maxOf(refPeakAct4U, maxAct)
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: (nowMs - 60_000L)
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                     if (firstBolusTs >= overviewData.fromTime) {
@@ -1383,7 +1384,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (newVal <= 0.0) return
         if (state.isBolus) {
             val origB = cachedGraphBoluses.firstOrNull { it.id == state.itemId } ?: return
-            val updatedBs = origB.copy(amount = newVal).apply { isValid = true }
+            val updatedBs = origB.copy(amount = newVal, timestamp = state.itemTs).apply { isValid = true }
             val mixTag = Regex("""#mix_\d+""").find(origB.notes ?: "")?.value
             val companionBoluses = if (mixTag != null) {
                 cachedGraphBoluses.filter { it.id != origB.id && it.isValid && (it.notes ?: "").contains(mixTag) }
@@ -1530,7 +1531,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
                 }
 
-                picker.setParams(initVal, minVal, maxVal, stepVal, fmt, false, okBtn, pickerWatcher)
+                picker.setParams(initVal, minVal, maxVal, stepVal, fmt, false, null, pickerWatcher)
                 picker.value = initVal
 
                 fun formatAndValidateOnConfirm(editText: android.widget.EditText?): Double? {
