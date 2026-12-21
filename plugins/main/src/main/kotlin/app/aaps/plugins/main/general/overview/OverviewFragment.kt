@@ -2166,10 +2166,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     val dx = ev.x - downX
                                     if (kotlin.math.abs(dx) > rh.dpToPx(25)) {
                                         statsPageIdx = if (dx < 0) 1 else 0
+                                        pager.smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
+                                        text = if (statsPageIdx == 0) "●   ○" else "○   ●"
                                     } else {
-                                        statsPageIdx = 1 - statsPageIdx
+                                        performClick()
                                     }
-                                    performClick()
                                 }
                             }
                             return true
