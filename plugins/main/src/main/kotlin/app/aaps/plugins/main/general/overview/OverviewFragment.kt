@@ -896,7 +896,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 5 * 60 * 1000L
-                val maxIobScale = maxOf(4.0, baseIob, overviewData.maxIobValueFound)
+                val maxIobScale = maxOf(8.0, baseIob, overviewData.maxIobValueFound)
                 var peakIobVal = 0.0
                 val iobStartTs = if (boluses.isNotEmpty()) {
                     maxOf(overviewData.fromTime, boluses.minOfOrNull { it.timestamp } ?: nowMs)
@@ -2554,10 +2554,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (offsetDays > 0) {
                         val todayJumpBtn = TextView(c).apply {
                             text = "Today"
-                            textSize = 11.5f
+                            textSize = 14f
                             setTypeface(null, android.graphics.Typeface.BOLD)
-                            setTextColor(blueCol)
-                            setPadding(rh.dpToPx(8), rh.dpToPx(2), rh.dpToPx(8), rh.dpToPx(2))
+                            setTextColor(Color.WHITE)
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                setColor(Color.argb(65, 41, 182, 246))
+                                setStroke(rh.dpToPx(1), blueCol)
+                                cornerRadius = rh.dpToPx(6).toFloat()
+                            }
+                            setPadding(rh.dpToPx(12), rh.dpToPx(4), rh.dpToPx(12), rh.dpToPx(4))
                             layoutParams = android.widget.RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                                 addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
                                 addRule(android.widget.RelativeLayout.CENTER_VERTICAL)
@@ -2682,8 +2687,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     })
                     if (days > 1) {
                         p3Header.addView(TextView(c).apply {
-                            text = "■5-95% ■25-75% ─50%"
-                            textSize = 11f; setTextColor(subTxt)
+                            text = app.aaps.core.utils.HtmlHelper.fromHtml(
+                                "<font color='#4FC3F7'>░ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
+                            )
+                            textSize = 11f
                         })
                     }
                     page3.addView(p3Header)
@@ -2693,8 +2700,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             super.onDraw(canvas)
                             val w = width.toFloat(); val h = height.toFloat()
                             if (w <= 0f || h <= 0f) return
-                            val padL = rh.dpToPx(30).toFloat(); val padR = rh.dpToPx(14).toFloat()
-                            val padT = rh.dpToPx(8).toFloat(); val padB = rh.dpToPx(18).toFloat()
+                            val padL = rh.dpToPx(30).toFloat(); val padR = rh.dpToPx(16).toFloat()
+                            val padT = rh.dpToPx(6).toFloat(); val padB = rh.dpToPx(20).toFloat()
                             val cw = (w - padL - padR).coerceAtLeast(10f)
                             val ch = (h - padT - padB).coerceAtLeast(10f)
                             fun yOf(mg: Double) = padT + ch * (1f - (mg.coerceIn(0.0, yMaxChartMgdl) / yMaxChartMgdl).toFloat())
@@ -2703,7 +2710,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             canvas.drawRect(padL, yOf(tirHighMgdl), padL + cw, yOf(tirLowMgdl), tirPaint)
 
                             val gridPaint = android.graphics.Paint().apply { color = Color.argb(55, 255, 255, 255); strokeWidth = 1f }
-                            val lblPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = rh.dpToPx(9.5f).toFloat() }
+                            val lblPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = rh.dpToPx(10).toFloat() }
                             var gy = 0.0
                             while (gy <= yMaxChartMgdl + 0.1) {
                                 val py = yOf(gy)
@@ -2725,7 +2732,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 } else {
                                     String.format(java.util.Locale.US, "%02d:00", stepIdx * 6)
                                 }
-                                canvas.drawText(labelTxt, px, padT + ch + rh.dpToPx(13), lblPaint)
+                                canvas.drawText(labelTxt, px, h - rh.dpToPx(4), lblPaint)
                             }
 
                             val activeDaysCount = readings.map {
@@ -2841,13 +2848,22 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             }
                         }
                     }.apply {
-                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(128))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(112))
                     }
                     page3.addView(chartView)
 
                     val pagesRow = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(page1); addView(page2); addView(page3) }
                     pager.addView(pagesRow); container.addView(pager); container.addView(dotsBar)
-                    if (statsPageIdx > 0) pager.post { pager.scrollTo(pageW * statsPageIdx, 0) }
+                    if (statsPageIdx > 0) {
+                        val targetScrollX = pageW * statsPageIdx
+                        pager.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+                            override fun onPreDraw(): Boolean {
+                                pager.viewTreeObserver.removeOnPreDrawListener(this)
+                                pager.scrollTo(targetScrollX, 0)
+                                return true
+                            }
+                        })
+                    }
                 }
             } catch (_: Exception) {}
         }
