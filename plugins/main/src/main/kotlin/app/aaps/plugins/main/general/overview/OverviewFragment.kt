@@ -1398,14 +1398,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             )
             for (comp in companionBoluses) {
                 val touchedComp = comp.copy(amount = comp.amount).apply { isValid = true }
-                chain = chain.andThen(
+                chain = chain.flatMap {
                     persistenceLayer.insertOrUpdateBolus(
                         touchedComp,
                         app.aaps.core.data.ue.Action.BOLUS,
                         app.aaps.core.data.ue.Sources.Overview,
                         "${decimalFormatter.to1Decimal(comp.amount)}U"
                     )
-                )
+                }
             }
             disposable += chain.observeOn(aapsSchedulers.main)
                 .subscribe({
