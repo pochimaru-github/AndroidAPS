@@ -142,6 +142,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
     private var isTreatmentDialogOpen: Boolean = false
     private var statsSpanDays: Int = 1
     private var statsPageIdx: Int = 0
+    private var statsDateOffsetDays: Int = 0
     private data class SavedTreatmentDialog(
         val step: Int,
         val isBolus: Boolean,
@@ -2314,8 +2315,20 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val spanOptions = listOf(1, 7, 14, 30, 90)
         val days = statsSpanDays.coerceIn(1, 90)
         val spanMs = days * 24 * 3600_000L
-        val endMs = dateUtil.now()
-        val startMs = endMs - spanMs
+        val offsetDays = statsDateOffsetDays.coerceAtLeast(0)
+        val endMs = if (offsetDays == 0) {
+            dateUtil.now()
+        } else {
+            java.util.Calendar.getInstance().apply {
+                timeInMillis = dateUtil.now()
+                add(java.util.Calendar.DAY_OF_YEAR, -offsetDays)
+                set(java.util.Calendar.HOUR_OF_DAY, 23)
+                set(java.util.Calendar.MINUTE, 59)
+                set(java.util.Calendar.SECOND, 59)
+                set(java.util.Calendar.MILLISECOND, 999)
+            }.timeInMillis
+        }
+        val startMs = endMs - spanMs + (if (offsetDays == 0) 0L else 1L)
 
         handler.post {
             try {
@@ -2377,7 +2390,40 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         else -> rapidSum += b.amount
                     }
                 }
-                val totCarbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(startMs, endMs, true).sumOf { it.amount }
+                val carbsListStats = persistenceLayer.getCarbsFromTimeToTimeExpanded(startMs, endMs, true)
+                val totCarbs = carbsListStats.sumOf { it.amount }
+                val longActingStats = ArrayList<Triple<Long, String, Double>>()
+                try {
+                    for (m in persistenceLayer.javaClass.methods) {
+                        val pTypes = m.parameterTypes
+                        val isLong0 = pTypes.isNotEmpty() && (pTypes[0] == Long::class.javaPrimitiveType || pTypes[0] == java.lang.Long::class.java)
+                        val isLong1 = pTypes.size >= 2 && (pTypes[1] == Long::class.javaPrimitiveType || pTypes[1] == java.lang.Long::class.java)
+                        if (m.name.contains("TherapyEvent", ignoreCase = true) && isLong0 && isLong1) {
+                            val rawRes = when (pTypes.size) {
+                                2 -> m.invoke(persistenceLayer, startMs, endMs)
+                                3 -> if (pTypes[2] == Boolean::class.javaPrimitiveType || pTypes[2] == java.lang.Boolean::class.java) m.invoke(persistenceLayer, startMs, endMs, false) else null
+                                else -> null
+                            }
+                            val listRes = when (rawRes) {
+                                is List<*> -> rawRes
+                                is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                                is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                                else -> null
+                            }
+                            if (!listRes.isNullOrEmpty()) {
+                                for (ev in listRes.filterIsInstance<app.aaps.core.data.model.TE>()) {
+                                    val noteStr = ev.note ?: continue
+                                    if (noteStr.startsWith("Lantus:", true) || noteStr.startsWith("Tresiba:", true)) {
+                                        val name = noteStr.substringBefore(":").trim()
+                                        val u = noteStr.substringAfter(":").replace("U", "", true).trim().toDoubleOrNull() ?: 0.0
+                                        if (u > 0.0) longActingStats.add(Triple(ev.timestamp, name, u))
+                                    }
+                                }
+                                break
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
                 val dVal = days.toDouble()
                 val avgBolusDay = (ultraSum + rapidSum + regularSum) / dVal; val avgCarbsDay = totCarbs / dVal
                 val avgUltraDay = ultraSum / dVal; val avgRapidDay = rapidSum / dVal; val avgRegularDay = regularSum / dVal
@@ -2421,13 +2467,79 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 "・<b>Avg Carb / Bolus</b>：1日平均糖質（g/d）と追加インスリン（U/d）<br/>" +
                                 "・<b>Highs / Lows</b>：目標上限超え・下限未満の測定回数<br/>" +
                                 "・<b>TIR Streak</b>：現在の目標範囲の連続達成時間<br/><br/>" +
+                                "<b>■ 3ページ目（日内パターン / AGP）</b><br/>" +
+                                "・<b>24h 選択時</b>：対象日の血糖推移＋ボーラス（水色▲）・カーボ（橙▲）・持効型を表示<br/>" +
+                                "・<b>7d〜90d 選択時</b>：時間帯別の AGP パーセンタイル（5-95%帯・25-75%帯・中央値線）を表示<br/><br/>" +
                                 "<b>■ 操作方法</b><br/>" +
-                                "・上部の <b>24h / 7d / 14d / 30d / 90d</b> を直接タップして集計期間を切替<br/>" +
-                                "・下部の <b>●   ○</b> タップまたは横スワイプでページ切替"
+                                "・上部の <b>24h / 7d / 14d / 30d / 90d</b> で集計期間を切替<br/>" +
+                                "・<b>◀ 日付 ▶</b> で基準日を移動（日付タップで今日へ復帰）<br/>" +
+                                "・下部の <b>●   ○   ○</b> タップまたは横スワイプで3ページ切替"
                             androidx.appcompat.app.AlertDialog.Builder(c).setTitle("統計ダッシュボード ガイド").setMessage(app.aaps.core.utils.HtmlHelper.fromHtml(hHtml)).setPositiveButton("Close", null).show()
                         }
                     }
                     navBar.addView(infoBtn); container.addView(navBar)
+
+                    val dateFmt = java.text.SimpleDateFormat("MM/dd (E)", java.util.Locale.getDefault())
+                    val shortFmt = java.text.SimpleDateFormat("MM/dd", java.util.Locale.getDefault())
+                    val dateLabelStr = if (days == 1) {
+                        if (offsetDays == 0) "${dateFmt.format(java.util.Date(endMs))}  [Today]" else dateFmt.format(java.util.Date(endMs))
+                    } else {
+                        val sStr = shortFmt.format(java.util.Date(startMs))
+                        val eStr = shortFmt.format(java.util.Date(endMs))
+                        if (offsetDays == 0) "$sStr - $eStr  [Today]" else "$sStr - $eStr"
+                    }
+                    val dateNavBar = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        setPadding(rh.dpToPx(6), rh.dpToPx(3), rh.dpToPx(6), rh.dpToPx(3))
+                        setBackgroundColor(cardBg)
+                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(4) }
+                    }
+                    val prevDayBtn = TextView(c).apply {
+                        text = "◀"
+                        textSize = 15f
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setTextColor(blueCol)
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(rh.dpToPx(14), rh.dpToPx(2), rh.dpToPx(14), rh.dpToPx(2))
+                        setOnClickListener {
+                            statsDateOffsetDays += 1
+                            updateMdiStatsDashboard()
+                        }
+                    }
+                    val dateCenterTv = TextView(c).apply {
+                        text = dateLabelStr
+                        textSize = 13.5f
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setTextColor(if (offsetDays == 0) Color.WHITE else blueCol)
+                        gravity = android.view.Gravity.CENTER
+                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        setOnClickListener {
+                            if (statsDateOffsetDays != 0) {
+                                statsDateOffsetDays = 0
+                                updateMdiStatsDashboard()
+                            }
+                        }
+                    }
+                    val nextDayBtn = TextView(c).apply {
+                        text = "▶"
+                        textSize = 15f
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setTextColor(if (offsetDays > 0) blueCol else Color.parseColor("#546E7A"))
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(rh.dpToPx(14), rh.dpToPx(2), rh.dpToPx(14), rh.dpToPx(2))
+                        isEnabled = offsetDays > 0
+                        setOnClickListener {
+                            if (statsDateOffsetDays > 0) {
+                                statsDateOffsetDays = (statsDateOffsetDays - 1).coerceAtLeast(0)
+                                updateMdiStatsDashboard()
+                            }
+                        }
+                    }
+                    dateNavBar.addView(prevDayBtn)
+                    dateNavBar.addView(dateCenterTv)
+                    dateNavBar.addView(nextDayBtn)
+                    container.addView(dateNavBar)
 
                     fun makeCard(title: String, leftText: String, leftColor: Int, leftSize: Float, rightLines: List<Pair<String, Int>>) = android.widget.LinearLayout(c).apply {
                         orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(cardBg); setPadding(rh.dpToPx(8), rh.dpToPx(5), rh.dpToPx(8), rh.dpToPx(5))
@@ -2440,6 +2552,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         body.addView(rightCol); addView(body)
                     }
                     val pageW = container.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - rh.dpToPx(8))
+                    statsPageIdx = statsPageIdx.coerceIn(0, 2)
+                    fun dotsText(idx: Int) = when (idx) { 0 -> "●   ○   ○"; 1 -> "○   ●   ○"; else -> "○   ○   ●" }
                     var dotsRef: TextView? = null
                     val pager = object : android.widget.HorizontalScrollView(c) {
                         var downX = 0f
@@ -2448,9 +2562,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
                             if (ev.action == android.view.MotionEvent.ACTION_UP) {
                                 val dx = ev.x - downX
-                                if (kotlin.math.abs(dx) > rh.dpToPx(35)) statsPageIdx = if (dx < 0) 1 else 0
-                                smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
-                                dotsRef?.text = if (statsPageIdx == 0) "●   ○" else "○   ●"; return true
+                                if (kotlin.math.abs(dx) > rh.dpToPx(35)) {
+                                    statsPageIdx = if (dx < 0) (statsPageIdx + 1) % 3 else (statsPageIdx + 2) % 3
+                                }
+                                smoothScrollTo(pageW * statsPageIdx, 0)
+                                dotsRef?.text = dotsText(statsPageIdx); return true
                             }
                             return super.onTouchEvent(ev)
                         }
@@ -2464,9 +2580,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 android.view.MotionEvent.ACTION_UP -> {
                                     val dx = ev.x - downX
                                     if (kotlin.math.abs(dx) > rh.dpToPx(25)) {
-                                        statsPageIdx = if (dx < 0) 1 else 0
-                                        pager.smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
-                                        text = if (statsPageIdx == 0) "●   ○" else "○   ●"
+                                        statsPageIdx = if (dx < 0) (statsPageIdx + 1) % 3 else (statsPageIdx + 2) % 3
+                                        pager.smoothScrollTo(pageW * statsPageIdx, 0)
+                                        text = dotsText(statsPageIdx)
                                     } else {
                                         performClick()
                                     }
@@ -2475,16 +2591,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             return true
                         }
                     }.apply {
-                        text = if (statsPageIdx == 0) "●   ○" else "○   ●"
+                        text = dotsText(statsPageIdx)
                         textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(blueCol); gravity = android.view.Gravity.CENTER
                         setBackgroundColor(cardBg); setPadding(0, rh.dpToPx(5), 0, rh.dpToPx(5))
                         layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = rh.dpToPx(4) }
                     }
                     dotsRef = dotsBar
                     dotsBar.setOnClickListener {
-                        statsPageIdx = 1 - statsPageIdx
-                        pager.smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
-                        dotsBar.text = if (statsPageIdx == 0) "●   ○" else "○   ●"
+                        statsPageIdx = (statsPageIdx + 1) % 3
+                        pager.smoothScrollTo(pageW * statsPageIdx, 0)
+                        dotsBar.text = dotsText(statsPageIdx)
                     }
                     fun buildPage(r1c1: View, r1c2: View, r2c1: View, r2c2: View) = android.widget.LinearLayout(c).apply {
                         orientation = android.widget.LinearLayout.VERTICAL; layoutParams = android.widget.LinearLayout.LayoutParams(pageW, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -2518,9 +2634,140 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
                             makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
                         )
-                    val pagesRow = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(page1); addView(page2) }
+                    val yMaxChartMgdl = sp.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(150.0, 450.0)
+                    val page3 = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL
+                        setBackgroundColor(cardBg)
+                        setPadding(rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(pageW, ViewGroup.LayoutParams.MATCH_PARENT)
+                    }
+                    val p3Header = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                    }
+                    p3Header.addView(TextView(c).apply {
+                        text = if (days == 1) "Daily Pattern & Treatments (24h)" else "AGP Percentile Profile (${days}d)"
+                        textSize = 13.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE)
+                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    p3Header.addView(TextView(c).apply {
+                        text = if (days == 1) "▲Bolus ▲Carb Basal" else "■5-95% ■25-75% ─50%"
+                        textSize = 11f; setTextColor(subTxt)
+                    })
+                    page3.addView(p3Header)
+
+                    val chartView = object : View(c) {
+                        override fun onDraw(canvas: android.graphics.Canvas) {
+                            super.onDraw(canvas)
+                            val w = width.toFloat(); val h = height.toFloat()
+                            if (w <= 0f || h <= 0f) return
+                            val padL = rh.dpToPx(30).toFloat(); val padR = rh.dpToPx(8).toFloat()
+                            val padT = rh.dpToPx(10).toFloat(); val padB = rh.dpToPx(18).toFloat()
+                            val cw = (w - padL - padR).coerceAtLeast(10f)
+                            val ch = (h - padT - padB).coerceAtLeast(10f)
+                            fun yOf(mg: Double) = padT + ch * (1f - (mg.coerceIn(0.0, yMaxChartMgdl) / yMaxChartMgdl).toFloat())
+
+                            val tirPaint = android.graphics.Paint().apply { color = Color.argb(42, 0, 200, 83); style = android.graphics.Paint.Style.FILL }
+                            canvas.drawRect(padL, yOf(tirHighMgdl), padL + cw, yOf(tirLowMgdl), tirPaint)
+
+                            val gridPaint = android.graphics.Paint().apply { color = Color.argb(55, 255, 255, 255); strokeWidth = 1f }
+                            val lblPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = subTxt; textSize = rh.dpToPx(9).toFloat() }
+                            var gy = 0.0
+                            while (gy <= yMaxChartMgdl + 0.1) {
+                                val py = yOf(gy)
+                                canvas.drawLine(padL, py, padL + cw, py, gridPaint)
+                                lblPaint.textAlign = android.graphics.Paint.Align.RIGHT
+                                val yStr = if (isMgdl) gy.toInt().toString() else String.format(java.util.Locale.US, "%.0f", gy * Constants.MGDL_TO_MMOLL)
+                                canvas.drawText(yStr, padL - rh.dpToPx(3), py + rh.dpToPx(3), lblPaint)
+                                gy += 80.0
+                            }
+                            lblPaint.textAlign = android.graphics.Paint.Align.CENTER
+                            for (hr in listOf(0, 6, 12, 18, 24)) {
+                                val px = padL + cw * (hr / 24f)
+                                canvas.drawLine(px, padT, px, padT + ch, gridPaint)
+                                canvas.drawText(String.format(java.util.Locale.US, "%02d:00", hr), px, h - rh.dpToPx(3), lblPaint)
+                            }
+                            if (days == 1) {
+                                val spanSafe = (endMs - startMs).coerceAtLeast(1L).toFloat()
+                                fun xOfTs(ts: Long) = padL + cw * (((ts - startMs).coerceIn(0L, endMs - startMs)) / spanSafe)
+                                val linePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = rh.dpToPx(2).toFloat(); style = android.graphics.Paint.Style.STROKE }
+                                var prevX = -1f; var prevY = -1f
+                                for (r in sortedAsc) {
+                                    val mg = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
+                                    if (mg <= 0.0) continue
+                                    val px = xOfTs(r.timestamp); val py = yOf(mg)
+                                    linePaint.color = when { mg < tirLowMgdl -> redCol; mg > tirHighMgdl -> orangeCol; else -> greenCol }
+                                    if (prevX >= 0f && (px - prevX) < cw * 0.12f) canvas.drawLine(prevX, prevY, px, py, linePaint)
+                                    prevX = px; prevY = py
+                                }
+                                val markPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
+                                val markTxt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = rh.dpToPx(8.5f).toFloat(); textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true }
+                                val triR = rh.dpToPx(4).toFloat()
+                                for (b in bolusList.filter { it.amount > 0.0 }) {
+                                    val px = xOfTs(b.timestamp); val py = padT + ch * 0.16f
+                                    markPaint.color = blueCol; markTxt.color = blueCol
+                                    val path = android.graphics.Path().apply { moveTo(px, py - triR); lineTo(px - triR, py + triR); lineTo(px + triR, py + triR); close() }
+                                    canvas.drawPath(path, markPaint)
+                                    canvas.drawText("${decimalFormatter.to1Decimal(b.amount)}U", px, py - triR - 2f, markTxt)
+                                }
+                                for (cb in carbsListStats.filter { it.amount > 0.0 }) {
+                                    val px = xOfTs(cb.timestamp); val py = padT + ch * 0.86f
+                                    markPaint.color = Color.parseColor("#FF7043"); markTxt.color = Color.parseColor("#FF7043")
+                                    val path = android.graphics.Path().apply { moveTo(px, py - triR); lineTo(px - triR, py + triR); lineTo(px + triR, py + triR); close() }
+                                    canvas.drawPath(path, markPaint)
+                                    canvas.drawText("${cb.amount.toInt()}g", px, py - triR - 2f, markTxt)
+                                }
+                                for ((laTs, laName, laU) in longActingStats) {
+                                    val px = xOfTs(laTs); val py = padT + ch * 0.96f
+                                    markTxt.color = Color.parseColor("#64B5F6")
+                                    canvas.drawText("${laName.take(3)}:${laU.toInt()}U", px, py, markTxt)
+                                }
+                            } else {
+                                val buckets = Array(48) { ArrayList<Double>() }
+                                val cal = java.util.Calendar.getInstance()
+                                for (r in readings) {
+                                    val mg = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
+                                    if (mg <= 0.0) continue
+                                    cal.timeInMillis = r.timestamp
+                                    val slot = ((cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)) / 30).coerceIn(0, 47)
+                                    buckets[slot].add(mg)
+                                }
+                                fun pctVal(sorted: List<Double>, p: Double): Double {
+                                    val idx = ((sorted.size - 1) * p).toInt().coerceIn(0, sorted.lastIndex)
+                                    return sorted[idx]
+                                }
+                                val xs = ArrayList<Float>(); val p5 = ArrayList<Float>(); val p25 = ArrayList<Float>()
+                                val p50 = ArrayList<Float>(); val p75 = ArrayList<Float>(); val p95 = ArrayList<Float>()
+                                for (s in 0 until 48) {
+                                    if (buckets[s].isEmpty()) continue
+                                    val srt = buckets[s].sorted()
+                                    xs.add(padL + cw * ((s + 0.5f) / 48f))
+                                    p5.add(yOf(pctVal(srt, 0.05))); p25.add(yOf(pctVal(srt, 0.25)))
+                                    p50.add(yOf(pctVal(srt, 0.50))); p75.add(yOf(pctVal(srt, 0.75)))
+                                    p95.add(yOf(pctVal(srt, 0.95)))
+                                }
+                                if (xs.size >= 2) {
+                                    fun buildBand(topY: List<Float>, botY: List<Float>) = android.graphics.Path().apply {
+                                        moveTo(xs[0], topY[0])
+                                        for (i in 1 until xs.size) lineTo(xs[i], topY[i])
+                                        for (i in xs.indices.reversed()) lineTo(xs[i], botY[i])
+                                        close()
+                                    }
+                                    canvas.drawPath(buildBand(p95, p5), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(55, 41, 182, 246); style = android.graphics.Paint.Style.FILL })
+                                    canvas.drawPath(buildBand(p75, p25), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125, 41, 182, 246); style = android.graphics.Paint.Style.FILL })
+                                    val medPath = android.graphics.Path().apply { moveTo(xs[0], p50[0]); for (i in 1 until xs.size) lineTo(xs[i], p50[i]) }
+                                    canvas.drawPath(medPath, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = rh.dpToPx(2.5f).toFloat(); style = android.graphics.Paint.Style.STROKE })
+                                }
+                            }
+                        }
+                    }.apply {
+                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(118))
+                    }
+                    page3.addView(chartView)
+
+                    val pagesRow = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(page1); addView(page2); addView(page3) }
                     pager.addView(pagesRow); container.addView(pager); container.addView(dotsBar)
-                    if (statsPageIdx == 1) pager.post { pager.scrollTo(pageW, 0) }
+                    if (statsPageIdx > 0) pager.post { pager.scrollTo(pageW * statsPageIdx, 0) }
                 }
             } catch (_: Exception) {}
         }
