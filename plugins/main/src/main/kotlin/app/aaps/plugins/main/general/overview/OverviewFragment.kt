@@ -963,8 +963,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (sumAct > maxAct) maxAct = sumAct
                         curT += actStepMs
                     }
-                    val refPeakAct4U = calcOrefActivity(4.0, 75.0, 75.0, 300.0)
-                    val maxActScale = maxOf(refPeakAct4U, maxAct)
+                    val unitPeakAct = calcOrefActivity(1.0, 75.0, 75.0, 300.0)
+                    val maxActScale = maxOf(maxIobScale * unitPeakAct, maxAct)
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: (nowMs - 60_000L)
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                     if (firstBolusTs >= overviewData.fromTime) {
