@@ -1379,12 +1379,30 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (state.isBolus) {
             val origB = cachedGraphBoluses.firstOrNull { it.id == state.itemId } ?: return
             val updatedBs = origB.copy(amount = newVal).apply { isValid = true }
-            disposable += persistenceLayer.insertOrUpdateBolus(
+            val mixTag = Regex("""#mix_\d+""").find(origB.notes ?: "")?.value
+            val companionBoluses = if (mixTag != null) {
+                cachedGraphBoluses.filter { it.id != origB.id && it.isValid && (it.notes ?: "").contains(mixTag) }
+            } else {
+                emptyList()
+            }
+            var chain = persistenceLayer.insertOrUpdateBolus(
                 updatedBs,
                 app.aaps.core.data.ue.Action.BOLUS,
                 app.aaps.core.data.ue.Sources.Overview,
                 "${decimalFormatter.to1Decimal(newVal)}U"
-            ).observeOn(aapsSchedulers.main)
+            )
+            for (comp in companionBoluses) {
+                val touchedComp = comp.copy(amount = comp.amount).apply { isValid = true }
+                chain = chain.andThen(
+                    persistenceLayer.insertOrUpdateBolus(
+                        touchedComp,
+                        app.aaps.core.data.ue.Action.BOLUS,
+                        app.aaps.core.data.ue.Sources.Overview,
+                        "${decimalFormatter.to1Decimal(comp.amount)}U"
+                    )
+                )
+            }
+            disposable += chain.observeOn(aapsSchedulers.main)
                 .subscribe({
                     rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
                     context?.let { c -> ToastUtils.okToast(c, "Updated: ${decimalFormatter.to2Decimal(newVal)} U") }
