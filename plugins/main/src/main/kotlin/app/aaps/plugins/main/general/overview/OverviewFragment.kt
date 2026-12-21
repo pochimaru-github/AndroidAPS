@@ -2156,6 +2156,21 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         body.addView(rightCol); addView(body)
                     }
                     val pageW = container.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - rh.dpToPx(8))
+                    var dotsRef: TextView? = null
+                    val pager = object : android.widget.HorizontalScrollView(c) {
+                        var downX = 0f
+                        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { parent?.requestDisallowInterceptTouchEvent(true); return super.dispatchTouchEvent(ev) }
+                        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean { if (ev.action == android.view.MotionEvent.ACTION_DOWN) downX = ev.x; return super.onInterceptTouchEvent(ev) }
+                        override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+                            if (ev.action == android.view.MotionEvent.ACTION_UP) {
+                                val dx = ev.x - downX
+                                if (kotlin.math.abs(dx) > rh.dpToPx(35)) statsPageIdx = if (dx < 0) 1 else 0
+                                smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
+                                dotsRef?.text = if (statsPageIdx == 0) "●   ○" else "○   ●"; return true
+                            }
+                            return super.onTouchEvent(ev)
+                        }
+                    }.apply { isHorizontalScrollBarEnabled = false }
                     val dotsBar = object : TextView(c) {
                         var downX = 0f
                         override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
@@ -2181,20 +2196,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setBackgroundColor(cardBg); setPadding(0, rh.dpToPx(5), 0, rh.dpToPx(5))
                         layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = rh.dpToPx(4) }
                     }
-                    val pager = object : android.widget.HorizontalScrollView(c) {
-                        var downX = 0f
-                        override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { parent?.requestDisallowInterceptTouchEvent(true); return super.dispatchTouchEvent(ev) }
-                        override fun onInterceptTouchEvent(ev: android.view.MotionEvent): Boolean { if (ev.action == android.view.MotionEvent.ACTION_DOWN) downX = ev.x; return super.onInterceptTouchEvent(ev) }
-                        override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
-                            if (ev.action == android.view.MotionEvent.ACTION_UP) {
-                                val dx = ev.x - downX
-                                if (kotlin.math.abs(dx) > rh.dpToPx(35)) statsPageIdx = if (dx < 0) 1 else 0
-                                smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
-                                dotsBar.text = if (statsPageIdx == 0) "●   ○" else "○   ●"; return true
-                            }
-                            return super.onTouchEvent(ev)
-                        }
-                    }.apply { isHorizontalScrollBarEnabled = false }
+                    dotsRef = dotsBar
                     dotsBar.setOnClickListener {
                         statsPageIdx = 1 - statsPageIdx
                         pager.smoothScrollTo(if (statsPageIdx == 1) pageW else 0, 0)
