@@ -963,7 +963,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (sumAct > maxAct) maxAct = sumAct
                         curT += actStepMs
                     }
-                    val maxActScale = maxOf(maxIobScale * 0.006, maxAct)
+                    val singleUnitPeakAct = calcOrefActivity(1.0, 75.0, 75.0, 300.0)
+                    val maxActScale = maxOf(maxIobScale * singleUnitPeakAct, maxAct)
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: (nowMs - 60_000L)
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                     if (firstBolusTs >= overviewData.fromTime) {
@@ -1373,19 +1374,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         if (newVal <= 0.0) return
         if (state.isBolus) {
             val origB = cachedGraphBoluses.firstOrNull { it.id == state.itemId } ?: return
-            val updatedBs = origB.copy(id = 0L, amount = newVal).apply { isValid = true }
-            try { updatedBs.ids.nightscoutId = null; updatedBs.ids.nightscoutSystemId = null } catch (_: Exception) {}
-            disposable += persistenceLayer.invalidateBolus(
-                origB.id,
-                action = app.aaps.core.data.ue.Action.BOLUS_REMOVED,
-                source = app.aaps.core.data.ue.Sources.Overview,
-                listValues = listOf(
-                    app.aaps.core.data.ue.ValueWithUnit.Timestamp(origB.timestamp),
-                    app.aaps.core.data.ue.ValueWithUnit.Insulin(origB.amount)
-                )
-            ).observeOn(aapsSchedulers.io)
-                .doOnSuccess { persistEditedRecord(updatedBs) }
-                .observeOn(aapsSchedulers.main)
+            val updatedBs = origB.copy(amount = newVal).apply { isValid = true }
+            disposable += persistenceLayer.insertOrUpdateBolus(
+                updatedBs,
+                app.aaps.core.data.ue.Action.BOLUS,
+                app.aaps.core.data.ue.Sources.Overview,
+                "${decimalFormatter.to1Decimal(newVal)}U"
+            ).observeOn(aapsSchedulers.main)
                 .subscribe({
                     rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
                     context?.let { c -> ToastUtils.okToast(c, "Updated: ${decimalFormatter.to2Decimal(newVal)} U") }
@@ -1396,20 +1391,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(state.itemTs - 60_000L, state.itemTs + 60_000L, true)
                     .firstOrNull { kotlin.math.abs(it.timestamp - state.itemTs) <= 1000L && kotlin.math.abs(it.amount - state.itemAmt) < 0.1 }
                 if (targetC != null) {
-                    val updatedCarb = targetC.copy(id = 0L, amount = newVal).apply { isValid = true }
-                    try { updatedCarb.ids.nightscoutId = null; updatedCarb.ids.nightscoutSystemId = null } catch (_: Exception) {}
+                    val updatedCarb = targetC.copy(amount = newVal).apply { isValid = true }
                     runOnUiThread {
-                        disposable += persistenceLayer.invalidateCarbs(
-                            targetC.id,
-                            action = app.aaps.core.data.ue.Action.CARBS_REMOVED,
-                            source = app.aaps.core.data.ue.Sources.Overview,
-                            listValues = listOf(
-                                app.aaps.core.data.ue.ValueWithUnit.Timestamp(targetC.timestamp),
-                                app.aaps.core.data.ue.ValueWithUnit.Gram(targetC.amount.toInt())
-                            )
-                        ).observeOn(aapsSchedulers.io)
-                            .doOnSuccess { persistEditedRecord(updatedCarb) }
-                            .observeOn(aapsSchedulers.main)
+                        disposable += persistenceLayer.insertOrUpdateCarbs(
+                            updatedCarb,
+                            app.aaps.core.data.ue.Action.CARBS,
+                            app.aaps.core.data.ue.Sources.Overview,
+                            "${newVal.toInt()}g"
+                        ).observeOn(aapsSchedulers.main)
                             .subscribe({
                                 rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
                                 context?.let { c -> ToastUtils.okToast(c, "Updated: ${newVal.toInt()} g") }
@@ -1420,6 +1409,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             }
         }
     }
+
     private fun showUniformTreatmentDialog(state: SavedTreatmentDialog) {
         val act = activity ?: return
         isTreatmentDialogOpen = true
@@ -1451,7 +1441,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 dlg.show()
                 val accent = rh.gac(act, android.R.attr.colorAccent)
                 dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-                dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.parseColor("#FF5252"))
+                dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
                 dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.setTextColor(accent)
             }
             2 -> {
@@ -1461,11 +1451,21 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
                 val et = android.widget.EditText(act).apply {
                     inputType = if (state.isBolus) (android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL) else android.text.InputType.TYPE_CLASS_NUMBER
+                    imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
                     gravity = android.view.Gravity.CENTER
                     textSize = 20f
                     val initStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", state.editNewAmt) else state.editNewAmt.toInt().toString()
                     setText(initStr)
                     setSelectAllOnFocus(true)
+                    setOnFocusChangeListener { _, hasFocus ->
+                        if (!hasFocus && state.isBolus) {
+                            val t = text.toString().trim().let { if (it.startsWith(".")) "0$it" else it }
+                            t.toDoubleOrNull()?.let { v ->
+                                val f = String.format(java.util.Locale.US, "%.1f", v)
+                                if (text.toString() != f) setText(f)
+                            }
+                        }
+                    }
                     post { requestFocus(); selectAll() }
                 }
                 val unitTv = TextView(act).apply {
@@ -1495,14 +1495,26 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
                     setTextColor(accent)
                     setOnClickListener {
-                        val raw = et.text.toString().trim().let { if (it.startsWith(".")) "0$it" else it }.toDoubleOrNull() ?: 0.0
-                        val rounded = if (state.isBolus) kotlin.math.round(raw * 2.0) / 2.0 else kotlin.math.round(raw)
-                        if (rounded <= 0.0) {
-                            ToastUtils.warnToast(act, "No dose or carbs entered")
-                        } else {
-                            editDlg.dismiss()
-                            showUniformTreatmentDialog(state.copy(step = 3, editNewAmt = rounded))
+                        val normStr = et.text.toString().trim().let { if (it.startsWith(".")) "0$it" else it }
+                        val raw = normStr.toDoubleOrNull() ?: 0.0
+                        if (raw <= 0.0) {
+                            ToastUtils.warnToast(act, "Enter a value greater than 0")
+                            et.requestFocus(); et.selectAll()
+                            return@setOnClickListener
                         }
+                        if (state.isBolus) {
+                            val formatted = String.format(java.util.Locale.US, "%.1f", raw)
+                            if (et.text.toString() != formatted) et.setText(formatted)
+                            val rem = kotlin.math.abs((raw * 2.0) - kotlin.math.round(raw * 2.0))
+                            if (rem > 0.01) {
+                                ToastUtils.warnToast(act, "Please enter in 0.5U increments")
+                                et.requestFocus(); et.selectAll()
+                                return@setOnClickListener
+                            }
+                        }
+                        val finalVal = if (state.isBolus) kotlin.math.round(raw * 2.0) / 2.0 else kotlin.math.round(raw)
+                        editDlg.dismiss()
+                        showUniformTreatmentDialog(state.copy(step = 3, editNewAmt = finalVal))
                     }
                 }
                 editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
@@ -1920,6 +1932,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     .apply()
                 dialog.dismiss()
                 updateGraph()
+                updateMdiStatsDashboard()
             }
             .setNegativeButton("Cancel", null)
             .show()
