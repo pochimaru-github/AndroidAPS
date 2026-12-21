@@ -2133,7 +2133,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 "・<b>CV / SD</b>：血糖変動係数（36%以下目安）と標準偏差<br/>" +
                                 "・<b>GMI / GRI</b>：推定HbA1c（%）と低高血糖リスク指標（0〜100）<br/><br/>" +
                                 "<b>■ 2ページ目（インスリン・食事・達成記録）</b><br/>" +
-                                "・<b>Insulin Mix</b>：Ultra / Rapid / Regular の1日平均内訳（U/d）<br/>" +
+                                "・<b>Insulin Mix</b>：Ultra-Rapid / Rapid / Regular の1日平均内訳（U/d）<br/>" +
                                 "・<b>Avg Carb / Bolus</b>：1日平均糖質（g/d）と追加インスリン（U/d）<br/>" +
                                 "・<b>Highs / Lows</b>：目標上限超え・下限未満の測定回数<br/>" +
                                 "・<b>TIR Streak</b>：現在の目標範囲の連続達成時間<br/><br/>" +
@@ -2156,7 +2156,25 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         body.addView(rightCol); addView(body)
                     }
                     val pageW = container.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - rh.dpToPx(8))
-                    val dotsBar = TextView(c).apply {
+                    val dotsBar = object : TextView(c) {
+                        var downX = 0f
+                        override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                            when (ev.action) {
+                                android.view.MotionEvent.ACTION_DOWN -> downX = ev.x
+                                android.view.MotionEvent.ACTION_UP -> {
+                                    val dx = ev.x - downX
+                                    if (kotlin.math.abs(dx) > rh.dpToPx(25)) {
+                                        statsPageIdx = if (dx < 0) 1 else 0
+                                    } else {
+                                        statsPageIdx = 1 - statsPageIdx
+                                    }
+                                    performClick()
+                                }
+                            }
+                            return true
+                        }
+                    }.apply {
                         text = if (statsPageIdx == 0) "●   ○" else "○   ●"
                         textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(blueCol); gravity = android.view.Gravity.CENTER
                         setBackgroundColor(cardBg); setPadding(0, rh.dpToPx(5), 0, rh.dpToPx(5))
@@ -2192,12 +2210,27 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         makeCard("CV / SD", if (count > 1) String.format(java.util.Locale.US, "%.1f%%", cvPct) else "--", if (cvPct <= 36.0) greenCol else orangeCol, 21f, listOf(sdDisplay to subTxt, "Target ≤36%" to subTxt)),
                         makeCard("GMI / GRI", if (count > 0) String.format(java.util.Locale.US, "%.1f%%", gmiVal) else "--", Color.WHITE, 21f, listOf("Est. HbA1c" to subTxt, "GRI: $griVal" to (if (griVal <= 20) greenCol else orangeCol)))
                     )
-                    val page2 = buildPage(
-                        makeCard("Insulin Mix (U/d)", "${decimalFormatter.to1Decimal(avgBolusDay)}U", blueCol, 21f, listOf("U: ${decimalFormatter.to1Decimal(avgUltraDay)}U" to Color.parseColor("#4FC3F7"), "R:${decimalFormatter.to1Decimal(avgRapidDay)} / Reg:${decimalFormatter.to1Decimal(avgRegularDay)}" to Color.parseColor("#B3E5FC"))),
-                        makeCard("Avg Carb / Bolus", "${avgCarbsDay.toInt()}g", Color.parseColor("#FF7043"), 21f, listOf("per day" to subTxt, "💉 ${decimalFormatter.to1Decimal(avgBolusDay)} U/d" to blueCol)),
-                        makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
-                        makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
-                    )
+                        val mixCard = android.widget.LinearLayout(c).apply {
+                            orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(cardBg); setPadding(rh.dpToPx(8), rh.dpToPx(5), rh.dpToPx(8), rh.dpToPx(5))
+                            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = rh.dpToPx(2); marginEnd = rh.dpToPx(2) }
+                            addView(TextView(c).apply { text = "Insulin Mix (U/d)"; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
+                            for ((mName, mVal, mCol) in listOf(
+                                Triple("Ultra-Rapid", avgUltraDay, Color.parseColor("#4FC3F7")),
+                                Triple("Rapid", avgRapidDay, Color.parseColor("#81D4FA")),
+                                Triple("Regular", avgRegularDay, Color.parseColor("#B3E5FC"))
+                            )) {
+                                val r = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+                                r.addView(TextView(c).apply { text = mName; textSize = 12.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(mCol); layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+                                r.addView(TextView(c).apply { text = "${decimalFormatter.to1Decimal(mVal)}U"; textSize = 12.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE); gravity = android.view.Gravity.END })
+                                addView(r)
+                            }
+                        }
+                        val page2 = buildPage(
+                            mixCard,
+                            makeCard("Avg Carb / Bolus", "${avgCarbsDay.toInt()}g", Color.parseColor("#FF7043"), 21f, listOf("per day" to subTxt, "💉 ${decimalFormatter.to1Decimal(avgBolusDay)} U/d" to blueCol)),
+                            makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
+                            makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
+                        )
                     val pagesRow = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(page1); addView(page2) }
                     pager.addView(pagesRow); container.addView(pager); container.addView(dotsBar)
                     if (statsPageIdx == 1) pager.post { pager.scrollTo(pageW, 0) }
