@@ -2198,3 +2198,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
                         makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
                     )
+                    val pagesRow = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(page1); addView(page2) }
+                    pager.addView(pagesRow); container.addView(pager); container.addView(dotsBar)
+                    if (statsPageIdx == 1) pager.post { pager.scrollTo(pageW, 0) }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+}
