@@ -963,8 +963,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (sumAct > maxAct) maxAct = sumAct
                         curT += actStepMs
                     }
-                    val singleUnitPeakAct = calcOrefActivity(1.0, 75.0, 75.0, 300.0)
-                    val maxActScale = maxOf(maxIobScale * singleUnitPeakAct, maxAct)
+                    val peakBolus = boluses.maxByOrNull { it.amount }
+                    val refPeakM = ((peakBolus?.icfg?.peak ?: (75 * 60_000L)) / 60_000.0).coerceIn(20.0, 180.0)
+                    val refEndM = ((peakBolus?.icfg?.insulinEndTime ?: (5 * 3600_000L)) / 60_000.0).coerceIn(120.0, 480.0)
+                    val refPeakActPerUnit = calcOrefActivity(1.0, refPeakM, refPeakM, refEndM).coerceAtLeast(0.0001)
+                    val maxActScale = maxOf(maxIobScale * refPeakActPerUnit, maxAct)
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: (nowMs - 60_000L)
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                     if (firstBolusTs >= overviewData.fromTime) {
@@ -1447,24 +1450,64 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             2 -> {
                 val box = android.widget.LinearLayout(act).apply {
                     orientation = android.widget.LinearLayout.VERTICAL
-                    setPadding(rh.dpToPx(24), rh.dpToPx(16), rh.dpToPx(24), rh.dpToPx(8))
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    setPadding(rh.dpToPx(20), rh.dpToPx(16), rh.dpToPx(20), rh.dpToPx(8))
+                }
+                fun validateAndFormatEditInput(etField: android.widget.EditText): Double? {
+                    val normStr = etField.text.toString().trim().let { if (it.startsWith(".")) "0$it" else it }
+                    val raw = normStr.toDoubleOrNull() ?: 0.0
+                    if (raw <= 0.0) {
+                        ToastUtils.warnToast(act, "Enter a value greater than 0")
+                        etField.post { etField.requestFocus(); etField.selectAll() }
+                        return null
+                    }
+                    if (state.isBolus) {
+                        val formatted = String.format(java.util.Locale.US, "%.1f", raw)
+                        if (etField.text.toString() != formatted) etField.setText(formatted)
+                        val rem = kotlin.math.abs((raw * 2.0) - kotlin.math.round(raw * 2.0))
+                        if (rem > 0.01) {
+                            ToastUtils.warnToast(act, "Please enter in 0.5U increments")
+                            etField.post { etField.requestFocus(); etField.selectAll() }
+                            return null
+                        }
+                        return kotlin.math.round(raw * 2.0) / 2.0
+                    } else {
+                        val intVal = kotlin.math.round(raw)
+                        val fInt = intVal.toInt().toString()
+                        if (etField.text.toString() != fInt) etField.setText(fInt)
+                        return intVal
+                    }
                 }
                 val et = android.widget.EditText(act).apply {
                     inputType = if (state.isBolus) (android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL) else android.text.InputType.TYPE_CLASS_NUMBER
                     imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
                     gravity = android.view.Gravity.CENTER
                     textSize = 20f
+                    layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(130), ViewGroup.LayoutParams.WRAP_CONTENT)
                     val initStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", state.editNewAmt) else state.editNewAmt.toInt().toString()
                     setText(initStr)
                     setSelectAllOnFocus(true)
+                    setOnClickListener { post { selectAll() } }
                     setOnFocusChangeListener { _, hasFocus ->
-                        if (!hasFocus && state.isBolus) {
-                            val t = text.toString().trim().let { if (it.startsWith(".")) "0$it" else it }
-                            t.toDoubleOrNull()?.let { v ->
-                                val f = String.format(java.util.Locale.US, "%.1f", v)
-                                if (text.toString() != f) setText(f)
-                            }
+                        if (hasFocus) {
+                            post { selectAll() }
+                        } else {
+                            validateAndFormatEditInput(this)
                         }
+                    }
+                    setOnEditorActionListener { v, actionId, event ->
+                        val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                            (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+                        if (isConfirm && v is android.widget.EditText) {
+                            if (validateAndFormatEditInput(v) != null) {
+                                val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                                imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                                v.post { v.selectAll() }
+                            }
+                            true
+                        } else false
                     }
                     post { requestFocus(); selectAll() }
                 }
@@ -1472,6 +1515,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     text = if (state.isBolus) "Units (U) - 0.5U step" else "Carbs (g)"
                     textSize = 13f
                     gravity = android.view.Gravity.CENTER
+                    setPadding(0, rh.dpToPx(4), 0, 0)
                     setTextColor(Color.parseColor("#B0BEC5"))
                 }
                 box.addView(et)
@@ -1495,24 +1539,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
                     setTextColor(accent)
                     setOnClickListener {
-                        val normStr = et.text.toString().trim().let { if (it.startsWith(".")) "0$it" else it }
-                        val raw = normStr.toDoubleOrNull() ?: 0.0
-                        if (raw <= 0.0) {
-                            ToastUtils.warnToast(act, "Enter a value greater than 0")
-                            et.requestFocus(); et.selectAll()
-                            return@setOnClickListener
-                        }
-                        if (state.isBolus) {
-                            val formatted = String.format(java.util.Locale.US, "%.1f", raw)
-                            if (et.text.toString() != formatted) et.setText(formatted)
-                            val rem = kotlin.math.abs((raw * 2.0) - kotlin.math.round(raw * 2.0))
-                            if (rem > 0.01) {
-                                ToastUtils.warnToast(act, "Please enter in 0.5U increments")
-                                et.requestFocus(); et.selectAll()
-                                return@setOnClickListener
-                            }
-                        }
-                        val finalVal = if (state.isBolus) kotlin.math.round(raw * 2.0) / 2.0 else kotlin.math.round(raw)
+                        val finalVal = validateAndFormatEditInput(et) ?: return@setOnClickListener
                         editDlg.dismiss()
                         showUniformTreatmentDialog(state.copy(step = 3, editNewAmt = finalVal))
                     }
