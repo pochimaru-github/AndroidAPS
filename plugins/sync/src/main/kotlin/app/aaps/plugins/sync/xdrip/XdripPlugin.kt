@@ -459,7 +459,7 @@ class XdripPlugin @Inject constructor(
                     val ordered = validItems.sortedBy { categoryOrder(it) }
                     val rep = ordered.first()
                     val baseJson = rep.toJson(true, dateUtil)
-                    val targetTs = ordered.minOf { it.timestamp }
+                    val targetTs = ordered.maxOf { it.timestamp }
                     val uid = "mdi_${tag.removePrefix("#")}"
                     val breakdownNote = ordered.joinToString(" + ") { b ->
                         val rawLbl = b.icfg?.insulinLabel ?: (b.notes ?: "Bolus")
