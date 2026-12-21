@@ -1354,16 +1354,27 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
     }
 
+    private fun persistEditedRecord(record: Any) {
+        val m = persistenceLayer.javaClass.methods.firstOrNull {
+            (it.name == "insertOrUpdate" || it.name == "insert") &&
+                it.parameterTypes.size == 1 &&
+                it.parameterTypes[0].isAssignableFrom(record.javaClass)
+        } ?: return
+        val res = m.invoke(persistenceLayer, record)
+        when (res) {
+            is io.reactivex.rxjava3.core.Completable -> res.blockingAwait()
+            is io.reactivex.rxjava3.core.Single<*> -> res.blockingGet()
+            is io.reactivex.rxjava3.core.Maybe<*> -> res.blockingGet()
+        }
+    }
+
     private fun executeSavedTreatmentEdit(state: SavedTreatmentDialog) {
         val newVal = state.editNewAmt
         if (newVal <= 0.0) return
         if (state.isBolus) {
             val origB = cachedGraphBoluses.firstOrNull { it.id == state.itemId } ?: return
-            val updatedBs = origB.copy(
-                id = 0L,
-                amount = newVal,
-                ids = app.aaps.core.data.model.InterfaceIDs()
-            ).apply { isValid = true }
+            val updatedBs = origB.copy(id = 0L, amount = newVal).apply { isValid = true }
+            try { updatedBs.ids.nightscoutId = null; updatedBs.ids.nightscoutSystemId = null } catch (_: Exception) {}
             disposable += persistenceLayer.invalidateBolus(
                 origB.id,
                 action = app.aaps.core.data.ue.Action.BOLUS_REMOVED,
@@ -1372,7 +1383,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     app.aaps.core.data.ue.ValueWithUnit.Timestamp(origB.timestamp),
                     app.aaps.core.data.ue.ValueWithUnit.Insulin(origB.amount)
                 )
-            ).andThen(persistenceLayer.insertOrUpdate(updatedBs))
+            ).observeOn(aapsSchedulers.io)
+                .doOnSuccess { persistEditedRecord(updatedBs) }
                 .observeOn(aapsSchedulers.main)
                 .subscribe({
                     rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
@@ -1384,11 +1396,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(state.itemTs - 60_000L, state.itemTs + 60_000L, true)
                     .firstOrNull { kotlin.math.abs(it.timestamp - state.itemTs) <= 1000L && kotlin.math.abs(it.amount - state.itemAmt) < 0.1 }
                 if (targetC != null) {
-                    val updatedCarb = targetC.copy(
-                        id = 0L,
-                        amount = newVal,
-                        ids = app.aaps.core.data.model.InterfaceIDs()
-                    ).apply { isValid = true }
+                    val updatedCarb = targetC.copy(id = 0L, amount = newVal).apply { isValid = true }
+                    try { updatedCarb.ids.nightscoutId = null; updatedCarb.ids.nightscoutSystemId = null } catch (_: Exception) {}
                     runOnUiThread {
                         disposable += persistenceLayer.invalidateCarbs(
                             targetC.id,
@@ -1398,7 +1407,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 app.aaps.core.data.ue.ValueWithUnit.Timestamp(targetC.timestamp),
                                 app.aaps.core.data.ue.ValueWithUnit.Gram(targetC.amount.toInt())
                             )
-                        ).andThen(persistenceLayer.insertOrUpdate(updatedCarb))
+                        ).observeOn(aapsSchedulers.io)
+                            .doOnSuccess { persistEditedRecord(updatedCarb) }
                             .observeOn(aapsSchedulers.main)
                             .subscribe({
                                 rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
