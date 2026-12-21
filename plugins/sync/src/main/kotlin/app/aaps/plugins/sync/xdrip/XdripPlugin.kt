@@ -434,11 +434,13 @@ class XdripPlugin @Inject constructor(
                     touchedMixTags.add(tag)
                     val memberMap = xdripMixCache.getOrPut(tag) { LinkedHashMap() }
                     if (bp.value.isValid) {
-                        // 同一インスリン種別（カテゴリ）の古いキャッシュがあれば置き換える
                         val cat = categoryOrder(bp.value)
-                        val staleIds = memberMap.values.filter { categoryOrder(it) == cat && it.id != bp.value.id }.map { it.id }
-                        staleIds.forEach { memberMap.remove(it) }
-                        memberMap[bp.value.id] = bp.value
+                        val existingSameCat = memberMap.values.firstOrNull { categoryOrder(it) == cat }
+                        if (existingSameCat == null || bp.value.id >= existingSameCat.id) {
+                            val staleIds = memberMap.values.filter { categoryOrder(it) == cat && it.id != bp.value.id }.map { it.id }
+                            staleIds.forEach { memberMap.remove(it) }
+                            memberMap[bp.value.id] = bp.value
+                        }
                     } else {
                         memberMap.remove(bp.value.id)
                     }
