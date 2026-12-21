@@ -1185,23 +1185,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val ratioY = (baseYVal / finalMaxY).toFloat()
                                 val py = contentBottom - (contentHeight * ratioY)
 
+                                val bolusTop = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
+                                val hitW = rh.dpToPx(52)
+                                val hitH = rh.dpToPx(44)
+                                val hitBoxB = android.widget.LinearLayout(requireContext()).apply {
+                                    orientation = android.widget.LinearLayout.VERTICAL
+                                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                                    isClickable = true
+                                    isFocusable = true
+                                }
                                 val tvBolus = TextView(requireContext()).apply {
                                     text = "${decimalFormatter.to2Decimal(b.amount)}U"
                                     textSize = 11f
+                                    gravity = android.view.Gravity.CENTER
                                     setTypeface(null, android.graphics.Typeface.BOLD)
                                     setTextColor(Color.parseColor("#4FC3F7"))
                                     setShadowLayer(3f, 1f, 1f, Color.BLACK)
                                 }
-                                val bolusTop = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
-                                val lpB = android.widget.FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT
-                                ).apply {
-                                    leftMargin = (px - rh.dpToPx(16)).toInt().coerceIn(contentLeft, (contentRight - rh.dpToPx(36)).coerceAtLeast(contentLeft))
-                                    topMargin = bolusTop
-                                }
-                                treatOverlay.addView(tvBolus, lpB)
-
                                 val triSize = rh.dpToPx(14)
                                 val triBolus = object : View(requireContext()) {
                                     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -1220,9 +1220,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                         c.drawPath(path, p)
                                     }
                                 }
-                                val lpTriB = android.widget.FrameLayout.LayoutParams(triSize, triSize).apply {
-                                    leftMargin = (px - triSize / 2f).toInt().coerceIn(contentLeft, (contentRight - triSize).coerceAtLeast(contentLeft))
-                                    topMargin = (bolusTop + rh.dpToPx(18)).coerceAtMost((contentBottom - triSize).toInt().coerceAtLeast(contentTop))
+                                hitBoxB.addView(tvBolus, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                                hitBoxB.addView(triBolus, android.widget.LinearLayout.LayoutParams(triSize, triSize).apply { topMargin = rh.dpToPx(2) })
+                                val lpHitB = android.widget.FrameLayout.LayoutParams(hitW, hitH).apply {
+                                    leftMargin = (px - hitW / 2f).toInt().coerceIn(contentLeft, (contentRight - hitW).coerceAtLeast(contentLeft))
+                                    topMargin = bolusTop.coerceAtMost((contentBottom - hitH).toInt().coerceAtLeast(contentTop))
                                 }
                                 val timeStrB = dateUtil.timeString(b.timestamp)
                                 val lblB = b.icfg?.insulinLabel?.takeIf { it.isNotBlank() }
@@ -1231,10 +1233,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val detailB = "$timeStrB  $lblB: ${decimalFormatter.to2Decimal(b.amount)}U"
                                 val bolusHex = String.format("#%06X", 0xFFFFFF and rh.gac(requireContext(), app.aaps.core.ui.R.attr.bolusColor))
                                 val htmlB = "$lblB : <font color='$bolusHex'>$amtStrB</font><br/><br/><font color='#B0BEC5'>Logged at : $timeStrB</font>"
-                                triBolus.setOnClickListener {
+                                hitBoxB.setOnClickListener {
                                     showUniformTreatmentDialog(SavedTreatmentDialog(1, true, b.id, b.timestamp, b.amount, htmlB, detailB))
                                 }
-                                treatOverlay.addView(triBolus, lpTriB)
+                                treatOverlay.addView(hitBoxB, lpHitB)
                             }
 
                             val visibleCarbs = cachedGraphCarbs
@@ -1255,23 +1257,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val ratioY = (carbYVal / finalMaxY).toFloat()
                                 val py = contentBottom - (contentHeight * ratioY)
 
+                                val carbTop = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
+                                val hitWC = rh.dpToPx(52)
+                                val hitHC = rh.dpToPx(44)
+                                val hitBoxC = android.widget.LinearLayout(requireContext()).apply {
+                                    orientation = android.widget.LinearLayout.VERTICAL
+                                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                                    isClickable = true
+                                    isFocusable = true
+                                }
                                 val tvCarb = TextView(requireContext()).apply {
                                     text = "${cAmt.toInt()}g"
                                     textSize = 11f
+                                    gravity = android.view.Gravity.CENTER
                                     setTypeface(null, android.graphics.Typeface.BOLD)
                                     setTextColor(Color.parseColor("#FF7043"))
                                     setShadowLayer(3f, 1f, 1f, Color.BLACK)
                                 }
-                                val carbTop = (py - rh.dpToPx(10)).toInt().coerceAtLeast(contentTop)
-                                val lpC = android.widget.FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT
-                                ).apply {
-                                    leftMargin = (px - rh.dpToPx(14)).toInt().coerceIn(contentLeft, (contentRight - rh.dpToPx(32)).coerceAtLeast(contentLeft))
-                                    topMargin = carbTop
-                                }
-                                treatOverlay.addView(tvCarb, lpC)
-
                                 val triSizeC = rh.dpToPx(14)
                                 val triCarb = object : View(requireContext()) {
                                     private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -1290,21 +1292,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                         c.drawPath(path, p)
                                     }
                                 }
-                                val lpTriC = android.widget.FrameLayout.LayoutParams(triSizeC, triSizeC).apply {
-                                    leftMargin = (px - triSizeC / 2f).toInt().coerceIn(contentLeft, (contentRight - triSizeC).coerceAtLeast(contentLeft))
-                                    topMargin = (carbTop + rh.dpToPx(18)).coerceAtMost((contentBottom - triSizeC).toInt().coerceAtLeast(contentTop))
+                                hitBoxC.addView(tvCarb, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                                hitBoxC.addView(triCarb, android.widget.LinearLayout.LayoutParams(triSizeC, triSizeC).apply { topMargin = rh.dpToPx(2) })
+                                val lpHitC = android.widget.FrameLayout.LayoutParams(hitWC, hitHC).apply {
+                                    leftMargin = (px - hitWC / 2f).toInt().coerceIn(contentLeft, (contentRight - hitWC).coerceAtLeast(contentLeft))
+                                    topMargin = carbTop.coerceAtMost((contentBottom - hitHC).toInt().coerceAtLeast(contentTop))
                                 }
                                 val timeStrC = dateUtil.timeString(cTs)
                                 val amtStrC = "${cAmt.toInt()} g"
                                 val detailC = "$timeStrC  Carbs: ${cAmt.toInt()}g"
                                 val carbsHex = String.format("#%06X", 0xFFFFFF and rh.gac(requireContext(), app.aaps.core.ui.R.attr.carbsColor))
                                 val htmlC = "Carbs : <font color='$carbsHex'>$amtStrC</font><br/><br/><font color='#B0BEC5'>Logged at : $timeStrC</font>"
-                                triCarb.setOnClickListener {
+                                hitBoxC.setOnClickListener {
                                     showUniformTreatmentDialog(SavedTreatmentDialog(1, false, -1L, cTs, cAmt, htmlC, detailC))
                                 }
-                                treatOverlay.addView(triCarb, lpTriC)
+                                treatOverlay.addView(hitBoxC, lpHitC)
                             }
                             parent.addView(treatOverlay)
+                            treatOverlay.bringToFront()
                         }
                     }
                 }
@@ -1444,82 +1449,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.setTextColor(accent)
             }
             2 -> {
-                val box = android.widget.LinearLayout(act).apply {
-                    orientation = android.widget.LinearLayout.VERTICAL
-                    gravity = android.view.Gravity.CENTER_HORIZONTAL
-                    setPadding(rh.dpToPx(20), rh.dpToPx(16), rh.dpToPx(20), rh.dpToPx(8))
-                }
-                fun validateAndFormatEditInput(etField: android.widget.EditText): Double? {
-                    val normStr = etField.text.toString().trim().let { if (it.startsWith(".")) "0$it" else it }
-                    val raw = normStr.toDoubleOrNull() ?: 0.0
-                    if (raw <= 0.0) {
-                        ToastUtils.warnToast(act, "Enter a value greater than 0")
-                        etField.post { etField.requestFocus(); etField.selectAll() }
-                        return null
-                    }
-                    if (state.isBolus) {
-                        val formatted = String.format(java.util.Locale.US, "%.1f", raw)
-                        if (etField.text.toString() != formatted) etField.setText(formatted)
-                        val rem = kotlin.math.abs((raw * 2.0) - kotlin.math.round(raw * 2.0))
-                        if (rem > 0.01) {
-                            ToastUtils.warnToast(act, "Please enter in 0.5U increments")
-                            etField.post { etField.requestFocus(); etField.selectAll() }
-                            return null
-                        }
-                        return kotlin.math.round(raw * 2.0) / 2.0
-                    } else {
-                        val intVal = kotlin.math.round(raw)
-                        val fInt = intVal.toInt().toString()
-                        if (etField.text.toString() != fInt) etField.setText(fInt)
-                        return intVal
-                    }
-                }
-                val et = android.widget.EditText(act).apply {
-                    inputType = if (state.isBolus) (android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL) else android.text.InputType.TYPE_CLASS_NUMBER
-                    imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                    gravity = android.view.Gravity.CENTER
-                    textSize = 20f
-                    layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(130), ViewGroup.LayoutParams.WRAP_CONTENT)
-                    val initStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", state.editNewAmt) else state.editNewAmt.toInt().toString()
-                    setText(initStr)
-                    setSelectAllOnFocus(true)
-                    setOnClickListener { post { selectAll() } }
-                    setOnFocusChangeListener { _, hasFocus ->
-                        if (hasFocus) {
-                            post { selectAll() }
-                        } else {
-                            validateAndFormatEditInput(this)
-                        }
-                    }
-                    setOnEditorActionListener { v, actionId, event ->
-                        val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
-                            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
-                            actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
-                            (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
-                        if (isConfirm && v is android.widget.EditText) {
-                            if (validateAndFormatEditInput(v) != null) {
-                                val imm = v.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-                                imm?.hideSoftInputFromWindow(v.windowToken, 0)
-                                v.post { v.selectAll() }
-                            }
-                            true
-                        } else false
-                    }
-                    post { requestFocus(); selectAll() }
-                }
-                val unitTv = TextView(act).apply {
-                    text = if (state.isBolus) "Units (U) - 0.5U step" else "Carbs (g)"
-                    textSize = 13f
-                    gravity = android.view.Gravity.CENTER
-                    setPadding(0, rh.dpToPx(4), 0, 0)
-                    setTextColor(Color.parseColor("#B0BEC5"))
-                }
-                box.addView(et)
-                box.addView(unitTv)
+                val maxVal = if (state.isBolus) constraintChecker.getMaxBolusAllowed().value() else 300.0
+                val minVal = if (state.isBolus) 0.5 else 1.0
+                val stepVal = if (state.isBolus) 0.5 else 1.0
+                val initVal = state.editNewAmt.coerceIn(minVal, maxVal)
+                val fmt = if (state.isBolus) java.text.DecimalFormat("0.0") else java.text.DecimalFormat("0")
 
                 val editDlg = androidx.appcompat.app.AlertDialog.Builder(act)
                     .setTitle("Edit $titleBase")
-                    .setView(box)
                     .setPositiveButton("OK", null)
                     .setNegativeButton("CANCEL") { _, _ ->
                         isTreatmentDialogOpen = false
@@ -1530,17 +1467,115 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         pendingDialogState = null
                     }
                     .create()
+
+                val box = android.widget.LinearLayout(act).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(rh.dpToPx(20), rh.dpToPx(20), rh.dpToPx(20), rh.dpToPx(12))
+                }
+                val picker = app.aaps.core.ui.elements.NumberPicker(act).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(140), rh.dpToPx(44))
+                }
+                val unitTv = TextView(act).apply {
+                    text = if (state.isBolus) "U" else "g"
+                    textSize = 18f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setPadding(rh.dpToPx(8), 0, 0, 0)
+                }
+                box.addView(picker)
+                box.addView(unitTv)
+                editDlg.setView(box)
                 editDlg.show()
+
+                val okBtn = editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
                 val accent = rh.gac(act, android.R.attr.colorAccent)
-                editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
-                    setTextColor(accent)
-                    setOnClickListener {
-                        val finalVal = validateAndFormatEditInput(et) ?: return@setOnClickListener
-                        editDlg.dismiss()
-                        showUniformTreatmentDialog(state.copy(step = 3, editNewAmt = finalVal))
+                okBtn?.setTextColor(accent)
+                editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+
+                picker.setParams(initVal, minVal, maxVal, stepVal, fmt, false, okBtn, object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable) {}
+                    override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+                })
+                picker.value = initVal
+
+                fun syncAndValidatePicker(vg: ViewGroup): Double? {
+                    var innerEt: android.widget.EditText? = null
+                    for (i in 0 until vg.childCount) {
+                        val c = vg.getChildAt(i)
+                        if (c is android.widget.EditText) { innerEt = c; break }
+                    }
+                    val rawStr = innerEt?.text?.toString()?.trim()?.let { if (it.startsWith(".")) "0$it" else it } ?: ""
+                    val parsed = if (rawStr.isEmpty()) picker.value else (rawStr.toDoubleOrNull() ?: 0.0)
+                    if (parsed < minVal || parsed > maxVal) {
+                        ToastUtils.warnToast(act, if (state.isBolus) "Enter ${minVal}U - ${maxVal}U" else "Enter 1g - 300g")
+                        return null
+                    }
+                    return if (state.isBolus) {
+                        val rem = kotlin.math.abs((parsed * 2.0) - kotlin.math.round(parsed * 2.0))
+                        if (rem > 0.01) {
+                            ToastUtils.warnToast(act, "Please enter in 0.5U increments")
+                            null
+                        } else {
+                            kotlin.math.round(parsed * 2.0) / 2.0
+                        }
+                    } else {
+                        kotlin.math.round(parsed)
                     }
                 }
-                editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+
+                fun bindPickerInnerEdit(vg: ViewGroup) {
+                    for (i in 0 until vg.childCount) {
+                        val c = vg.getChildAt(i)
+                        if (c is android.widget.EditText) {
+                            c.setPadding(0, c.paddingTop, 0, c.paddingBottom)
+                            c.setSelectAllOnFocus(true)
+                            c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                            c.setOnClickListener { c.selectAll() }
+                            c.setOnFocusChangeListener { _, hasFocus ->
+                                if (hasFocus) {
+                                    c.post { c.selectAll() }
+                                } else {
+                                    val v = syncAndValidatePicker(picker)
+                                    if (v != null) {
+                                        picker.currentValue = v
+                                        picker.value = v
+                                        val fStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", v) else v.toInt().toString()
+                                        if (c.text.toString() != fStr) c.setText(fStr)
+                                    }
+                                }
+                            }
+                            c.setOnEditorActionListener { v, actionId, event ->
+                                val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                                    (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+                                if (isConfirm && v is android.widget.EditText) {
+                                    val valid = syncAndValidatePicker(picker)
+                                    if (valid != null) {
+                                        picker.currentValue = valid
+                                        picker.value = valid
+                                        val fStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", valid) else valid.toInt().toString()
+                                        if (v.text.toString() != fStr) v.setText(fStr)
+                                        val imm = androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
+                                        imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                                        v.clearFocus()
+                                    }
+                                    true
+                                } else false
+                            }
+                        } else if (c is ViewGroup) {
+                            bindPickerInnerEdit(c)
+                        }
+                    }
+                }
+                bindPickerInnerEdit(picker)
+
+                okBtn?.setOnClickListener {
+                    val finalVal = syncAndValidatePicker(picker) ?: return@setOnClickListener
+                    editDlg.dismiss()
+                    showUniformTreatmentDialog(state.copy(step = 3, editNewAmt = finalVal))
+                }
             }
             else -> {
                 val timeStr = dateUtil.timeString(state.itemTs)
