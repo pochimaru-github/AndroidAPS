@@ -149,7 +149,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val itemTs: Long,
         val itemAmt: Double,
         val detailHtml: String,
-        val detailPlain: String
+        val detailPlain: String,
+        val editNewAmt: Double = 0.0
     )
     private var pendingDialogState: SavedTreatmentDialog? = null
     private var _binding: OverviewFragmentBinding? = null
@@ -259,7 +260,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 itemTs = savedInstanceState.getLong("mdi_dlg_ts", 0L),
                 itemAmt = savedInstanceState.getDouble("mdi_dlg_amt", 0.0),
                 detailHtml = savedInstanceState.getString("mdi_dlg_html", ""),
-                detailPlain = savedInstanceState.getString("mdi_dlg_plain", "")
+                detailPlain = savedInstanceState.getString("mdi_dlg_plain", ""),
+                editNewAmt = savedInstanceState.getDouble("mdi_dlg_new_amt", 0.0)
             )
             pendingDialogState = restored
             view.post { if (isAdded) showUniformTreatmentDialog(restored) }
@@ -279,6 +281,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             outState.putDouble("mdi_dlg_amt", s.itemAmt)
             outState.putString("mdi_dlg_html", s.detailHtml)
             outState.putString("mdi_dlg_plain", s.detailPlain)
+            outState.putDouble("mdi_dlg_new_amt", s.editNewAmt)
         }
     }
 
@@ -1351,34 +1354,171 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
     }
 
+    private fun executeSavedTreatmentEdit(state: SavedTreatmentDialog) {
+        val newVal = state.editNewAmt
+        if (newVal <= 0.0) return
+        if (state.isBolus) {
+            val origB = cachedGraphBoluses.firstOrNull { it.id == state.itemId } ?: return
+            val updatedBs = origB.copy(
+                id = 0L,
+                amount = newVal,
+                ids = app.aaps.core.data.model.InterfaceIDs()
+            ).apply { isValid = true }
+            disposable += persistenceLayer.invalidateBolus(
+                origB.id,
+                action = app.aaps.core.data.ue.Action.BOLUS_REMOVED,
+                source = app.aaps.core.data.ue.Sources.Overview,
+                listValues = listOf(
+                    app.aaps.core.data.ue.ValueWithUnit.Timestamp(origB.timestamp),
+                    app.aaps.core.data.ue.ValueWithUnit.Insulin(origB.amount)
+                )
+            ).andThen(persistenceLayer.insertOrUpdate(updatedBs))
+                .observeOn(aapsSchedulers.main)
+                .subscribe({
+                    rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
+                    context?.let { c -> ToastUtils.okToast(c, "Updated: ${decimalFormatter.to2Decimal(newVal)} U") }
+                    updateGraph()
+                }, fabricPrivacy::logException)
+        } else {
+            handler.post {
+                val targetC = persistenceLayer.getCarbsFromTimeToTimeExpanded(state.itemTs - 60_000L, state.itemTs + 60_000L, true)
+                    .firstOrNull { kotlin.math.abs(it.timestamp - state.itemTs) <= 1000L && kotlin.math.abs(it.amount - state.itemAmt) < 0.1 }
+                if (targetC != null) {
+                    val updatedCarb = targetC.copy(
+                        id = 0L,
+                        amount = newVal,
+                        ids = app.aaps.core.data.model.InterfaceIDs()
+                    ).apply { isValid = true }
+                    runOnUiThread {
+                        disposable += persistenceLayer.invalidateCarbs(
+                            targetC.id,
+                            action = app.aaps.core.data.ue.Action.CARBS_REMOVED,
+                            source = app.aaps.core.data.ue.Sources.Overview,
+                            listValues = listOf(
+                                app.aaps.core.data.ue.ValueWithUnit.Timestamp(targetC.timestamp),
+                                app.aaps.core.data.ue.ValueWithUnit.Gram(targetC.amount.toInt())
+                            )
+                        ).andThen(persistenceLayer.insertOrUpdate(updatedCarb))
+                            .observeOn(aapsSchedulers.main)
+                            .subscribe({
+                                rxBus.send(EventRefreshOverview(from = "OverviewFragment", now = true))
+                                context?.let { c -> ToastUtils.okToast(c, "Updated: ${newVal.toInt()} g") }
+                                updateGraph()
+                            }, fabricPrivacy::logException)
+                    }
+                }
+            }
+        }
+    }
     private fun showUniformTreatmentDialog(state: SavedTreatmentDialog) {
         val act = activity ?: return
         isTreatmentDialogOpen = true
         pendingDialogState = state
-        val titleStr = if (state.step == 1) {
-            if (state.isBolus) rh.gs(app.aaps.core.ui.R.string.bolus) else rh.gs(app.aaps.core.ui.R.string.carbs)
-        } else {
-            rh.gs(app.aaps.core.ui.R.string.removerecord)
-        }
-        val msgSpanned = if (state.step == 1) {
-            app.aaps.core.utils.HtmlHelper.fromHtml("${state.detailHtml}<br/><br/>Delete this treatment?")
-        } else {
-            app.aaps.core.utils.HtmlHelper.fromHtml("Are you sure you want to delete this treatment?")
-        }
-        app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
-            act,
-            titleStr,
-            msgSpanned,
-            Runnable {
-                isTreatmentDialogOpen = false
-                pendingDialogState = null
-                executeSavedTreatmentDelete(state)
-            },
-            Runnable {
-                isTreatmentDialogOpen = false
-                pendingDialogState = null
+        val titleBase = if (state.isBolus) rh.gs(app.aaps.core.ui.R.string.bolus) else rh.gs(app.aaps.core.ui.R.string.carbs)
+
+        when (state.step) {
+            1 -> {
+                val dlg = androidx.appcompat.app.AlertDialog.Builder(act)
+                    .setTitle(titleBase)
+                    .setMessage(app.aaps.core.utils.HtmlHelper.fromHtml(state.detailHtml))
+                    .setPositiveButton("EDIT") { _, _ ->
+                        showUniformTreatmentDialog(state.copy(step = 2, editNewAmt = state.itemAmt))
+                    }
+                    .setNegativeButton("DELETE") { _, _ ->
+                        isTreatmentDialogOpen = false
+                        pendingDialogState = null
+                        executeSavedTreatmentDelete(state)
+                    }
+                    .setNeutralButton("CANCEL") { _, _ ->
+                        isTreatmentDialogOpen = false
+                        pendingDialogState = null
+                    }
+                    .setOnCancelListener {
+                        isTreatmentDialogOpen = false
+                        pendingDialogState = null
+                    }
+                    .create()
+                dlg.show()
+                val accent = rh.gac(act, android.R.attr.colorAccent)
+                dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.parseColor("#FF5252"))
+                dlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.setTextColor(accent)
             }
-        )
+            2 -> {
+                val box = android.widget.LinearLayout(act).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding(rh.dpToPx(24), rh.dpToPx(16), rh.dpToPx(24), rh.dpToPx(8))
+                }
+                val et = android.widget.EditText(act).apply {
+                    inputType = if (state.isBolus) (android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL) else android.text.InputType.TYPE_CLASS_NUMBER
+                    gravity = android.view.Gravity.CENTER
+                    textSize = 20f
+                    val initStr = if (state.isBolus) String.format(java.util.Locale.US, "%.1f", state.editNewAmt) else state.editNewAmt.toInt().toString()
+                    setText(initStr)
+                    setSelectAllOnFocus(true)
+                    post { requestFocus(); selectAll() }
+                }
+                val unitTv = TextView(act).apply {
+                    text = if (state.isBolus) "Units (U) - 0.5U step" else "Carbs (g)"
+                    textSize = 13f
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(Color.parseColor("#B0BEC5"))
+                }
+                box.addView(et)
+                box.addView(unitTv)
+
+                val editDlg = androidx.appcompat.app.AlertDialog.Builder(act)
+                    .setTitle("Edit $titleBase")
+                    .setView(box)
+                    .setPositiveButton("OK", null)
+                    .setNegativeButton("CANCEL") { _, _ ->
+                        isTreatmentDialogOpen = false
+                        pendingDialogState = null
+                    }
+                    .setOnCancelListener {
+                        isTreatmentDialogOpen = false
+                        pendingDialogState = null
+                    }
+                    .create()
+                editDlg.show()
+                val accent = rh.gac(act, android.R.attr.colorAccent)
+                editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+                    setTextColor(accent)
+                    setOnClickListener {
+                        val raw = et.text.toString().trim().let { if (it.startsWith(".")) "0$it" else it }.toDoubleOrNull() ?: 0.0
+                        val rounded = if (state.isBolus) kotlin.math.round(raw * 2.0) / 2.0 else kotlin.math.round(raw)
+                        if (rounded <= 0.0) {
+                            ToastUtils.warnToast(act, "No dose or carbs entered")
+                        } else {
+                            editDlg.dismiss()
+                            showUniformTreatmentDialog(state.copy(step = 3, editNewAmt = rounded))
+                        }
+                    }
+                }
+                editDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(accent)
+            }
+            else -> {
+                val timeStr = dateUtil.timeString(state.itemTs)
+                val oldStr = if (state.isBolus) "${decimalFormatter.to2Decimal(state.itemAmt)} U" else "${state.itemAmt.toInt()} g"
+                val newStr = if (state.isBolus) "${decimalFormatter.to2Decimal(state.editNewAmt)} U" else "${state.editNewAmt.toInt()} g"
+                val hexCol = String.format("#%06X", 0xFFFFFF and rh.gac(act, if (state.isBolus) app.aaps.core.ui.R.attr.bolusColor else app.aaps.core.ui.R.attr.carbsColor))
+                val confirmHtml = "$titleBase : $oldStr → <font color='$hexCol'><b>$newStr</b></font><br/><br/><font color='#B0BEC5'>Logged at : $timeStr</font>"
+                app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+                    act,
+                    titleBase,
+                    app.aaps.core.utils.HtmlHelper.fromHtml(confirmHtml),
+                    Runnable {
+                        isTreatmentDialogOpen = false
+                        pendingDialogState = null
+                        executeSavedTreatmentEdit(state)
+                    },
+                    Runnable {
+                        isTreatmentDialogOpen = false
+                        pendingDialogState = null
+                    }
+                )
+            }
+        }
     }
 
     private fun ensureHourlyAxisLabelOverlay(graph: GraphView) {
