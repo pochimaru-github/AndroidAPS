@@ -897,6 +897,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val futurePoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                 val stepMs = 5 * 60 * 1000L
                 val maxIobScale = maxOf(4.0, baseIob, overviewData.maxIobValueFound)
+                var peakIobVal = 0.0
                 val iobStartTs = if (boluses.isNotEmpty()) {
                     maxOf(overviewData.fromTime, boluses.minOfOrNull { it.timestamp } ?: nowMs)
                 } else {
@@ -915,6 +916,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val elapsedRatio = ((t - nowMs).toDouble() / (5.0 * 3600_000.0)).coerceIn(0.0, 1.0)
                         baseIob * (1.0 - elapsedRatio) * (1.0 - elapsedRatio)
                     }
+                  if (iobAtT > peakIobVal) peakIobVal = iobAtT
                   val scaledY = baseMinY + (iobAtT / maxIobScale) * bandHeight
                   futurePoints.add(com.jjoe64.graphview.series.DataPoint(t.toDouble(), scaledY.coerceAtLeast(baseMinY)))
                   t += stepMs
@@ -964,8 +966,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         if (sumAct > maxAct) maxAct = sumAct
                         curT += actStepMs
                     }
-                    val unitPeakAct = calcOrefActivity(1.0, 75.0, 75.0, 300.0)
-                    val maxActScale = maxOf(maxIobScale * unitPeakAct, maxAct)
+                    val maxActScale = if (peakIobVal > 0.0 && maxAct > 0.0) {
+                        maxAct * (maxIobScale / peakIobVal)
+                    } else {
+                        maxOf(0.001, maxAct)
+                    }
                     val firstBolusTs = boluses.minOfOrNull { it.timestamp } ?: (nowMs - 60_000L)
                     val actPoints = ArrayList<com.jjoe64.graphview.series.DataPoint>()
                     if (firstBolusTs >= overviewData.fromTime) {
@@ -1443,7 +1448,18 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val act = activity ?: return
         isTreatmentDialogOpen = true
         pendingDialogState = state
-        val titleBase = if (state.isBolus) rh.gs(app.aaps.core.ui.R.string.bolus) else rh.gs(app.aaps.core.ui.R.string.carbs)
+        val insulinTypePrefix = if (state.isBolus) {
+            state.detailHtml.substringBefore(":").replace(Regex("<[^>]*>"), "").trim().takeIf { it.isNotBlank() }
+        } else null
+        val titleBase = if (state.isBolus) {
+            if (insulinTypePrefix != null && !insulinTypePrefix.equals("Bolus", ignoreCase = true)) {
+                "$insulinTypePrefix ${rh.gs(app.aaps.core.ui.R.string.bolus)}"
+            } else {
+                rh.gs(app.aaps.core.ui.R.string.bolus)
+            }
+        } else {
+            rh.gs(app.aaps.core.ui.R.string.carbs)
+        }
 
         when (state.step) {
             1 -> {
@@ -2710,23 +2726,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     String.format(java.util.Locale.US, "%02d:00", stepIdx * 6)
                                 }
                                 canvas.drawText(labelTxt, px, padT + ch + rh.dpToPx(13), lblPaint)
-                            }
-
-                            val activeDaysCount = readings.map {
-                                val cCal = java.util.Calendar.getInstance().apply { timeInMillis = it.timestamp }
-                                cCal.get(java.util.Calendar.YEAR) * 1000 + cCal.get(java.util.Calendar.DAY_OF_YEAR)
-                            }.distinct().size
-
-                            if (readings.isEmpty()) {
-                                val emptyPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = subTxt; textSize = rh.dpToPx(12).toFloat(); textAlign = android.graphics.Paint.Align.CENTER
-                                }
-                                canvas.drawText("No CGM data for this period", padL + cw / 2f, padT + ch / 2f, emptyPaint)
-                            } else if (days > 1 && activeDaysCount < days) {
-                                val warnPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = orangeCol; textSize = rh.dpToPx(9.5f).toFloat(); textAlign = android.graphics.Paint.Align.RIGHT; isFakeBoldText = true
-                                }
-                                canvas.drawText("Partial data (${activeDaysCount}d / ${days}d)", padL + cw - rh.dpToPx(4), padT + rh.dpToPx(11), warnPaint)
                             }
 
                             val activeDaysCount = readings.map {
