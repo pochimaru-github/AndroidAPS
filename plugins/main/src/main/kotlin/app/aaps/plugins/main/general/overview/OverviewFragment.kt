@@ -2687,6 +2687,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 canvas.drawLine(px, padT, px, padT + ch, gridPaint)
                                 canvas.drawText(String.format(java.util.Locale.US, "%02d:00", hr), px, h - rh.dpToPx(3), lblPaint)
                             }
+
+                            val activeDaysCount = readings.map {
+                                val cCal = java.util.Calendar.getInstance().apply { timeInMillis = it.timestamp }
+                                cCal.get(java.util.Calendar.YEAR) * 1000 + cCal.get(java.util.Calendar.DAY_OF_YEAR)
+                            }.distinct().size
+
+                            if (readings.isEmpty()) {
+                                val emptyPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = subTxt; textSize = rh.dpToPx(12).toFloat(); textAlign = android.graphics.Paint.Align.CENTER
+                                }
+                                canvas.drawText("No CGM data for this period", padL + cw / 2f, padT + ch / 2f, emptyPaint)
+                            } else if (days > 1 && activeDaysCount < days) {
+                                val warnPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = orangeCol; textSize = rh.dpToPx(9.5f).toFloat(); textAlign = android.graphics.Paint.Align.RIGHT; isFakeBoldText = true
+                                }
+                                canvas.drawText("Partial data (${activeDaysCount}d / ${days}d)", padL + cw - rh.dpToPx(4), padT + rh.dpToPx(11), warnPaint)
+                            }
+
                             if (days == 1) {
                                 val spanSafe = (endMs - startMs).coerceAtLeast(1L).toFloat()
                                 fun xOfTs(ts: Long) = padL + cw * (((ts - startMs).coerceIn(0L, endMs - startMs)) / spanSafe)
