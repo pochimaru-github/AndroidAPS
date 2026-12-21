@@ -2479,28 +2479,30 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                     navBar.addView(infoBtn); container.addView(navBar)
 
-                    val dateFmt = java.text.SimpleDateFormat("MM/dd (E)", java.util.Locale.getDefault())
-                    val shortFmt = java.text.SimpleDateFormat("MM/dd", java.util.Locale.getDefault())
+                    val dateFmt = java.text.SimpleDateFormat("MM/dd (E)", java.util.Locale.US)
+                    val shortFmt = java.text.SimpleDateFormat("MM/dd", java.util.Locale.US)
                     val dateLabelStr = if (days == 1) {
-                        if (offsetDays == 0) "${dateFmt.format(java.util.Date(endMs))}  [Today]" else dateFmt.format(java.util.Date(endMs))
+                        dateFmt.format(java.util.Date(endMs))
                     } else {
-                        val sStr = shortFmt.format(java.util.Date(startMs))
-                        val eStr = shortFmt.format(java.util.Date(endMs))
-                        if (offsetDays == 0) "$sStr - $eStr  [Today]" else "$sStr - $eStr"
+                        "${shortFmt.format(java.util.Date(startMs))} - ${shortFmt.format(java.util.Date(endMs))}"
                     }
-                    val dateNavBar = android.widget.LinearLayout(c).apply {
-                        orientation = android.widget.LinearLayout.HORIZONTAL
-                        gravity = android.view.Gravity.CENTER_VERTICAL
-                        setPadding(rh.dpToPx(6), rh.dpToPx(3), rh.dpToPx(6), rh.dpToPx(3))
+                    val dateNavBar = android.widget.RelativeLayout(c).apply {
+                        setPadding(rh.dpToPx(8), rh.dpToPx(3), rh.dpToPx(8), rh.dpToPx(3))
                         setBackgroundColor(cardBg)
                         layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = rh.dpToPx(4) }
+                    }
+                    val centerGroup = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER
+                        layoutParams = android.widget.RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            addRule(android.widget.RelativeLayout.CENTER_IN_PARENT)
+                        }
                     }
                     val prevDayBtn = TextView(c).apply {
                         text = "◀"
                         textSize = 15f
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         setTextColor(blueCol)
-                        gravity = android.view.Gravity.CENTER
                         setPadding(rh.dpToPx(14), rh.dpToPx(2), rh.dpToPx(14), rh.dpToPx(2))
                         setOnClickListener {
                             statsDateOffsetDays += 1
@@ -2511,22 +2513,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         text = dateLabelStr
                         textSize = 13.5f
                         setTypeface(null, android.graphics.Typeface.BOLD)
-                        setTextColor(if (offsetDays == 0) Color.WHITE else blueCol)
-                        gravity = android.view.Gravity.CENTER
-                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                        setOnClickListener {
-                            if (statsDateOffsetDays != 0) {
-                                statsDateOffsetDays = 0
-                                updateMdiStatsDashboard()
-                            }
-                        }
+                        setTextColor(Color.WHITE)
+                        setPadding(rh.dpToPx(6), rh.dpToPx(2), rh.dpToPx(6), rh.dpToPx(2))
                     }
                     val nextDayBtn = TextView(c).apply {
                         text = "▶"
                         textSize = 15f
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         setTextColor(if (offsetDays > 0) blueCol else Color.parseColor("#546E7A"))
-                        gravity = android.view.Gravity.CENTER
                         setPadding(rh.dpToPx(14), rh.dpToPx(2), rh.dpToPx(14), rh.dpToPx(2))
                         isEnabled = offsetDays > 0
                         setOnClickListener {
@@ -2536,9 +2530,29 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             }
                         }
                     }
-                    dateNavBar.addView(prevDayBtn)
-                    dateNavBar.addView(dateCenterTv)
-                    dateNavBar.addView(nextDayBtn)
+                    centerGroup.addView(prevDayBtn)
+                    centerGroup.addView(dateCenterTv)
+                    centerGroup.addView(nextDayBtn)
+                    dateNavBar.addView(centerGroup)
+
+                    if (offsetDays > 0) {
+                        val todayJumpBtn = TextView(c).apply {
+                            text = "Today"
+                            textSize = 11.5f
+                            setTypeface(null, android.graphics.Typeface.BOLD)
+                            setTextColor(blueCol)
+                            setPadding(rh.dpToPx(8), rh.dpToPx(2), rh.dpToPx(8), rh.dpToPx(2))
+                            layoutParams = android.widget.RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
+                                addRule(android.widget.RelativeLayout.CENTER_VERTICAL)
+                            }
+                            setOnClickListener {
+                                statsDateOffsetDays = 0
+                                updateMdiStatsDashboard()
+                            }
+                        }
+                        dateNavBar.addView(todayJumpBtn)
+                    }
                     container.addView(dateNavBar)
 
                     fun makeCard(title: String, leftText: String, leftColor: Int, leftSize: Float, rightLines: List<Pair<String, Int>>) = android.widget.LinearLayout(c).apply {
@@ -2650,10 +2664,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         textSize = 13.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE)
                         layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     })
-                    p3Header.addView(TextView(c).apply {
-                        text = if (days == 1) "▲Bolus ▲Carb Basal" else "■5-95% ■25-75% ─50%"
-                        textSize = 11f; setTextColor(subTxt)
-                    })
+                    if (days > 1) {
+                        p3Header.addView(TextView(c).apply {
+                            text = "■5-95% ■25-75% ─50%"
+                            textSize = 11f; setTextColor(subTxt)
+                        })
+                    }
                     page3.addView(p3Header)
 
                     val chartView = object : View(c) {
@@ -2661,8 +2677,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             super.onDraw(canvas)
                             val w = width.toFloat(); val h = height.toFloat()
                             if (w <= 0f || h <= 0f) return
-                            val padL = rh.dpToPx(30).toFloat(); val padR = rh.dpToPx(8).toFloat()
-                            val padT = rh.dpToPx(10).toFloat(); val padB = rh.dpToPx(18).toFloat()
+                            val padL = rh.dpToPx(30).toFloat(); val padR = rh.dpToPx(14).toFloat()
+                            val padT = rh.dpToPx(8).toFloat(); val padB = rh.dpToPx(18).toFloat()
                             val cw = (w - padL - padR).coerceAtLeast(10f)
                             val ch = (h - padT - padB).coerceAtLeast(10f)
                             fun yOf(mg: Double) = padT + ch * (1f - (mg.coerceIn(0.0, yMaxChartMgdl) / yMaxChartMgdl).toFloat())
@@ -2671,7 +2687,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             canvas.drawRect(padL, yOf(tirHighMgdl), padL + cw, yOf(tirLowMgdl), tirPaint)
 
                             val gridPaint = android.graphics.Paint().apply { color = Color.argb(55, 255, 255, 255); strokeWidth = 1f }
-                            val lblPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = subTxt; textSize = rh.dpToPx(9).toFloat() }
+                            val lblPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = rh.dpToPx(9.5f).toFloat() }
                             var gy = 0.0
                             while (gy <= yMaxChartMgdl + 0.1) {
                                 val py = yOf(gy)
@@ -2682,10 +2698,35 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 gy += 80.0
                             }
                             lblPaint.textAlign = android.graphics.Paint.Align.CENTER
-                            for (hr in listOf(0, 6, 12, 18, 24)) {
-                                val px = padL + cw * (hr / 24f)
+                            val hrFmt = java.text.SimpleDateFormat("HH:00", java.util.Locale.US)
+                            for (stepIdx in 0..4) {
+                                val ratio = stepIdx / 4f
+                                val px = padL + cw * ratio
                                 canvas.drawLine(px, padT, px, padT + ch, gridPaint)
-                                canvas.drawText(String.format(java.util.Locale.US, "%02d:00", hr), px, h - rh.dpToPx(3), lblPaint)
+                                val labelTxt = if (days == 1) {
+                                    val tickTs = startMs + ((endMs - startMs) * ratio).toLong()
+                                    if (stepIdx == 4 && offsetDays > 0) "24:00" else hrFmt.format(java.util.Date(tickTs))
+                                } else {
+                                    String.format(java.util.Locale.US, "%02d:00", stepIdx * 6)
+                                }
+                                canvas.drawText(labelTxt, px, padT + ch + rh.dpToPx(13), lblPaint)
+                            }
+
+                            val activeDaysCount = readings.map {
+                                val cCal = java.util.Calendar.getInstance().apply { timeInMillis = it.timestamp }
+                                cCal.get(java.util.Calendar.YEAR) * 1000 + cCal.get(java.util.Calendar.DAY_OF_YEAR)
+                            }.distinct().size
+
+                            if (readings.isEmpty()) {
+                                val emptyPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = subTxt; textSize = rh.dpToPx(12).toFloat(); textAlign = android.graphics.Paint.Align.CENTER
+                                }
+                                canvas.drawText("No CGM data for this period", padL + cw / 2f, padT + ch / 2f, emptyPaint)
+                            } else if (days > 1 && activeDaysCount < days) {
+                                val warnPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = orangeCol; textSize = rh.dpToPx(9.5f).toFloat(); textAlign = android.graphics.Paint.Align.RIGHT; isFakeBoldText = true
+                                }
+                                canvas.drawText("Partial data (${activeDaysCount}d / ${days}d)", padL + cw - rh.dpToPx(4), padT + rh.dpToPx(11), warnPaint)
                             }
 
                             val activeDaysCount = readings.map {
@@ -2754,32 +2795,54 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     val idx = ((sorted.size - 1) * p).toInt().coerceIn(0, sorted.lastIndex)
                                     return sorted[idx]
                                 }
-                                val xs = ArrayList<Float>(); val p5 = ArrayList<Float>(); val p25 = ArrayList<Float>()
-                                val p50 = ArrayList<Float>(); val p75 = ArrayList<Float>(); val p95 = ArrayList<Float>()
+                                data class AgpSlot(val slot: Int, val x: Float, val y5: Float, val y25: Float, val y50: Float, val y75: Float, val y95: Float)
+                                val segments = ArrayList<ArrayList<AgpSlot>>()
+                                var curSeg = ArrayList<AgpSlot>()
                                 for (s in 0 until 48) {
-                                    if (buckets[s].isEmpty()) continue
-                                    val srt = buckets[s].sorted()
-                                    xs.add(padL + cw * ((s + 0.5f) / 48f))
-                                    p5.add(yOf(pctVal(srt, 0.05))); p25.add(yOf(pctVal(srt, 0.25)))
-                                    p50.add(yOf(pctVal(srt, 0.50))); p75.add(yOf(pctVal(srt, 0.75)))
-                                    p95.add(yOf(pctVal(srt, 0.95)))
-                                }
-                                if (xs.size >= 2) {
-                                    fun buildBand(topY: List<Float>, botY: List<Float>) = android.graphics.Path().apply {
-                                        moveTo(xs[0], topY[0])
-                                        for (i in 1 until xs.size) lineTo(xs[i], topY[i])
-                                        for (i in xs.indices.reversed()) lineTo(xs[i], botY[i])
-                                        close()
+                                    if (buckets[s].isEmpty()) {
+                                        if (curSeg.isNotEmpty()) { segments.add(curSeg); curSeg = ArrayList() }
+                                        continue
                                     }
-                                    canvas.drawPath(buildBand(p95, p5), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(55, 41, 182, 246); style = android.graphics.Paint.Style.FILL })
-                                    canvas.drawPath(buildBand(p75, p25), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125, 41, 182, 246); style = android.graphics.Paint.Style.FILL })
-                                    val medPath = android.graphics.Path().apply { moveTo(xs[0], p50[0]); for (i in 1 until xs.size) lineTo(xs[i], p50[i]) }
-                                    canvas.drawPath(medPath, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = rh.dpToPx(2.5f).toFloat(); style = android.graphics.Paint.Style.STROKE })
+                                    val srt = buckets[s].sorted()
+                                    curSeg.add(AgpSlot(
+                                        s, padL + cw * ((s + 0.5f) / 48f),
+                                        yOf(pctVal(srt, 0.05)), yOf(pctVal(srt, 0.25)),
+                                        yOf(pctVal(srt, 0.50)), yOf(pctVal(srt, 0.75)), yOf(pctVal(srt, 0.95))
+                                    ))
+                                }
+                                if (curSeg.isNotEmpty()) segments.add(curSeg)
+                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(55, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
+                                val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
+                                val medPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = rh.dpToPx(2.5f).toFloat(); style = android.graphics.Paint.Style.STROKE }
+                                for (seg in segments) {
+                                    if (seg.size >= 2) {
+                                        val p95Path = android.graphics.Path().apply {
+                                            moveTo(seg[0].x, seg[0].y95)
+                                            for (i in 1 until seg.size) lineTo(seg[i].x, seg[i].y95)
+                                            for (i in seg.indices.reversed()) lineTo(seg[i].x, seg[i].y5)
+                                            close()
+                                        }
+                                        val p75Path = android.graphics.Path().apply {
+                                            moveTo(seg[0].x, seg[0].y75)
+                                            for (i in 1 until seg.size) lineTo(seg[i].x, seg[i].y75)
+                                            for (i in seg.indices.reversed()) lineTo(seg[i].x, seg[i].y25)
+                                            close()
+                                        }
+                                        val medPath = android.graphics.Path().apply {
+                                            moveTo(seg[0].x, seg[0].y50)
+                                            for (i in 1 until seg.size) lineTo(seg[i].x, seg[i].y50)
+                                        }
+                                        canvas.drawPath(p95Path, band95Paint)
+                                        canvas.drawPath(p75Path, band75Paint)
+                                        canvas.drawPath(medPath, medPaint)
+                                    } else if (seg.size == 1) {
+                                        canvas.drawCircle(seg[0].x, seg[0].y50, rh.dpToPx(2.5f).toFloat(), medPaint)
+                                    }
                                 }
                             }
                         }
                     }.apply {
-                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(118))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(128))
                     }
                     page3.addView(chartView)
 
