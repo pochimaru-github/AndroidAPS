@@ -131,36 +131,39 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             clipToPadding = false
             val bottomPad = (100 * resources.displayMetrics.density).toInt()
             setPadding(paddingLeft, paddingTop, paddingRight, bottomPad)
-            addOnChildAttachStateChangeListener(object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
-                override fun onChildViewAttachedToWindow(childView: android.view.View) {
-                    val holder = getChildViewHolder(childView) ?: return
-                    val pos = holder.bindingAdapterPosition
-                    if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return
+            val gestureDetector = android.view.GestureDetector(requireContext(), object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
+                    val childView = findChildViewUnder(e.x, e.y) ?: return false
+                    val pos = getChildAdapterPosition(childView)
+                    if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return false
                     val pref = (adapter as? androidx.preference.PreferenceGroupAdapter)?.getItem(pos)
                     if (pref is PreferenceCategory) {
-                        childView.isClickable = true
-                        childView.isFocusable = true
-                        childView.setOnClickListener {
-                            pref.initialExpandedChildrenCount = Int.MAX_VALUE
-                            val rawTitle = pref.title?.toString() ?: ""
-                            val currentlyExpanded = rawTitle.startsWith("▼ ")
-                            val nextExpand = !currentlyExpanded
-                            val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
-                            pref.title = (if (nextExpand) "▼ " else "▶ ") + baseTitle
-                            for (i in 0 until pref.preferenceCount) {
-                                val child = pref.getPreference(i)
-                                if (nextExpand) {
-                                    val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
-                                    child.isVisible = allowedByCalc
-                                } else {
-                                    child.isVisible = false
-                                }
+                        pref.initialExpandedChildrenCount = Int.MAX_VALUE
+                        val rawTitle = pref.title?.toString() ?: ""
+                        val currentlyExpanded = rawTitle.startsWith("▼ ")
+                        val nextExpand = !currentlyExpanded
+                        val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
+                        pref.title = (if (nextExpand) "▼ " else "▶ ") + baseTitle
+                        for (i in 0 until pref.preferenceCount) {
+                            val child = pref.getPreference(i)
+                            if (nextExpand) {
+                                val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
+                                child.isVisible = allowedByCalc
+                            } else {
+                                child.isVisible = false
                             }
-                            adapter?.notifyDataSetChanged()
                         }
+                        adapter?.notifyDataSetChanged()
+                        return true
                     }
+                    return false
                 }
-                override fun onChildViewDetachedFromWindow(childView: android.view.View) {}
+            })
+            addOnItemTouchListener(object : androidx.recyclerview.widget.RecyclerView.SimpleOnItemTouchListener() {
+                override fun onInterceptTouchEvent(rv: androidx.recyclerview.widget.RecyclerView, e: android.view.MotionEvent): Boolean {
+                    gestureDetector.onTouchEvent(e)
+                    return false
+                }
             })
         }
     }
@@ -202,6 +205,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         }
         preprocessPreferences()
         initAllCollapsibleCategories(preferenceScreen, pluginName != null)
+        view?.post { initAllCollapsibleCategories(preferenceScreen, pluginName != null) }
         if (filter != "") updateFilterVisibility(filter, preferenceScreen)
     }
 
