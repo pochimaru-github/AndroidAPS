@@ -163,6 +163,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         preprocessPreferences()
         initAllCollapsibleCategories(preferenceScreen, pluginName != null)
         if (filter != "") updateFilterVisibility(filter, preferenceScreen)
+    }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         key ?: return
