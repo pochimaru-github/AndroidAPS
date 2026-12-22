@@ -138,21 +138,12 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
                     if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return false
                     val pref = (adapter as? androidx.preference.PreferenceGroupAdapter)?.getItem(pos)
                     if (pref is PreferenceCategory) {
-                        pref.initialExpandedChildrenCount = Int.MAX_VALUE
                         val rawTitle = pref.title?.toString() ?: ""
                         val currentlyExpanded = rawTitle.startsWith("▼ ")
                         val nextExpand = !currentlyExpanded
                         val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
                         pref.title = (if (nextExpand) "▼ " else "▶ ") + baseTitle
-                        for (i in 0 until pref.preferenceCount) {
-                            val child = pref.getPreference(i)
-                            if (nextExpand) {
-                                val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
-                                child.isVisible = allowedByCalc
-                            } else {
-                                child.isVisible = false
-                            }
-                        }
+                        setCategoryChildrenVisible(pref, nextExpand)
                         adapter?.notifyDataSetChanged()
                         return true
                     }
@@ -386,32 +377,35 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         }
     }
 
+    private fun setCategoryChildrenVisible(group: PreferenceGroup, expand: Boolean) {
+        group.initialExpandedChildrenCount = Int.MAX_VALUE
+        for (i in 0 until group.preferenceCount) {
+            val child = group.getPreference(i)
+            if (expand) {
+                val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
+                child.isVisible = allowedByCalc
+                if (child is PreferenceGroup && child !is PreferenceScreen) {
+                    setCategoryChildrenVisible(child, true)
+                }
+            } else {
+                child.isVisible = false
+                if (child is PreferenceGroup && child !is PreferenceScreen) {
+                    setCategoryChildrenVisible(child, false)
+                }
+            }
+        }
+    }
+
     private fun setupCollapsibleCategory(category: PreferenceCategory, isDefaultExpanded: Boolean = false) {
         category.initialExpandedChildrenCount = Int.MAX_VALUE
         category.isSelectable = true
 
         val baseTitle = category.title?.toString()?.removePrefix("▶ ")?.removePrefix("▼ ") ?: ""
-        val originalVisibility = mutableMapOf<Preference, Boolean>()
-        for (i in 0 until category.preferenceCount) {
-            val child = category.getPreference(i)
-            originalVisibility[child] = child.isVisible
-        }
-
         var isExpanded = isDefaultExpanded
 
-        category.initialExpandedChildrenCount = Int.MAX_VALUE
         fun applyState() {
             category.title = (if (isExpanded) "▼ " else "▶ ") + baseTitle
-            for (i in 0 until category.preferenceCount) {
-                val child = category.getPreference(i)
-                if (isExpanded) {
-                    val allowedByPlugin = originalVisibility[child] ?: true
-                    val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
-                    child.isVisible = allowedByPlugin && allowedByCalc
-                } else {
-                    child.isVisible = false
-                }
-            }
+            setCategoryChildrenVisible(category, isExpanded)
             listView?.adapter?.notifyDataSetChanged()
         }
 
