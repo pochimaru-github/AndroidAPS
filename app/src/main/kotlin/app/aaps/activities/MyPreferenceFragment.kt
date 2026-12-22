@@ -275,7 +275,13 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         if (p is PreferenceGroup) {
             for (i in 0 until p.preferenceCount)
                 visible = updateFilterVisibility(filter, p.getPreference(i)) || visible
-            if (visible && p is PreferenceCategory) p.initialExpandedChildrenCount = Int.MAX_VALUE
+            if (visible && p is PreferenceCategory) {
+                p.initialExpandedChildrenCount = Int.MAX_VALUE
+                for (i in 0 until p.preferenceCount) {
+                    val child = p.getPreference(i)
+                    child.isVisible = updateFilterVisibility(filter, child)
+                }
+            }
         } else {
             @Suppress("KotlinConstantConditions")
             visible = visible || p.key?.contains(filter, true) == true
@@ -319,6 +325,32 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         // expand single plugin preference by default
         if (p is PreferenceScreen && isSinglePreference && p.size > 0 && p.getPreference(0) is PreferenceCategory)
             (p.getPreference(0) as PreferenceCategory).initialExpandedChildrenCount = Int.MAX_VALUE
+        if (p is PreferenceCategory) {
+            val baseTitle = p.title?.toString()?.removeSuffix(" ▼")?.removeSuffix(" ▲") ?: ""
+            var isExpanded = isSinglePreference || p.initialExpandedChildrenCount == Int.MAX_VALUE
+            fun applyCatToggle(expand: Boolean) {
+                isExpanded = expand
+                p.initialExpandedChildrenCount = Int.MAX_VALUE
+                p.title = if (baseTitle.isNotEmpty()) "$baseTitle ${if (expand) "▲" else "▼"}" else p.title
+                for (i in 0 until p.preferenceCount) {
+                    val child = p.getPreference(i)
+                    if (expand) {
+                        if (child is AdaptiveClickPreference && child.calculatedVisibility != null) {
+                            child.isVisible = child.calculatedVisibility!!.invoke()
+                        } else {
+                            child.isVisible = true
+                        }
+                    } else {
+                        child.isVisible = false
+                    }
+                }
+            }
+            applyCatToggle(isExpanded)
+            p.setOnPreferenceClickListener {
+                applyCatToggle(!isExpanded)
+                true
+            }
+        }
         if (p is PreferenceGroup) {
             for (i in 0 until p.preferenceCount) {
                 initSummary(p.getPreference(i), isSinglePreference)
