@@ -543,34 +543,4 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             addPreference(AdaptiveSwitchPreference(ctx = context, booleanKey = BooleanKey.AlertIncreaseVolume, title = R.string.gradually_increase_notification_volume))
         }
     }
-
-    override fun onCreateAdapter(preferenceScreen: androidx.preference.PreferenceScreen): androidx.recyclerview.widget.RecyclerView.Adapter<*> {
-        val adapter = super.onCreateAdapter(preferenceScreen)
-        listView?.addOnChildAttachStateChangeListener(object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
-            override fun onChildViewAttachedToWindow(view: android.view.View) {
-                val holder = listView?.getChildViewHolder(view) ?: return
-                val pos = holder.bindingAdapterPosition
-                if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return
-                val pref = (adapter as? androidx.preference.PreferenceGroupAdapter)?.getItem(pos)
-
-                if (pref is androidx.preference.PreferenceCategory) {
-                    view.isClickable = true
-                    view.isFocusable = true
-                    view.setOnClickListener {
-                        val isCurrentlyExpanded = pref.initialExpandedChildrenCount == Int.MAX_VALUE
-                        if (isCurrentlyExpanded) {
-                            pref.initialExpandedChildrenCount = 0
-                            setPreferenceScreen(preferenceScreen)
-                        } else {
-                            pref.initialExpandedChildrenCount = Int.MAX_VALUE
-                            setPreferenceScreen(preferenceScreen)
-                        }
-                    }
-                }
-            }
-
-            override fun onChildViewDetachedFromWindow(view: android.view.View) {}
-        })
-        return adapter
-    }
 }
