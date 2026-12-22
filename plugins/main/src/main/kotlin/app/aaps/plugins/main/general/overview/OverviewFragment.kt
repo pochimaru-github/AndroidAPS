@@ -2691,7 +2691,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (days > 1) {
                         p3Header.addView(TextView(c).apply {
                             text = app.aaps.core.utils.HtmlHelper.fromHtml(
-                                "<font color='#7986CB'>■ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
+                                "<font color='#81D4FA'>░ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
                             )
                             textSize = 11f
                         })
@@ -2709,8 +2709,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             val ch = (h - padT - padB).coerceAtLeast(10f)
                             fun yOf(mg: Double) = padT + ch * (1f - (mg.coerceIn(0.0, yMaxChartMgdl) / yMaxChartMgdl).toFloat())
 
-                            val tirPaint = android.graphics.Paint().apply { color = Color.argb(42, 0, 200, 83); style = android.graphics.Paint.Style.FILL }
-                            canvas.drawRect(padL, yOf(tirHighMgdl), padL + cw, yOf(tirLowMgdl), tirPaint)
+                            val tirLinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                color = Color.argb(190, 0, 230, 118)
+                                strokeWidth = rh.dpToPx(1.5f).toFloat()
+                                style = android.graphics.Paint.Style.STROKE
+                                pathEffect = android.graphics.DashPathEffect(floatArrayOf(rh.dpToPx(4).toFloat(), rh.dpToPx(3).toFloat()), 0f)
+                            }
+                            canvas.drawLine(padL, yOf(tirHighMgdl), padL + cw, yOf(tirHighMgdl), tirLinePaint)
+                            canvas.drawLine(padL, yOf(tirLowMgdl), padL + cw, yOf(tirLowMgdl), tirLinePaint)
 
                             val gridPaint = android.graphics.Paint().apply { color = Color.argb(55, 255, 255, 255); strokeWidth = 1f }
                             val lblPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = rh.dpToPx(10).toFloat() }
@@ -2820,8 +2826,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     ))
                                 }
                                 if (curSeg.isNotEmpty()) segments.add(curSeg)
-                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 121, 134, 203); style = android.graphics.Paint.Style.FILL }
-                                val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(165, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
+                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(65, 129, 212, 250); style = android.graphics.Paint.Style.FILL }
+                                val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(175, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
                                 val medPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = rh.dpToPx(2.5f).toFloat(); style = android.graphics.Paint.Style.STROKE }
                                 for (seg in segments) {
                                     if (seg.size >= 2) {
