@@ -84,13 +84,6 @@ class ConfigBuilderFragment : DaggerFragment() {
     @Synchronized
     private fun updateGUI() {
         binding.categories.removeAllViews()
-        val bottomPadPx = (120 * resources.displayMetrics.density).toInt()
-        binding.categories.setPadding(
-            binding.categories.paddingLeft,
-            binding.categories.paddingTop,
-            binding.categories.paddingRight,
-            bottomPadPx
-        )
         configBuilder.createViewsForPlugins(
             title = R.string.configbuilder_profile,
             description = R.string.configbuilder_profile_description,
