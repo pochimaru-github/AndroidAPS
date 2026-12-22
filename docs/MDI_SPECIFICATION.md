@@ -5,11 +5,11 @@
 
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
-| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ） |
+| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ） |
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・グラフ表示項目の説明ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止 |
-| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告・時計アプリ連携 |
+| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
 | `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：5行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / Time）・過去18時間遡り入力・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
@@ -22,43 +22,43 @@
 ## 2. 機能別詳細仕様（改変時の参照ポイント）
 
 ### ① メイングラフ描画仕様（`OverviewFragment.kt` / `OverviewMenusImpl.kt` / `GraphData.kt`）
-`OverviewFragment.kt` の `drawGraphOnUi()` 内で、AAPS標準描画に加えて以下の独自レイヤー・シリーズを重ねて描画しています。
+`OverviewFragment.kt` の `drawGraphOnUi()`（380行目付近〜）内で、AAPS標準描画に加えて以下の独自レイヤー・シリーズを重ねて描画しています。
 
-* **Y軸（縦軸）と40刻み目盛り（720〜825行目付近）**
+* **Y軸（縦軸）と40刻み目盛り（`drawGraphOnUi()` 内・610〜715行目付近）**
   * **範囲と刻み**：下限 `0` 固定、上限 `configuredMaxY`（デフォルト `280`、範囲 `150〜450 mg/dL`）。目盛りと横ラインは常に **`0` 起点の `40` 刻み**（`0, 40, 80, 120, 160...`）で描画。
   * **視認性**：左側Y軸数字はオーバーレイ `TextView`（`12f`・`Typeface.BOLD`・`Color.WHITE`）、横ラインは `Color.argb(120, 220, 220, 220)`・`thickness = 2`。
   * **TIR（Time In Range）緑帯**：設定範囲は安全な **`70〜180 mg/dL`** に制限。上限値が Y-Axis Max を超える場合も `configuredMaxY` でクランプして途切れずに描画。
-  * **設定ダイアログ（`showYAxisMaxDialog()`）**：`scaleButton` ロングクリック等で起動。プリセット（180 / 220 / 280 / Custom）および TIR（Standard 70-180 / Tight 70-140 / Custom）を選択でき、`Custom` 選択時のみ入力欄出現・タップ時全選択・選択状態（`y_axis_is_custom` / `tir_is_custom`）を永続保持。範囲外入力時は **オレンジ色の警告トースト（`ToastUtils.warnToast`）** で自動補正通知。
-* **持効型インスリン描画（470〜540行目付近）**
+  * **設定ダイアログ（`showYAxisMaxDialog()`・255行目付近）**：`scaleButton` ロングクリック等で起動。プリセット（180 / 220 / 280 / Custom）および TIR（Standard 70-180 / Tight 70-140 / Custom）を選択でき、`Custom` 選択時のみ入力欄出現・タップ時全選択・選択状態（`y_axis_is_custom` / `tir_is_custom`）を永続保持。範囲外入力時は **オレンジ色の警告トースト（`ToastUtils.warnToast`）** で自動補正通知。
+* **持効型インスリン描画（`drawGraphOnUi()` 内・445〜515行目付近）**
   * **対応製剤**：`TherapyEvent` の `note` に `Lantus`（作用時間 `24h`・ピーク `8h`）または `Tresiba`（作用時間 `42h`・ピーク `12h`）を含む記録を自動抽出。
   * **描画エリア分離**：Y軸 **`0 〜 34.0 mg/dL`（`40` の横ラインの 85%）** の下部専用バンドに描画し、`40` より上の追加型ボーラス領域と干渉しない。
   * **縮尺ロジック**：山なり形状関数 `calcLongActingShape`（`sin` 上昇 → `cos` 減衰）を維持し、有効単位数 `10.0U` までは単位数に比例して高さが変化、`10.0U` 超過時は `maxOf(10.0, maxEffectiveUnits)` で自動圧縮（オートスケール）。ヘッダーには現在合計レート（`U/h`）を表示。
-* **追加型インスリン（水色IOB曲線・白色活性カーブ）＆カーボ曲線（540〜715行目付近）**
+* **追加型インスリン（水色IOB曲線・白色活性カーブ）＆カーボ曲線（`drawGraphOnUi()` 内・515〜610行目付近）**
   * **描画ベースライン**：すべて **`baseMinY = 40.0 mg/dL`** を底辺として描画。
-  * **水色 IOB 予測曲線（`futurePoints`）**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール `maxOf(4.0, baseIob, overviewData.maxIobValueFound)`（`4.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。
+  * **水色 IOB 予測曲線（`futurePoints`）**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール **`maxOf(8.0, baseIob, overviewData.maxIobValueFound)`**（`8.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。
   * **白色インスリン活性カーブ（`activitySeries`）**：水色IOB曲線の実際のピーク値（`peakIobVal`）と最大活性値（`maxAct`）から動的に比率を算出する `val maxActScale = if (peakIobVal > 0.0 && maxAct > 0.0) maxAct * (maxIobScale / peakIobVal) else maxOf(0.001, maxAct)` を採用し、単一投与・Mix複数投与・単位数増減のいずれの条件でも水色 IOB 曲線の頂点とピーク高さを常に一致させる。
   * **カーボ消化カーブ**：`maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })` により `10g` 基準＋超過時オートスケールで描画。
-* **数値ラベル・▲マーカー描画＆画面回転対応（825〜1100行目付近 / `GraphData.kt`）**
+* **数値ラベル・▲マーカー描画＆画面回転対応（`drawGraphOnUi()` 内・715〜870行目付近 / `GraphData.kt`）**
   * `GraphData.kt` 側の旧 `PointsWithLabelGraphSeries`（小さな▲）は描画を停止し、大小2重表示を解消。
   * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`、ラベルと重ならない `18dp` オフセット配置）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時は `onConfigurationChanged`（`80ms` 遅延＋キャッシュ先行 `drawGraphOnUi()` 描画）により回転直後から待ち時間なしで即時応答する。
-  * **▲マーカー操作機能（グラフ本体の長押し時間軸切替と競合しない短押し編集・削除フロー）**：
+  * **▲マーカー操作機能（`showUniformTreatmentDialog()`・875〜1150行目付近）**：
     * ダイアログ表示中（`isTreatmentDialogOpen == true`）は `updateGraph()` の再描画をガードし、`treatOverlay` で親タッチ横取りを抑止することでタップ即応性と表示安定性を確保。
     * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）を表示するダイアログから **`EDIT` / `DELETE` / `CANCEL`** を選択可能（`DELETE` ボタン色は他ボタンと同じ水色アクセント）。
       * **`EDIT`（修正）**：タイトルに編集対象種別（例：`Edit Ultra-Rapid Bolus` / `Edit Rapid Bolus` / `Edit Regular Bolus` / `Edit Carbs`）を明記し、`INSULIN` 画面と同一仕様の **`NumberPicker`（ドラムロール＋キーボード直接入力対応：`0.5U` 刻み／`1g` 整数刻み・白文字・長押し初期値リセット・`0.0` や端数・範囲外入力時はオレンジ警告トーストでブロック、`okBtn = null` 指定で `OK` ボタン消失防止）** を経て、AAPS 標準 `OKDialog`（`CANCEL` / `OK`）確認後に同一タイムスタンプ（`timestamp = state.itemTs` 固定）・製剤のまま AAPS DB と Nightscout（Day to Day 集計および Treatments 一覧）を上書き更新する。
       * **`DELETE`（削除）**：AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除する。
     * **画面回転維持**：表示中のダイアログ状態（`SavedTreatmentDialog`）を `onSaveInstanceState` / `onViewCreated` で保持・復元し、回転時も閉じないように維持。
-* **グラフ下部 MDI 統計ダッシュボード（`updateMdiStatsDashboard()` / `overview_fragment.xml`）**：
+* **グラフ下部 MDI 統計ダッシュボード（`updateMdiStatsDashboard()`・1160〜1580行目付近 / `overview_fragment.xml`）**：
   * **1タップ期間ナビゲーション＆基準日移動バー**：
     * 上段バー：`24h`（デフォルト）・`7d`・`14d`・`30d`・`90d` の横並び直接タップ切替バー（選択中はテーマ水色 `#29B6F6` 太字強調）と、右端に他画面と統一サイズの白い丸囲み `i` ガイドアイコン（`OverviewMenusImpl.createCrispInfoIconDrawable`、`18dp`、日本語解説・閉じるボタン `Close`）を配置。
-    * 基準日ナビゲーションバー：期間バー直下に英語表記統一（`Locale.US`：`MM/dd (E)` または `MM/dd - MM/dd`）の中央寄せ **`◀  日付  ▶`** を配置。過去日表示時は右端に1タップで今日へ復帰する **`Today`** ボタンを表示（今日以降は `▶` をグレー無効化）。選択期間・基準日は全3ページすべてに即時連動する。
+    * 基準日ナビゲーションバー：期間バー直下に英語表記統一（`Locale.US`：`MM/dd (E)` または `MM/dd - MM/dd`）の中央寄せ **`◀  日付  ▶`** を配置。過去日表示時は右端に1タップで今日へ復帰する水色角丸枠 **`Today`** ボタン（`14f`）を表示（今日以降は `▶` をグレー無効化）。選択期間・基準日は全3ページすべてに即時連動する。
   * **横スワイプ＆下部ボタン切替の3ページ構成（下部ドットバー `●   ○   ○`）**：
     * **1ページ目（血糖コントロール）**：`Avg BG`（平均血糖値・測定回数）、`TIR`（目標範囲内率 `%`・高値/低値割合）、`CV / SD`（血糖変動係数 `%`・標準偏差）、`GMI / GRI`（推定HbA1c `%`・リスク指標 `0〜100`）。
     * **2ページ目（インスリン・食事・達成記録）**：`Insulin Mix`（Ultra-Rapid / Rapid / Regular の1日平均内訳 `U/d`）、`Avg Carb / Bolus`（1日平均糖質 `g/d`・追加インスリン `U/d`）、`Highs / Lows`（目標上限超え・下限未満回数）、`TIR Streak`（現在の目標範囲連続達成時間）。
     * **3ページ目（日内パターン / AGP パーセンタイルチャート）**：
       * 横軸 `00:00`〜`24:00`、縦軸 `0`〜`Y-Axis Max`（80刻み目盛り）＋背景に TIR 緑帯を表示。
       * **`24h` 選択時**：対象日の血糖推移ライン（範囲内＝緑・高値＝橙・低値＝赤）に加え、メイングラフと同色系の Treatments（ボーラス＝水色▲＋`U`、カーボ＝オレンジ▲＋`g`、持効型＝青マーカー）を重ねて描画。
-      * **`7d〜90d` 選択時**：30分スロット（48区間）集計による国際標準 AGP パーセンタイル（`5-95%` 薄水色帯・`25-75%` 濃水色帯・`50%` 中央値白線）を描画。データ欠損区間（30分以上空白）は線を無理に結ばず分断し、データ0件時は `No CGM data for this period`、データ日数不足時は `Partial data (○d / ○d)` を表示する。
-    * **ページ切替**：下部中央の独立タップバー（`●   ○   ○`）タップ、またはカード上の左右スワイプ（`requestDisallowInterceptTouchEvent(true)` による上部タブ遷移競合防止付き）で 1 → 2 → 3 → 1 と循環切替。
+      * **`7d〜90d` 選択時**：ヘッダー右上にグラフ同色の色分け凡例（`░ 5-95%  ■ 25-75%  ━ 50%`）を表示し、30分スロット（48区間）集計による国際標準 AGP パーセンタイル（`5-95%` 薄水色帯・`25-75%` 濃水色帯・`50%` 中央値白線）を描画。データ欠損区間（30分以上空白）は線を無理に結ばず分断し、データ0件時は `No CGM data for this period`、データ日数不足時は `Partial data (○d / ○d)` を表示する。
+    * **ページ切替＆残像ゼロ描画**：下部中央の独立タップバー（`●   ○   ○`）タップ、またはカード上の左右スワイプ（`requestDisallowInterceptTouchEvent(true)` による上部タブ遷移競合防止付き）で 1 → 2 → 3 → 1 と循環切替。日付切替時等は `OnPreDrawListener` で初回フレーム描画前に `scrollTo` を完了させ、前ページの残像を防ぐ。
   * **同期生成・非同期集計**：バックグラウンドスレッド（`handler.post`）で DB 集計を行い、UI 生成は `container.post` を使わず同期生成することで重複描画や描画順の乱れを防止。
 ### ② CALCULATE 画面仕様（`WizardDialog.kt`）
 * **Single / Split 共通の単位数入力仕様**：
@@ -68,7 +68,7 @@
   * **インスリン名タップ**：推奨合計（`recommendedTotal`）から他2種類の入力値を引いた**残余推奨量を自動セット**（`Set remaining ○U to ...` 緑色トースト）。残量なし時は `No remaining recommended insulin`（オレンジ色警告トースト）。
   * **入力欄長押し**：対象インスリンを `0.0U` に個別リセットし、緑色トースト（`Reset ... to 0.0U`）で通知。
   * **タイムスタンプ規則**：複数種類を同時入力した場合、Nightscout 上での上書きを防ぐため、入力順に **現在時刻 `-1分`, `-2分`, `-3分`** と1分ずつずらして保存し、同一グループ識別用の `#mix_タイムスタンプ` タグを `notes` に付与。
-  * **推奨値との差異警告**：入力合計と推奨合計が一致しない場合、確定時に確認ダイアログ（`Exceeds target (...) by ○U` / `Below target (...) by ○U`、ボタン `CANCEL` / `OK`）を表示。
+  * **確認ダイアログ（274〜330行目付近）**：`OKDialog.showConfirmation` にて、「① インスリン内訳」「② カーボ・時刻・アラーム情報」「③ 推奨値との差異警告（`Exceeds/Below target (...) by ○U` オレンジ文字）」を1行空け（`<br/><br/>`）のブロック分けで見やすく整理して表示（ボタン `CANCEL` / `OK`）。
 * **Follow-up Alarm（後打ちアラーム）＆ Split（2〜3回分割投与）モード**：
   * 食事摂取後の遅延投与（`Follow-up Alarm (min)`：初期値 **`45`**、チェック ON 時に数値を自動全選択、`+60m`〜`+150m` プリセットボタン）や、脂質・タンパク質が多い食事向けの 2〜3 回分割投与（各回の単位数・製剤・間隔設定）に対応。
   * **Set Split Alarms / Follow-up Alarm**：Android 標準の時計アプリ（`AlarmClock.ACTION_SET_ALARM`）へ自動登録。
