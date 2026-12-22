@@ -161,8 +161,8 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             throw Exception("Error in onCreatePreferences pluginName=$pluginName customPreference=$customPreference rootKey=$rootKey filter=$filter", e)
         }
         preprocessPreferences()
+        initAllCollapsibleCategories(preferenceScreen, pluginName != null)
         if (filter != "") updateFilterVisibility(filter, preferenceScreen)
-    }
 
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         key ?: return
@@ -275,7 +275,11 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         if (p is PreferenceGroup) {
             for (i in 0 until p.preferenceCount)
                 visible = updateFilterVisibility(filter, p.getPreference(i)) || visible
-            if (visible && p is PreferenceCategory) p.initialExpandedChildrenCount = Int.MAX_VALUE
+            if (visible && p is PreferenceCategory) {
+                p.initialExpandedChildrenCount = Int.MAX_VALUE
+                val baseTitle = p.title?.toString()?.removePrefix("▶ ")?.removePrefix("▼ ") ?: ""
+                p.title = "▼ $baseTitle"
+            }
         } else {
             @Suppress("KotlinConstantConditions")
             visible = visible || p.key?.contains(filter, true) == true
@@ -316,12 +320,6 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
 
     private fun initSummary(p: Preference?, isSinglePreference: Boolean) {
         p?.isIconSpaceReserved = false // remove extra spacing on left after migration to androidx
-
-        if (p is PreferenceCategory) {
-            val isDefaultExpanded = isSinglePreference && preferenceScreen?.let { it.size > 0 && it.getPreference(0) == p } == true
-            setupCollapsibleCategory(p, isDefaultExpanded)
-        }
-
         if (p is PreferenceGroup) {
             for (i in 0 until p.preferenceCount) {
                 initSummary(p.getPreference(i), isSinglePreference)
@@ -331,20 +329,53 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         }
     }
 
-    private fun setupCollapsibleCategory(category: PreferenceCategory, isDefaultExpanded: Boolean = false) {
-        category.initialExpandedChildrenCount = if (isDefaultExpanded) Int.MAX_VALUE else 0
-        category.isSelectable = true
-        category.setOnPreferenceClickListener {
-            category.initialExpandedChildrenCount =
-                if (category.initialExpandedChildrenCount == 0) Int.MAX_VALUE else 0
-            preferenceScreen?.let {
-                setPreferenceScreen(null)
-                setPreferenceScreen(it)
+    private fun initAllCollapsibleCategories(p: Preference?, isSinglePreference: Boolean) {
+        if (p is PreferenceCategory) {
+            val isDefaultExpanded = isSinglePreference && preferenceScreen?.let { it.size > 0 && it.getPreference(0) == p } == true
+            setupCollapsibleCategory(p, isDefaultExpanded)
+        }
+        if (p is PreferenceGroup) {
+            for (i in 0 until p.preferenceCount) {
+                initAllCollapsibleCategories(p.getPreference(i), isSinglePreference)
             }
-            true
         }
     }
 
+    private fun setupCollapsibleCategory(category: PreferenceCategory, isDefaultExpanded: Boolean = false) {
+        category.initialExpandedChildrenCount = Int.MAX_VALUE
+        category.isSelectable = true
+
+        val baseTitle = category.title?.toString()?.removePrefix("▶ ")?.removePrefix("▼ ") ?: ""
+        val originalVisibility = mutableMapOf<Preference, Boolean>()
+        for (i in 0 until category.preferenceCount) {
+            val child = category.getPreference(i)
+            originalVisibility[child] = child.isVisible
+        }
+
+        var isExpanded = isDefaultExpanded
+
+        fun applyState() {
+            category.title = (if (isExpanded) "▼ " else "▶ ") + baseTitle
+            for (i in 0 until category.preferenceCount) {
+                val child = category.getPreference(i)
+                if (isExpanded) {
+                    val allowedByPlugin = originalVisibility[child] ?: true
+                    val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
+                    child.isVisible = allowedByPlugin && allowedByCalc
+                } else {
+                    child.isVisible = false
+                }
+            }
+        }
+
+        applyState()
+
+        category.setOnPreferenceClickListener {
+            isExpanded = !isExpanded
+            applyState()
+            true
+        }
+    }
 
     fun setFilter(filter: String) {
         this.filter = filter
