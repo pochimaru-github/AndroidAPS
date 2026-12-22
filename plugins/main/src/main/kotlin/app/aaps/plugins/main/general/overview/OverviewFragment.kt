@@ -2485,7 +2485,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 "・<b>TIR Streak</b>：現在の目標範囲の連続達成時間<br/><br/>" +
                                 "<b>■ 3ページ目（日内パターン / AGP）</b><br/>" +
                                 "・<b>24h 選択時</b>：対象日の血糖推移＋ボーラス（水色▲）・カーボ（橙▲）・持効型を表示<br/>" +
-                                "・<b>7d〜90d 選択時</b>：時間帯別の AGP パーセンタイル（5-95%帯・25-75%帯・中央値線）を表示<br/><br/>" +
+                                "・<b>7d〜90d 選択時</b>：時間帯別の AGP パーセンタイルを表示<br/>" +
+                                "　- <b>白太線（50% 中央値）</b>：各時間帯の真ん中（平均的な傾向）。緑帯内に水平に近いほど安定<br/>" +
+                                "　- <b>水色帯（25-75% 日常幅）</b>：データの真ん中50%。幅が狭いほど日ごとのバラつきが少なめ<br/>" +
+                                "　- <b>青灰帯（5-95% 全体幅）</b>：まれな急上昇・低血糖を含む全体90%の変動幅<br/><br/>" +
                                 "<b>■ 操作方法</b><br/>" +
                                 "・上部の <b>24h / 7d / 14d / 30d / 90d</b> で集計期間を切替<br/>" +
                                 "・<b>◀ 日付 ▶</b> で基準日を移動（日付タップで今日へ復帰）<br/>" +
@@ -2688,7 +2691,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (days > 1) {
                         p3Header.addView(TextView(c).apply {
                             text = app.aaps.core.utils.HtmlHelper.fromHtml(
-                                "<font color='#4FC3F7'>░ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
+                                "<font color='#7986CB'>■ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
                             )
                             textSize = 11f
                         })
@@ -2701,7 +2704,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             val w = width.toFloat(); val h = height.toFloat()
                             if (w <= 0f || h <= 0f) return
                             val padL = rh.dpToPx(30).toFloat(); val padR = rh.dpToPx(16).toFloat()
-                            val padT = rh.dpToPx(6).toFloat(); val padB = rh.dpToPx(20).toFloat()
+                            val padT = rh.dpToPx(6).toFloat(); val padB = rh.dpToPx(16).toFloat()
                             val cw = (w - padL - padR).coerceAtLeast(10f)
                             val ch = (h - padT - padB).coerceAtLeast(10f)
                             fun yOf(mg: Double) = padT + ch * (1f - (mg.coerceIn(0.0, yMaxChartMgdl) / yMaxChartMgdl).toFloat())
@@ -2817,8 +2820,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     ))
                                 }
                                 if (curSeg.isNotEmpty()) segments.add(curSeg)
-                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(55, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
-                                val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
+                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(95, 121, 134, 203); style = android.graphics.Paint.Style.FILL }
+                                val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(165, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
                                 val medPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = rh.dpToPx(2.5f).toFloat(); style = android.graphics.Paint.Style.STROKE }
                                 for (seg in segments) {
                                     if (seg.size >= 2) {
@@ -2848,7 +2851,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             }
                         }
                     }.apply {
-                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(112))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(102))
                     }
                     page3.addView(chartView)
 
