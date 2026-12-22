@@ -293,27 +293,19 @@ class ConfigBuilderPlugin @Inject constructor(
             expandAnimation.setExitFadeDuration(200)
             if (!expandAnimation.isRunning) expandAnimation.start()
         }
-        var isCategoryExpanded = showExpanded
-        fun applyExpandState(expand: Boolean) {
-            isCategoryExpanded = expand
-            if (expand) {
-                layout.categoryExpandLess.visibility = (plugins.size > 1).toVisibility()
-                layout.categoryExpandMore.visibility = false.toVisibility()
-                pluginsAdded.forEach { pluginViewHolder ->
-                    pluginViewHolder.layout.root.visibility = true.toVisibility()
-                }
-            } else {
-                layout.categoryExpandLess.visibility = false.toVisibility()
-                layout.categoryExpandMore.visibility = (plugins.size > 1).toVisibility()
-                pluginsAdded.forEach { pluginViewHolder ->
-                    pluginViewHolder.layout.root.visibility = pluginViewHolder.plugin.isEnabled().toVisibility()
-                }
+        layout.categoryExpandLess.setOnClickListener {
+            layout.categoryExpandLess.visibility = false.toVisibility()
+            layout.categoryExpandMore.visibility = (plugins.size > 1).toVisibility()
+            pluginsAdded.forEach { pluginViewHolder ->
+                pluginViewHolder.layout.root.visibility = pluginViewHolder.plugin.isEnabled().toVisibility()
             }
         }
-        layout.categoryExpandLess.setOnClickListener { applyExpandState(false) }
-        layout.categoryExpandMore.setOnClickListener { applyExpandState(true) }
-        layout.header.setOnClickListener {
-            if (plugins.size > 1) applyExpandState(!isCategoryExpanded)
+        layout.categoryExpandMore.setOnClickListener {
+            layout.categoryExpandLess.visibility = true.toVisibility()
+            layout.categoryExpandMore.visibility = false.toVisibility()
+            pluginsAdded.forEach { pluginViewHolder ->
+                pluginViewHolder.layout.root.visibility = true.toVisibility()
+            }
         }
         for (plugin in plugins) {
             val pluginViewHolder = PluginViewHolder(layoutInflater, pluginType, plugin)
@@ -321,7 +313,8 @@ class ConfigBuilderPlugin @Inject constructor(
             pluginViewHolders?.add(pluginViewHolder)
             pluginsAdded.add(pluginViewHolder)
         }
-        applyExpandState(showExpanded)
+        if (showExpanded) layout.categoryExpandMore.callOnClick()
+        else layout.categoryExpandLess.callOnClick()
     }
 
     inner class PluginViewHolder internal constructor(
