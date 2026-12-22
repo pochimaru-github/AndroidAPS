@@ -316,9 +316,12 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
 
     private fun initSummary(p: Preference?, isSinglePreference: Boolean) {
         p?.isIconSpaceReserved = false // remove extra spacing on left after migration to androidx
-        // expand single plugin preference by default
-        if (p is PreferenceScreen && isSinglePreference && p.size > 0 && p.getPreference(0) is PreferenceCategory)
-            (p.getPreference(0) as PreferenceCategory).initialExpandedChildrenCount = Int.MAX_VALUE
+
+        if (p is PreferenceCategory) {
+            val isDefaultExpanded = isSinglePreference && preferenceScreen?.let { it.size > 0 && it.getPreference(0) == p } == true
+            setupCollapsibleCategory(p, isDefaultExpanded)
+        }
+
         if (p is PreferenceGroup) {
             for (i in 0 until p.preferenceCount) {
                 initSummary(p.getPreference(i), isSinglePreference)
@@ -327,6 +330,21 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             updatePrefSummary(p)
         }
     }
+
+    private fun setupCollapsibleCategory(category: PreferenceCategory, isDefaultExpanded: Boolean = false) {
+        category.initialExpandedChildrenCount = if (isDefaultExpanded) Int.MAX_VALUE else 0
+        category.isSelectable = true
+        category.setOnPreferenceClickListener {
+            category.initialExpandedChildrenCount =
+                if (category.initialExpandedChildrenCount == 0) Int.MAX_VALUE else 0
+            preferenceScreen?.let {
+                setPreferenceScreen(null)
+                setPreferenceScreen(it)
+            }
+            true
+        }
+    }
+
 
     fun setFilter(filter: String) {
         this.filter = filter
