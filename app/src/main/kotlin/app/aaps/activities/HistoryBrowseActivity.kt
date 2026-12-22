@@ -216,7 +216,7 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
     }
 
     private fun prepareGraphsIfNeeded(numOfGraphs: Int) {
-        if (numOfGraphs != secondaryGraphs.size - 1) {
+        if ((numOfGraphs - 1).coerceAtLeast(0) != secondaryGraphs.size) {
             //aapsLogger.debug("New secondary graph count ${numOfGraphs-1}")
             // rebuild needed
             secondaryGraphs.clear()
@@ -343,7 +343,8 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         val secondaryGraphsData: ArrayList<GraphData> = ArrayList()
 
         val now = System.currentTimeMillis()
-        for (g in 0 until min(secondaryGraphs.size, menuChartSettings.size + 1)) {
+        val secondaryCount = min(secondaryGraphs.size, (menuChartSettings.size - 1).coerceAtLeast(0))
+        for (g in 0 until secondaryCount) {
             val secondGraphData = graphDataProvider.get().with(secondaryGraphs[g], historyBrowserData.overviewData)
             var useABSForScale = false
             var useIobForScale = false
@@ -384,7 +385,7 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             secondGraphData.addNowLine(now)
             secondaryGraphsData.add(secondGraphData)
         }
-        for (g in 0 until min(secondaryGraphs.size, menuChartSettings.size + 1)) {
+        for (g in 0 until secondaryCount) {
             secondaryGraphsLabel[g].text = overviewMenus.enabledTypes(g + 1)
             secondaryGraphs[g].visibility = (
                 menuChartSettings[g + 1][OverviewMenus.CharType.ABS.ordinal] ||
