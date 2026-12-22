@@ -125,6 +125,29 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         requireActivity().findViewById<TextView>(R.id.version)?.let { overview.setVersionView(it) }
     }
 
+    override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        listView?.apply {
+            clipToPadding = false
+            val bottomPad = (100 * resources.displayMetrics.density).toInt()
+            setPadding(paddingLeft, paddingTop, paddingRight, bottomPad)
+            addOnChildAttachStateChangeListener(object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
+                override fun onChildViewAttachedToWindow(childView: android.view.View) {
+                    val holder = getChildViewHolder(childView) ?: return
+                    val pos = holder.bindingAdapterPosition
+                    if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return
+                    val pref = (adapter as? androidx.preference.PreferenceGroupAdapter)?.getItem(pos)
+                    if (pref is PreferenceCategory) {
+                        childView.isClickable = true
+                        childView.isFocusable = true
+                        childView.setOnClickListener { pref.performClick() }
+                    }
+                }
+                override fun onChildViewDetachedFromWindow(childView: android.view.View) {}
+            })
+        }
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         (savedInstanceState ?: arguments)?.let { bundle ->
             pluginName = bundle.getString(UiInteraction.PLUGIN_NAME)
@@ -367,6 +390,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
                     child.isVisible = false
                 }
             }
+            listView?.adapter?.notifyDataSetChanged()
         }
 
         applyState()
