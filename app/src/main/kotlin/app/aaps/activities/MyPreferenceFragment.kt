@@ -140,7 +140,24 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
                     if (pref is PreferenceCategory) {
                         childView.isClickable = true
                         childView.isFocusable = true
-                        childView.setOnClickListener { pref.performClick() }
+                        childView.setOnClickListener {
+                            pref.initialExpandedChildrenCount = Int.MAX_VALUE
+                            val rawTitle = pref.title?.toString() ?: ""
+                            val currentlyExpanded = rawTitle.startsWith("▼ ")
+                            val nextExpand = !currentlyExpanded
+                            val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
+                            pref.title = (if (nextExpand) "▼ " else "▶ ") + baseTitle
+                            for (i in 0 until pref.preferenceCount) {
+                                val child = pref.getPreference(i)
+                                if (nextExpand) {
+                                    val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
+                                    child.isVisible = allowedByCalc
+                                } else {
+                                    child.isVisible = false
+                                }
+                            }
+                            adapter?.notifyDataSetChanged()
+                        }
                     }
                 }
                 override fun onChildViewDetachedFromWindow(childView: android.view.View) {}
@@ -378,6 +395,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
 
         var isExpanded = isDefaultExpanded
 
+        category.initialExpandedChildrenCount = Int.MAX_VALUE
         fun applyState() {
             category.title = (if (isExpanded) "▼ " else "▶ ") + baseTitle
             for (i in 0 until category.preferenceCount) {
