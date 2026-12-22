@@ -127,50 +127,10 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
 
     override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        fun setGroupChildrenVisible(group: androidx.preference.PreferenceGroup, expand: Boolean) {
-            group.initialExpandedChildrenCount = Int.MAX_VALUE
-            for (i in 0 until group.preferenceCount) {
-                val child = group.getPreference(i)
-                if (expand) {
-                    val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
-                    child.isVisible = allowedByCalc
-                    if (child is androidx.preference.PreferenceGroup && child !is androidx.preference.PreferenceScreen) {
-                        setGroupChildrenVisible(child, true)
-                    }
-                } else {
-                    child.isVisible = false
-                    if (child is androidx.preference.PreferenceGroup && child !is androidx.preference.PreferenceScreen) {
-                        setGroupChildrenVisible(child, false)
-                    }
-                }
-            }
-        }
-
-        fun collapseAllCategoriesOnInit(group: androidx.preference.PreferenceGroup) {
-            for (i in 0 until group.preferenceCount) {
-                val item = group.getPreference(i)
-                if (item is PreferenceCategory) {
-                    item.initialExpandedChildrenCount = Int.MAX_VALUE
-                    val rawTitle = item.title?.toString() ?: ""
-                    val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
-                    if (baseTitle.isNotEmpty()) item.title = "▶ $baseTitle"
-                    setGroupChildrenVisible(item, false)
-                } else if (item is androidx.preference.PreferenceGroup) {
-                    collapseAllCategoriesOnInit(item)
-                }
-            }
-        }
-
         listView?.apply {
             clipToPadding = false
             val bottomPad = (100 * resources.displayMetrics.density).toInt()
             setPadding(paddingLeft, paddingTop, paddingRight, bottomPad)
-            post {
-                if (pluginName == null && filter.isEmpty()) {
-                    collapseAllCategoriesOnInit(preferenceScreen)
-                    adapter?.notifyDataSetChanged()
-                }
-            }
             val gestureDetector = android.view.GestureDetector(requireContext(), object : android.view.GestureDetector.SimpleOnGestureListener() {
                 override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
                     val childView = findChildViewUnder(e.x, e.y) ?: return false
@@ -178,12 +138,21 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
                     if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return false
                     val pref = (adapter as? androidx.preference.PreferenceGroupAdapter)?.getItem(pos)
                     if (pref is PreferenceCategory) {
+                        pref.initialExpandedChildrenCount = Int.MAX_VALUE
                         val rawTitle = pref.title?.toString() ?: ""
                         val currentlyExpanded = rawTitle.startsWith("▼ ")
                         val nextExpand = !currentlyExpanded
                         val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
                         pref.title = (if (nextExpand) "▼ " else "▶ ") + baseTitle
-                        setGroupChildrenVisible(pref, nextExpand)
+                        for (i in 0 until pref.preferenceCount) {
+                            val child = pref.getPreference(i)
+                            if (nextExpand) {
+                                val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
+                                child.isVisible = allowedByCalc
+                            } else {
+                                child.isVisible = false
+                            }
+                        }
                         adapter?.notifyDataSetChanged()
                         return true
                     }
@@ -236,6 +205,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         }
         preprocessPreferences()
         initAllCollapsibleCategories(preferenceScreen, pluginName != null)
+        view?.post { initAllCollapsibleCategories(preferenceScreen, pluginName != null) }
         if (filter != "") updateFilterVisibility(filter, preferenceScreen)
     }
 
