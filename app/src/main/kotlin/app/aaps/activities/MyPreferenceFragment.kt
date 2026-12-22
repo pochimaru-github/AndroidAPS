@@ -131,25 +131,9 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             clipToPadding = false
             val bottomPad = (100 * resources.displayMetrics.density).toInt()
             setPadding(paddingLeft, paddingTop, paddingRight, bottomPad)
-            val gestureDetector = android.view.GestureDetector(requireContext(), object : android.view.GestureDetector.SimpleOnGestureListener() {
-                override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
-                    val childView = findChildViewUnder(e.x, e.y) ?: return false
-                    val pos = getChildAdapterPosition(childView)
-                    if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return false
-                    val pref = (adapter as? androidx.preference.PreferenceGroupAdapter)?.getItem(pos)
-                    if (pref is PreferenceCategory) {
-                        val rawTitle = pref.title?.toString() ?: ""
-                        val currentlyExpanded = rawTitle.startsWith("▼ ")
-                        val nextExpand = !currentlyExpanded
-                        val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
-                        pref.title = (if (nextExpand) "▼ " else "▶ ") + baseTitle
-                        setCategoryChildrenVisible(pref, nextExpand)
-                        adapter?.notifyDataSetChanged()
-                        return true
-                    }
-                    return false
-                }
-            })
+            
+            // 開閉処理は setupCollapsibleCategory の OnPreferenceClickListener に一本化
+            
             addOnItemTouchListener(object : androidx.recyclerview.widget.RecyclerView.SimpleOnItemTouchListener() {
                 override fun onInterceptTouchEvent(rv: androidx.recyclerview.widget.RecyclerView, e: android.view.MotionEvent): Boolean {
                     gestureDetector.onTouchEvent(e)
@@ -196,7 +180,6 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         }
         preprocessPreferences()
         initAllCollapsibleCategories(preferenceScreen, pluginName != null)
-        view?.post { initAllCollapsibleCategories(preferenceScreen, pluginName != null) }
         if (filter != "") updateFilterVisibility(filter, preferenceScreen)
     }
 
@@ -271,10 +254,47 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
 
     private fun addPreferencesIfEnabled(p: PluginBase, rootKey: String?, enabled: Boolean = true) {
         if (preferences.simpleMode && !p.pluginDescription.preferencesVisibleInSimpleMode && !config.isDev()) return
+        val startIndex = preferenceScreen?.preferenceCount ?: 0
         if (enabled && p.isEnabled() && p.preferencesId == PluginDescription.PREFERENCE_SCREEN)
             addPreferencesFromScreen(p, rootKey)
         if (enabled && p.isEnabled() && p.preferencesId > 0)
             addPreferencesFromResource(p.preferencesId, rootKey)
+        groupPluginOrphans(startIndex)
+    }
+
+    private fun groupPluginOrphans(startIndex: Int) {
+        val screen = preferenceScreen ?: return
+        val endIndex = screen.preferenceCount
+        if (endIndex <= startIndex) return
+
+        // このプラグインが追加した範囲内にカテゴリが存在する場合のみ処理
+        var targetCategory: PreferenceCategory? = null
+        val orphans = mutableListOf<Preference>()
+
+        for (i in startIndex until endIndex) {
+            val pref = screen.getPreference(i)
+            if (pref is PreferenceCategory) {
+                targetCategory = pref
+            } else if (targetCategory != null) {
+                // カテゴリより後ろに漏れている項目（通常のPreferenceもサブ画面リンクのPreferenceScreenもそのまま1項目として扱う）
+                orphans.add(pref)
+            }
+        }
+
+        val category = targetCategory ?: return
+        if (orphans.isEmpty()) return
+
+        // 既存のカテゴリ内項目の後ろに、元の並び順のまま追加されるようorderを設定
+        var nextOrder = (0 until category.preferenceCount)
+            .maxOfOrNull { category.getPreference(it).order }
+            ?.let { if (it == Preference.DEFAULT_ORDER) category.preferenceCount else it + 1 }
+            ?: 0
+
+        for (orphan in orphans) {
+            screen.removePreference(orphan)
+            orphan.order = nextOrder++
+            category.addPreference(orphan)
+        }
     }
 
     @SuppressLint("RestrictedApi")
@@ -365,13 +385,33 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         }
     }
 
+    private fun groupOrphanPreferencesIntoCategories(screen: PreferenceScreen?) {
+        screen ?: return
+        var lastCategory: PreferenceCategory? = null
+        val itemsToMove = mutableListOf<Pair<PreferenceCategory, Preference>>()
+
+        for (i in 0 until screen.preferenceCount) {
+            val pref = screen.getPreference(i)
+            if (pref is PreferenceCategory) {
+                lastCategory = pref
+            } else if (lastCategory != null) {
+                itemsToMove.add(lastCategory to pref)
+            }
+        }
+
+        for ((targetCategory, orphanPref) in itemsToMove) {
+            screen.removePreference(orphanPref)
+            targetCategory.addPreference(orphanPref)
+        }
+    }
+
     private fun initAllCollapsibleCategories(p: Preference?, isSinglePreference: Boolean) {
         if (p is PreferenceCategory) {
             val isDefaultExpanded = isSinglePreference && preferenceScreen?.let { it.size > 0 && it.getPreference(0) == p } == true
             setupCollapsibleCategory(p, isDefaultExpanded)
         }
-        if (p is PreferenceGroup) {
-            for (i in 0 until p.preferenceCount) {
+        if (p is PreferenceGroup && p !is PreferenceScreen || p == preferenceScreen) {
+            for (i in 0 until (p as PreferenceGroup).preferenceCount) {
                 initAllCollapsibleCategories(p.getPreference(i), isSinglePreference)
             }
         }
@@ -384,6 +424,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             if (expand) {
                 val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
                 child.isVisible = allowedByCalc
+                // サブ画面(PreferenceScreen)は1つのメニュー項目として表示するだけで、中身は遷移後に開くため再帰しない
                 if (child is PreferenceGroup && child !is PreferenceScreen) {
                     setCategoryChildrenVisible(child, true)
                 }
@@ -417,6 +458,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             true
         }
     }
+
 
     fun setFilter(filter: String) {
         this.filter = filter
