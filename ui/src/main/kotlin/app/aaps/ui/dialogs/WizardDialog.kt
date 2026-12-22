@@ -312,43 +312,31 @@ class WizardDialog : DaggerDialogFragment() {
                     if (capturedCount == 3 && capturedU3 > 0.0 && capturedT3 == 0) addSplitCalc(captured3Type, capturedU3)
                 }
 
-                // 確認ダイアログ表示内容（INSULIN画面と統一・推奨Totalとの差異警告付き）
-                val confirmLines = mutableListOf<String>()
+                // 確認ダイアログ表示内容（ブロック別に整理して視認性向上）
+                val insulinLines = mutableListOf<String>()
                 if (calcLyumjev > 0.0) {
-                    confirmLines.add("Ultra-Rapid : " + "${decimalFormatter.to1Decimal(calcLyumjev)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                    insulinLines.add("Ultra-Rapid : " + "${decimalFormatter.to1Decimal(calcLyumjev)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
                 if (calcNovoRapid > 0.0) {
-                    confirmLines.add("Rapid : " + "${decimalFormatter.to1Decimal(calcNovoRapid)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                    insulinLines.add("Rapid : " + "${decimalFormatter.to1Decimal(calcNovoRapid)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
                 if (calcHumulinR > 0.0) {
-                    confirmLines.add("Regular : " + "${decimalFormatter.to1Decimal(calcHumulinR)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+                    insulinLines.add("Regular : " + "${decimalFormatter.to1Decimal(calcHumulinR)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
-                val actualSum = if (!capturedSplitMode) {
-                    floorToHalf(calcLyumjev + calcNovoRapid + calcHumulinR)
-                } else {
-                    floorToHalf(capturedU1 + capturedU2 + (if (capturedCount == 3) capturedU3 else 0.0))
-                }
-                val diff = actualSum - capturedTotalPen
-                if (abs(diff) >= 0.01) {
-                    val diffLabel = if (diff > 0) {
-                        "Exceeds target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by ${decimalFormatter.to1Decimal(diff)}U"
-                    } else {
-                        "Below target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by ${decimalFormatter.to1Decimal(-diff)}U"
-                    }
-                    confirmLines.add("<font color='#FFB74D'>$diffLabel</font>")
-                }
+
+                val extraLines = mutableListOf<String>()
                 if (carbsToRecord > 0) {
-                    confirmLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
+                    extraLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
                 }
                 val previewEventTs = parsedCustomPastTs ?: System.currentTimeMillis()
                 if (parsedCustomPastTs != null) {
-                    confirmLines.add(rh.gs(app.aaps.core.ui.R.string.time) + ": " + dateUtil.dateAndTimeString(previewEventTs))
+                    extraLines.add(rh.gs(app.aaps.core.ui.R.string.time) + " : " + dateUtil.dateAndTimeString(previewEventTs))
                 }
                 if (hasSingleFollowupAlarm) {
                     val alarmTs = System.currentTimeMillis() + singleFollowupMins * 60_000L
                     val cal = java.util.Calendar.getInstance().apply { timeInMillis = alarmTs }
                     val hhmm = String.format("%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
-                    confirmLines.add("Follow-up Alarm: $hhmm (+${singleFollowupMins}m)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                    extraLines.add("Alarm : $hhmm (+${singleFollowupMins}m)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
                 }
                 if (hasSplitAlarms) {
                     val baseForAlarm = System.currentTimeMillis()
@@ -356,9 +344,30 @@ class WizardDialog : DaggerDialogFragment() {
                         val alarmTs = baseForAlarm + step.delayMinutes * 60_000L
                         val cal = java.util.Calendar.getInstance().apply { timeInMillis = alarmTs }
                         val hhmm = String.format("%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE))
-                        confirmLines.add("Alarm #${step.stepNumber} (${step.insulinType} ${decimalFormatter.to1Decimal(step.units)}U): $hhmm (+${step.delayMinutes}m)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                        extraLines.add("Alarm #${step.stepNumber} (${step.insulinType} ${decimalFormatter.to1Decimal(step.units)}U) : $hhmm (+${step.delayMinutes}m)".formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
                     }
                 }
+
+                val actualSum = if (!capturedSplitMode) {
+                    floorToHalf(calcLyumjev + calcNovoRapid + calcHumulinR)
+                } else {
+                    floorToHalf(capturedU1 + capturedU2 + (if (capturedCount == 3) capturedU3 else 0.0))
+                }
+                val diff = actualSum - capturedTotalPen
+                val warnLine = if (abs(diff) >= 0.01) {
+                    val diffLabel = if (diff > 0) {
+                        "Exceeds target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by ${decimalFormatter.to1Decimal(diff)}U"
+                    } else {
+                        "Below target (${decimalFormatter.to1Decimal(capturedTotalPen)}U) by ${decimalFormatter.to1Decimal(-diff)}U"
+                    }
+                    "<font color='#FFB74D'>$diffLabel</font>"
+                } else null
+
+                val confirmBlocks = mutableListOf<String>()
+                if (insulinLines.isNotEmpty()) confirmBlocks.add(insulinLines.joinToString("<br/>"))
+                if (extraLines.isNotEmpty()) confirmBlocks.add(extraLines.joinToString("<br/>"))
+                if (warnLine != null) confirmBlocks.add(warnLine)
+                val confirmLines = if (confirmBlocks.isNotEmpty()) listOf(confirmBlocks.joinToString("<br/><br/>")) else emptyList()
 
                 val executeAfterConfirm = {
                     if (hasSingleFollowupAlarm) {
