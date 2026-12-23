@@ -35,8 +35,9 @@ abstract class OverviewModule {
         fun providesGraphData(
             profileFunction: ProfileFunction,
             preferences: Preferences,
-            rh: ResourceHelper
-        ): GraphData = GraphData(profileFunction, preferences, rh)
+            rh: ResourceHelper,
+            persistenceLayer: app.aaps.core.interfaces.db.PersistenceLayer
+        ): GraphData = GraphData(profileFunction, preferences, rh, persistenceLayer)
     }
 
     @Module
