@@ -2332,15 +2332,19 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val days = statsSpanDays.coerceIn(1, 90)
         val spanMs = days * 24 * 3600_000L
         val offsetDays = statsDateOffsetDays.coerceAtLeast(0)
-        val endMs = java.util.Calendar.getInstance().apply {
-            timeInMillis = dateUtil.now()
-            add(java.util.Calendar.DAY_OF_YEAR, -offsetDays)
-            set(java.util.Calendar.HOUR_OF_DAY, 23)
-            set(java.util.Calendar.MINUTE, 59)
-            set(java.util.Calendar.SECOND, 59)
-            set(java.util.Calendar.MILLISECOND, 999)
-        }.timeInMillis
-        val startMs = endMs - spanMs + 1L
+        val endMs = if (offsetDays == 0) {
+            dateUtil.now()
+        } else {
+            java.util.Calendar.getInstance().apply {
+                timeInMillis = dateUtil.now()
+                add(java.util.Calendar.DAY_OF_YEAR, -offsetDays)
+                set(java.util.Calendar.HOUR_OF_DAY, 23)
+                set(java.util.Calendar.MINUTE, 59)
+                set(java.util.Calendar.SECOND, 59)
+                set(java.util.Calendar.MILLISECOND, 999)
+            }.timeInMillis
+        }
+        val startMs = endMs - spanMs + (if (offsetDays == 0) 0L else 1L)
 
         handler.post {
             try {
@@ -2366,9 +2370,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val cvPct = if (avgMgdl > 0.0 && count > 1) (sdMgdl / avgMgdl) * 100.0 else 0.0
                 val avgDisplay = if (count > 0) (if (isMgdl) avgMgdl.toInt().toString() else String.format(java.util.Locale.US, "%.1f", avgMgdl * Constants.MGDL_TO_MMOLL)) else "--"
                 val sdDisplay = if (count > 1) (if (isMgdl) "SD ${sdMgdl.toInt()} mg/dL" else "SD ${String.format(java.util.Locale.US, "%.1f", sdMgdl * Constants.MGDL_TO_MMOLL)}") else "SD --"
-                val tirPct = if (count > 0) kotlin.math.round((inTir * 100.0) / count).toInt() else 0
-                val highPct = if (count > 0) kotlin.math.round((highCnt * 100.0) / count).toInt() else 0
-                val lowPct = if (count == 0 || lowCnt == 0) 0 else (100 - tirPct - highPct).coerceAtLeast(1)
+                val tirPct = if (count > 0) ((inTir * 100.0) / count).toInt() else 0
+                val highPct = if (count > 0) ((highCnt * 100.0) / count).toInt() else 0
+                val lowPct = if (count > 0) (100 - tirPct - highPct).coerceAtLeast(0) else 0
                 val gmiVal = if (count > 0) 3.31 + 0.02392 * avgMgdl else 0.0
                 val griVal = if (count > 0) {
                     val vLowP = (vLowCnt * 100.0) / count; val lowP = ((lowCnt - vLowCnt).coerceAtLeast(0) * 100.0) / count
@@ -2530,12 +2534,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         setTextColor(Color.WHITE)
                         setPadding(rh.dpToPx(6), rh.dpToPx(2), rh.dpToPx(6), rh.dpToPx(2))
-                        setOnClickListener {
-                            if (statsDateOffsetDays != 0) {
-                                statsDateOffsetDays = 0
-                                updateMdiStatsDashboard()
-                            }
-                        }
                     }
                     val nextDayBtn = TextView(c).apply {
                         text = "▶"
@@ -2653,13 +2651,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         makeCard("CV / SD", if (count > 1) String.format(java.util.Locale.US, "%.1f%%", cvPct) else "--", if (cvPct <= 36.0) greenCol else orangeCol, 21f, listOf(sdDisplay to subTxt, "Target ≤36%" to subTxt)),
                         makeCard("GMI / GRI", if (count > 0) String.format(java.util.Locale.US, "%.1f%%", gmiVal) else "--", Color.WHITE, 21f, listOf("Est. HbA1c" to subTxt, "GRI: $griVal" to (if (griVal <= 20) greenCol else orangeCol)))
                     )
-                        val avgBasalDay = longActingStats.sumOf { it.third } / dVal
                         val mixCard = android.widget.LinearLayout(c).apply {
                             orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(cardBg); setPadding(rh.dpToPx(8), rh.dpToPx(5), rh.dpToPx(8), rh.dpToPx(5))
                             layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = rh.dpToPx(2); marginEnd = rh.dpToPx(2) }
                             addView(TextView(c).apply { text = "Insulin Mix (U/d)"; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
                             for ((mName, mVal, mCol) in listOf(
-                                Triple("Basal", avgBasalDay, Color.parseColor("#64B5F6")),
                                 Triple("Ultra-Rapid", avgUltraDay, Color.parseColor("#4FC3F7")),
                                 Triple("Rapid", avgRapidDay, Color.parseColor("#81D4FA")),
                                 Triple("Regular", avgRegularDay, Color.parseColor("#B3E5FC"))
@@ -2695,7 +2691,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (days > 1) {
                         p3Header.addView(TextView(c).apply {
                             text = app.aaps.core.utils.HtmlHelper.fromHtml(
-                                "<font color='#80DEEA'>┄ 5/95%</font>  <font color='#29B6F6'><b>━ 25/75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
+                                "<font color='#81D4FA'>░ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
                             )
                             textSize = 11f
                         })
@@ -2712,9 +2708,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             val cw = (w - padL - padR).coerceAtLeast(10f)
                             val ch = (h - padT - padB).coerceAtLeast(10f)
                             fun yOf(mg: Double) = padT + ch * (1f - (mg.coerceIn(0.0, yMaxChartMgdl) / yMaxChartMgdl).toFloat())
-
-                            val tirBgPaint = android.graphics.Paint().apply { color = Color.parseColor("#24388E3C") }
-                            canvas.drawRect(padL, yOf(tirHighMgdl), padL + cw, yOf(tirLowMgdl), tirBgPaint)
 
                             val tirLinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                                 color = Color.argb(190, 0, 230, 118)
@@ -2737,11 +2730,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 gy += 80.0
                             }
                             lblPaint.textAlign = android.graphics.Paint.Align.CENTER
+                            val hrFmt = java.text.SimpleDateFormat("HH:00", java.util.Locale.US)
                             for (stepIdx in 0..4) {
                                 val ratio = stepIdx / 4f
                                 val px = padL + cw * ratio
                                 canvas.drawLine(px, padT, px, padT + ch, gridPaint)
-                                val labelTxt = String.format(java.util.Locale.US, "%02d:00", stepIdx * 6)
+                                val labelTxt = if (days == 1) {
+                                    val tickTs = startMs + ((endMs - startMs) * ratio).toLong()
+                                    if (stepIdx == 4 && offsetDays > 0) "24:00" else hrFmt.format(java.util.Date(tickTs))
+                                } else {
+                                    String.format(java.util.Locale.US, "%02d:00", stepIdx * 6)
+                                }
                                 canvas.drawText(labelTxt, px, h - rh.dpToPx(4), lblPaint)
                             }
 
@@ -2808,11 +2807,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     buckets[slot].add(mg)
                                 }
                                 fun pctVal(sorted: List<Double>, p: Double): Double {
-                                    if (sorted.size == 1) return sorted[0]
-                                    val pos = (sorted.size - 1) * p
-                                    val lo = pos.toInt().coerceIn(0, sorted.lastIndex)
-                                    val hi = (lo + 1).coerceIn(0, sorted.lastIndex)
-                                    return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo)
+                                    val idx = ((sorted.size - 1) * p).toInt().coerceIn(0, sorted.lastIndex)
+                                    return sorted[idx]
                                 }
                                 data class AgpSlot(val slot: Int, val x: Float, val y5: Float, val y25: Float, val y50: Float, val y75: Float, val y95: Float)
                                 val segments = ArrayList<ArrayList<AgpSlot>>()
@@ -2830,36 +2826,30 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     ))
                                 }
                                 if (curSeg.isNotEmpty()) segments.add(curSeg)
-                                val line95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = Color.parseColor("#80DEEA")
-                                    strokeWidth = rh.dpToPx(1.2f).toFloat()
-                                    style = android.graphics.Paint.Style.STROKE
-                                    pathEffect = android.graphics.DashPathEffect(floatArrayOf(rh.dpToPx(4).toFloat(), rh.dpToPx(3).toFloat()), 0f)
-                                }
-                                val line75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = Color.parseColor("#29B6F6")
-                                    strokeWidth = rh.dpToPx(1.8f).toFloat()
-                                    style = android.graphics.Paint.Style.STROKE
-                                }
-                                val medPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = Color.WHITE
-                                    strokeWidth = rh.dpToPx(2.5f).toFloat()
-                                    style = android.graphics.Paint.Style.STROKE
-                                }
-                                fun drawLine(seg: List<AgpSlot>, selector: (AgpSlot) -> Float, paint: android.graphics.Paint) {
-                                    val path = android.graphics.Path().apply {
-                                        moveTo(seg[0].x, selector(seg[0]))
-                                        for (i in 1 until seg.size) lineTo(seg[i].x, selector(seg[i]))
-                                    }
-                                    canvas.drawPath(path, paint)
-                                }
+                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(65, 129, 212, 250); style = android.graphics.Paint.Style.FILL }
+                                val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(175, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
+                                val medPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = rh.dpToPx(2.5f).toFloat(); style = android.graphics.Paint.Style.STROKE }
                                 for (seg in segments) {
                                     if (seg.size >= 2) {
-                                        drawLine(seg, { it.y95 }, line95Paint)
-                                        drawLine(seg, { it.y5 }, line95Paint)
-                                        drawLine(seg, { it.y75 }, line75Paint)
-                                        drawLine(seg, { it.y25 }, line75Paint)
-                                        drawLine(seg, { it.y50 }, medPaint)
+                                        val p95Path = android.graphics.Path().apply {
+                                            moveTo(seg[0].x, seg[0].y95)
+                                            for (i in 1 until seg.size) lineTo(seg[i].x, seg[i].y95)
+                                            for (i in seg.indices.reversed()) lineTo(seg[i].x, seg[i].y5)
+                                            close()
+                                        }
+                                        val p75Path = android.graphics.Path().apply {
+                                            moveTo(seg[0].x, seg[0].y75)
+                                            for (i in 1 until seg.size) lineTo(seg[i].x, seg[i].y75)
+                                            for (i in seg.indices.reversed()) lineTo(seg[i].x, seg[i].y25)
+                                            close()
+                                        }
+                                        val medPath = android.graphics.Path().apply {
+                                            moveTo(seg[0].x, seg[0].y50)
+                                            for (i in 1 until seg.size) lineTo(seg[i].x, seg[i].y50)
+                                        }
+                                        canvas.drawPath(p95Path, band95Paint)
+                                        canvas.drawPath(p75Path, band75Paint)
+                                        canvas.drawPath(medPath, medPaint)
                                     } else if (seg.size == 1) {
                                         canvas.drawCircle(seg[0].x, seg[0].y50, rh.dpToPx(2.5f).toFloat(), medPaint)
                                     }
