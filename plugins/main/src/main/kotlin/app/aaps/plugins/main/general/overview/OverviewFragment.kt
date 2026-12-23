@@ -2743,7 +2743,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val emptyPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                                     color = subTxt; textSize = rh.dpToPx(12).toFloat(); textAlign = android.graphics.Paint.Align.CENTER
                                 }
-                                canvas.drawText("No CGM data for this period", padL + cw / 2f, padT + ch / 2f, emptyPaint)
+                                val centerY = padT + ch / 2f - (emptyPaint.ascent() + emptyPaint.descent()) / 2f
+                                canvas.drawText("No CGM data for this period", padL + cw / 2f, centerY, emptyPaint)
                             } else if (days > 1 && activeDaysCount < days) {
                                 val warnPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                                     color = orangeCol; textSize = rh.dpToPx(9.5f).toFloat(); textAlign = android.graphics.Paint.Align.RIGHT; isFakeBoldText = true
