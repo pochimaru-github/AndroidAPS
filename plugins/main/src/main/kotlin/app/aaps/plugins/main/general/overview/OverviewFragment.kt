@@ -2332,19 +2332,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val days = statsSpanDays.coerceIn(1, 90)
         val spanMs = days * 24 * 3600_000L
         val offsetDays = statsDateOffsetDays.coerceAtLeast(0)
-        val endMs = if (offsetDays == 0) {
-            dateUtil.now()
-        } else {
-            java.util.Calendar.getInstance().apply {
-                timeInMillis = dateUtil.now()
-                add(java.util.Calendar.DAY_OF_YEAR, -offsetDays)
-                set(java.util.Calendar.HOUR_OF_DAY, 23)
-                set(java.util.Calendar.MINUTE, 59)
-                set(java.util.Calendar.SECOND, 59)
-                set(java.util.Calendar.MILLISECOND, 999)
-            }.timeInMillis
-        }
-        val startMs = endMs - spanMs + (if (offsetDays == 0) 0L else 1L)
+        val endMs = java.util.Calendar.getInstance().apply {
+            timeInMillis = dateUtil.now()
+            add(java.util.Calendar.DAY_OF_YEAR, -offsetDays)
+            set(java.util.Calendar.HOUR_OF_DAY, 23)
+            set(java.util.Calendar.MINUTE, 59)
+            set(java.util.Calendar.SECOND, 59)
+            set(java.util.Calendar.MILLISECOND, 999)
+        }.timeInMillis
+        val startMs = endMs - spanMs + 1L
 
         handler.post {
             try {
@@ -2691,7 +2687,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (days > 1) {
                         p3Header.addView(TextView(c).apply {
                             text = app.aaps.core.utils.HtmlHelper.fromHtml(
-                                "<font color='#81D4FA'>░ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
+                                "<font color='#7986CB'>■ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
                             )
                             textSize = 11f
                         })
@@ -2730,17 +2726,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 gy += 80.0
                             }
                             lblPaint.textAlign = android.graphics.Paint.Align.CENTER
-                            val hrFmt = java.text.SimpleDateFormat("HH:00", java.util.Locale.US)
                             for (stepIdx in 0..4) {
                                 val ratio = stepIdx / 4f
                                 val px = padL + cw * ratio
                                 canvas.drawLine(px, padT, px, padT + ch, gridPaint)
-                                val labelTxt = if (days == 1) {
-                                    val tickTs = startMs + ((endMs - startMs) * ratio).toLong()
-                                    if (stepIdx == 4 && offsetDays > 0) "24:00" else hrFmt.format(java.util.Date(tickTs))
-                                } else {
-                                    String.format(java.util.Locale.US, "%02d:00", stepIdx * 6)
-                                }
+                                val labelTxt = String.format(java.util.Locale.US, "%02d:00", stepIdx * 6)
                                 canvas.drawText(labelTxt, px, h - rh.dpToPx(4), lblPaint)
                             }
 
@@ -2826,8 +2816,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     ))
                                 }
                                 if (curSeg.isNotEmpty()) segments.add(curSeg)
-                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(65, 129, 212, 250); style = android.graphics.Paint.Style.FILL }
-                                val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(175, 41, 182, 246); style = android.graphics.Paint.Style.FILL }
+                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125, 92, 107, 192); style = android.graphics.Paint.Style.FILL }
+                                val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(215, 2, 136, 209); style = android.graphics.Paint.Style.FILL }
                                 val medPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = rh.dpToPx(2.5f).toFloat(); style = android.graphics.Paint.Style.STROKE }
                                 for (seg in segments) {
                                     if (seg.size >= 2) {
