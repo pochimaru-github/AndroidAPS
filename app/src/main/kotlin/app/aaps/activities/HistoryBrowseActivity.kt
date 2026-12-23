@@ -358,12 +358,11 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             preferences.get(UnitDoubleKey.OverviewHighMark)
         )
         val mainFlags = menuChartSettings.firstOrNull()
-        val showPre = mainFlags?.getOrNull(OverviewMenus.CharType.PRE.ordinal) ?: false
         val showTreat = mainFlags?.getOrNull(OverviewMenus.CharType.TREAT.ordinal) ?: true
         val showAct = mainFlags?.getOrNull(OverviewMenus.CharType.ACT.ordinal) ?: false
         val showBas = mainFlags?.getOrNull(OverviewMenus.CharType.BAS.ordinal) ?: false
 
-        graphData.addBgReadings(showPre, this)
+        graphData.addBgReadings(true, this)
         graphData.addBucketedData()
         graphData.addTreatments(this)
         graphData.addEps(this, 0.95)
