@@ -139,6 +139,7 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         binding.bgGraph.gridLabelRenderer?.labelVerticalWidth = axisWidth
 
         overviewMenus.setupChartMenu(binding.chartMenuButton, binding.scaleButton)
+        if (overviewMenus.setting.isEmpty()) overviewMenus.loadGraphConfig()
         prepareGraphsIfNeeded(overviewMenus.setting.size)
         savedInstanceState?.let { bundle ->
             rangeToDisplay = bundle.getInt("rangeToDisplay", 0)
@@ -312,7 +313,9 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         binding.scaleButton.text = overviewMenus.scaleString(rangeToDisplay)
         val pump = activePlugin.activePump
         val graphData = graphDataProvider.get().with(binding.bgGraph, historyBrowserData.overviewData)
+        if (overviewMenus.setting.isEmpty()) overviewMenus.loadGraphConfig()
         val menuChartSettings = overviewMenus.setting
+        if (menuChartSettings.isEmpty()) return
         graphData.addInRangeArea(
             historyBrowserData.overviewData.fromTime, historyBrowserData.overviewData.endTime,
             preferences.get(UnitDoubleKey.OverviewLowMark),
