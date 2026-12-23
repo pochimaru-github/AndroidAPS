@@ -283,35 +283,31 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         val endIndex = screen.preferenceCount
         if (endIndex <= startIndex) return
 
+        // このプラグインが追加した要素の中で最初のPreferenceCategoryを親とする
         var targetCategory: PreferenceCategory? = null
-        val beforeCategory = mutableListOf<Preference>()
-        val afterCategory = mutableListOf<Preference>()
+        val orphans = mutableListOf<Preference>()
 
         for (i in startIndex until endIndex) {
             val pref = screen.getPreference(i)
             if (pref is PreferenceCategory) {
                 if (targetCategory == null) {
                     targetCategory = pref
+                } else {
+                    // 同一プラグイン内に複数のPreferenceCategoryがある場合も最初のカテゴリ配下にまとめる
+                    orphans.add(pref)
                 }
-            } else if (targetCategory == null) {
-                beforeCategory.add(pref)
             } else {
-                afterCategory.add(pref)
+                orphans.add(pref)
             }
         }
 
         val category = targetCategory ?: return
-        val allOrphans = beforeCategory + afterCategory
-        if (allOrphans.isEmpty()) return
+        if (orphans.isEmpty()) return
 
-        val existingChildren = (0 until category.preferenceCount).map { category.getPreference(it) }
-        existingChildren.forEach { category.removePreference(it) }
-        allOrphans.forEach { screen.removePreference(it) }
-
-        val merged = beforeCategory + existingChildren + afterCategory
-        merged.forEachIndexed { index, pref ->
-            pref.order = index
-            category.addPreference(pref)
+        // 既存の子要素は一切触らず、漏れていた項目だけをXML本来のorderを維持したまま移動する
+        for (orphan in orphans) {
+            screen.removePreference(orphan)
+            category.addPreference(orphan)
         }
     }
 
@@ -404,13 +400,12 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
     }
 
     private fun initAllCollapsibleCategories(p: Preference?, isSinglePreference: Boolean) {
-        if (p is PreferenceCategory) {
-            val isDefaultExpanded = isSinglePreference && preferenceScreen?.let { it.size > 0 && it.getPreference(0) == p } == true
-            setupCollapsibleCategory(p, isDefaultExpanded)
-        }
-        if (p is PreferenceGroup && p !is PreferenceScreen || p == preferenceScreen) {
-            for (i in 0 until (p as PreferenceGroup).preferenceCount) {
-                initAllCollapsibleCategories(p.getPreference(i), isSinglePreference)
+        val rootScreen = preferenceScreen ?: return
+        for (i in 0 until rootScreen.preferenceCount) {
+            val topItem = rootScreen.getPreference(i)
+            if (topItem is PreferenceCategory) {
+                val isDefaultExpanded = isSinglePreference && i == 0
+                setupCollapsibleCategory(topItem, isDefaultExpanded)
             }
         }
     }
@@ -422,7 +417,6 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             if (expand) {
                 val allowedByCalc = (child as? AdaptiveClickPreference)?.calculatedVisibility?.invoke() ?: true
                 child.isVisible = allowedByCalc
-                // サブ画面(PreferenceScreen)は1つのメニュー項目として表示するだけで、中身は遷移後に開くため再帰しない
                 if (child is PreferenceGroup && child !is PreferenceScreen) {
                     setCategoryChildrenVisible(child, true)
                 }
