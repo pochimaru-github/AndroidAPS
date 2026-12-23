@@ -123,6 +123,10 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
     override fun onResume() {
         super.onResume()
         requireActivity().findViewById<TextView>(R.id.version)?.let { overview.setVersionView(it) }
+        listView?.post {
+            reapplyCollapsedCategories()
+            listView?.adapter?.notifyDataSetChanged()
+        }
     }
 
     override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
@@ -234,6 +238,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         preprocessCustomVisibility(preferenceScreen)
         updatePrefSummary(findPreference(key))
         preprocessPreferences()
+        reapplyCollapsedCategories()
     }
 
     // Update preferences with calculated visibility
@@ -441,6 +446,16 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         val baseTitle = category.title?.toString()?.removePrefix("▶ ")?.removePrefix("▼ ") ?: ""
         category.title = (if (isDefaultExpanded) "▼ " else "▶ ") + baseTitle
         setCategoryChildrenVisible(category, isDefaultExpanded)
+    }
+
+    private fun reapplyCollapsedCategories() {
+        val rootScreen = preferenceScreen ?: return
+        for (i in 0 until rootScreen.preferenceCount) {
+            val topItem = rootScreen.getPreference(i)
+            if (topItem is PreferenceCategory && topItem.title?.toString()?.startsWith("▶ ") == true) {
+                setCategoryChildrenVisible(topItem, false)
+            }
+        }
     }
 
     fun setFilter(filter: String) {
