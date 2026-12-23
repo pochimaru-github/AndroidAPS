@@ -124,8 +124,6 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
                 .show(supportFragmentManager, "history_date_picker")
         }
 
-        windowManager.currentWindowMetrics
-
         axisWidth = when {
             resources.displayMetrics.densityDpi <= 120 -> 3
             resources.displayMetrics.densityDpi <= 160 -> 10
@@ -353,6 +351,9 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
 
         val now = System.currentTimeMillis()
         val secondaryCount = min(secondaryGraphs.size, (menuChartSettings.size - 1).coerceAtLeast(0))
+        fun subFlag(g: Int, type: OverviewMenus.CharType): Boolean =
+            menuChartSettings.getOrNull(g + 1)?.getOrNull(type.ordinal) ?: false
+
         for (g in 0 until secondaryCount) {
             val secondGraphData = graphDataProvider.get().with(secondaryGraphs[g], historyBrowserData.overviewData)
             var useABSForScale = false
@@ -366,29 +367,29 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             var useHRForScale = false
             var useSTEPSForScale = false
             when {
-                menuChartSettings[g + 1][OverviewMenus.CharType.ABS.ordinal]      -> useABSForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.IOB.ordinal]      -> useIobForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.COB.ordinal]      -> useCobForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.DEV.ordinal]      -> useDevForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.BGI.ordinal]      -> useBGIForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.SEN.ordinal]      -> useRatioForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.VAR_SEN.ordinal]  -> useVarSensForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.DEVSLOPE.ordinal] -> useDSForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.HR.ordinal]       -> useHRForScale = true
-                menuChartSettings[g + 1][OverviewMenus.CharType.STEPS.ordinal]    -> useSTEPSForScale = true
+                subFlag(g, OverviewMenus.CharType.ABS)      -> useABSForScale = true
+                subFlag(g, OverviewMenus.CharType.IOB)      -> useIobForScale = true
+                subFlag(g, OverviewMenus.CharType.COB)      -> useCobForScale = true
+                subFlag(g, OverviewMenus.CharType.DEV)      -> useDevForScale = true
+                subFlag(g, OverviewMenus.CharType.BGI)      -> useBGIForScale = true
+                subFlag(g, OverviewMenus.CharType.SEN)      -> useRatioForScale = true
+                subFlag(g, OverviewMenus.CharType.VAR_SEN)  -> useVarSensForScale = true
+                subFlag(g, OverviewMenus.CharType.DEVSLOPE) -> useDSForScale = true
+                subFlag(g, OverviewMenus.CharType.HR)       -> useHRForScale = true
+                subFlag(g, OverviewMenus.CharType.STEPS)    -> useSTEPSForScale = true
             }
-            val alignDevBgiScale = menuChartSettings[g + 1][OverviewMenus.CharType.DEV.ordinal] && menuChartSettings[g + 1][OverviewMenus.CharType.BGI.ordinal]
+            val alignDevBgiScale = subFlag(g, OverviewMenus.CharType.DEV) && subFlag(g, OverviewMenus.CharType.BGI)
 
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.ABS.ordinal]) secondGraphData.addAbsIob(useABSForScale, 1.0)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.IOB.ordinal]) secondGraphData.addIob(useIobForScale, 1.0)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.COB.ordinal]) secondGraphData.addCob(useCobForScale, if (useCobForScale) 1.0 else 0.5)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.DEV.ordinal]) secondGraphData.addDeviations(useDevForScale, 1.0)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.BGI.ordinal]) secondGraphData.addMinusBGI(useBGIForScale, if (alignDevBgiScale) 1.0 else 0.8)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.SEN.ordinal]) secondGraphData.addRatio(useRatioForScale, if (useRatioForScale) 1.0 else 0.8)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.VAR_SEN.ordinal]) secondGraphData.addVarSens(useVarSensForScale, if (useVarSensForScale) 1.0 else 0.8)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.DEVSLOPE.ordinal] && config.isDev()) secondGraphData.addDeviationSlope(useDSForScale, 1.0)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.HR.ordinal] && config.isDev()) secondGraphData.addHeartRate(useHRForScale, 1.0)
-            if (menuChartSettings[g + 1][OverviewMenus.CharType.STEPS.ordinal] && config.isDev()) secondGraphData.addSteps(useSTEPSForScale, 1.0)
+            if (subFlag(g, OverviewMenus.CharType.ABS)) secondGraphData.addAbsIob(useABSForScale, 1.0)
+            if (subFlag(g, OverviewMenus.CharType.IOB)) secondGraphData.addIob(useIobForScale, 1.0)
+            if (subFlag(g, OverviewMenus.CharType.COB)) secondGraphData.addCob(useCobForScale, if (useCobForScale) 1.0 else 0.5)
+            if (subFlag(g, OverviewMenus.CharType.DEV)) secondGraphData.addDeviations(useDevForScale, 1.0)
+            if (subFlag(g, OverviewMenus.CharType.BGI)) secondGraphData.addMinusBGI(useBGIForScale, if (alignDevBgiScale) 1.0 else 0.8)
+            if (subFlag(g, OverviewMenus.CharType.SEN)) secondGraphData.addRatio(useRatioForScale, if (useRatioForScale) 1.0 else 0.8)
+            if (subFlag(g, OverviewMenus.CharType.VAR_SEN)) secondGraphData.addVarSens(useVarSensForScale, if (useVarSensForScale) 1.0 else 0.8)
+            if (subFlag(g, OverviewMenus.CharType.DEVSLOPE) && config.isDev()) secondGraphData.addDeviationSlope(useDSForScale, 1.0)
+            if (subFlag(g, OverviewMenus.CharType.HR) && config.isDev()) secondGraphData.addHeartRate(useHRForScale, 1.0)
+            if (subFlag(g, OverviewMenus.CharType.STEPS) && config.isDev()) secondGraphData.addSteps(useSTEPSForScale, 1.0)
             // set manual x bounds to have nice steps
             secondGraphData.formatAxis(historyBrowserData.overviewData.fromTime, historyBrowserData.overviewData.endTime)
             secondGraphData.addNowLine(now)
@@ -397,16 +398,16 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         for (g in 0 until secondaryCount) {
             secondaryGraphsLabel[g].text = overviewMenus.enabledTypes(g + 1)
             secondaryGraphs[g].visibility = (
-                menuChartSettings[g + 1][OverviewMenus.CharType.ABS.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.IOB.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.COB.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.DEV.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.BGI.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.SEN.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.VAR_SEN.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.DEVSLOPE.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.HR.ordinal] ||
-                    menuChartSettings[g + 1][OverviewMenus.CharType.STEPS.ordinal]
+                subFlag(g, OverviewMenus.CharType.ABS) ||
+                    subFlag(g, OverviewMenus.CharType.IOB) ||
+                    subFlag(g, OverviewMenus.CharType.COB) ||
+                    subFlag(g, OverviewMenus.CharType.DEV) ||
+                    subFlag(g, OverviewMenus.CharType.BGI) ||
+                    subFlag(g, OverviewMenus.CharType.SEN) ||
+                    subFlag(g, OverviewMenus.CharType.VAR_SEN) ||
+                    subFlag(g, OverviewMenus.CharType.DEVSLOPE) ||
+                    subFlag(g, OverviewMenus.CharType.HR) ||
+                    subFlag(g, OverviewMenus.CharType.STEPS)
                 ).toVisibility()
             secondaryGraphsData[g].performUpdate()
         }
