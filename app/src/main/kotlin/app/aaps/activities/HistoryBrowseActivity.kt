@@ -69,10 +69,23 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
     private lateinit var binding: ActivityHistorybrowseBinding
     private var destroyed = false
 
+    private fun showHistoryErrorDialog(where: String, t: Throwable) {
+        aapsLogger.error(LTag.UI, "HistoryBrowseActivity error at $where", t)
+        fabricPrivacy.logException(t)
+        if (!isFinishing && !destroyed) {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("History Browser Error ($where)")
+                .setMessage("${t.javaClass.simpleName}: ${t.message}\n\n${t.stackTraceToString().take(800)}")
+                .setPositiveButton("Close") { _, _ -> finish() }
+                .show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityHistorybrowseBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        try {
+            binding = ActivityHistorybrowseBinding.inflate(layoutInflater)
+            setContentView(binding.root)
 
         title = rh.gs(app.aaps.plugins.main.R.string.nav_history_browser)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -139,10 +152,13 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         overviewMenus.setupChartMenu(binding.chartMenuButton, binding.scaleButton)
         if (overviewMenus.setting.isEmpty()) overviewMenus.loadGraphConfig()
         prepareGraphsIfNeeded(overviewMenus.setting.size)
-        savedInstanceState?.let { bundle ->
-            rangeToDisplay = bundle.getInt("rangeToDisplay", 0)
-            historyBrowserData.overviewData.fromTime = bundle.getLong("start", 0)
-            historyBrowserData.overviewData.toTime = bundle.getLong("end", 0)
+            savedInstanceState?.let { bundle ->
+                rangeToDisplay = bundle.getInt("rangeToDisplay", 24).takeIf { it > 0 } ?: 24
+                historyBrowserData.overviewData.fromTime = bundle.getLong("start", 0)
+                historyBrowserData.overviewData.toTime = bundle.getLong("end", 0)
+            }
+        } catch (t: Throwable) {
+            showHistoryErrorDialog("onCreate", t)
         }
     }
 
@@ -197,13 +213,17 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
                            setTime(historyBrowserData.overviewData.fromTime)
                            loadAll("rangeChange")
                        }, fabricPrivacy::logException)
-        updateCalcProgress(100)
-        if (historyBrowserData.overviewData.fromTime == 0L) {
-            // set start of current day
-            setTime(dateUtil.now())
-            loadAll("onResume")
-        } else {
-            updateGUI("onResume")
+        try {
+            updateCalcProgress(100)
+            if (historyBrowserData.overviewData.fromTime == 0L) {
+                // set start of current day
+                setTime(dateUtil.now())
+                loadAll("onResume")
+            } else {
+                updateGUI("onResume")
+            }
+        } catch (t: Throwable) {
+            showHistoryErrorDialog("onResume", t)
         }
     }
 
@@ -305,9 +325,11 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
 
     @SuppressLint("SetTextI18n")
     fun updateGUI(from: String) {
-        aapsLogger.debug(LTag.UI, "updateGui $from")
+        if (!::binding.isInitialized || destroyed) return
+        try {
+            aapsLogger.debug(LTag.UI, "updateGui $from")
 
-        updateDate()
+            updateDate()
         binding.scaleButton.text = overviewMenus.scaleString(rangeToDisplay)
         val pump = activePlugin.activePump
         val graphData = graphDataProvider.get().with(binding.bgGraph, historyBrowserData.overviewData)
@@ -410,6 +432,9 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
                     subFlag(g, OverviewMenus.CharType.STEPS)
                 ).toVisibility()
             secondaryGraphsData[g].performUpdate()
+        }
+        } catch (t: Throwable) {
+            showHistoryErrorDialog("updateGUI:$from", t)
         }
     }
 
