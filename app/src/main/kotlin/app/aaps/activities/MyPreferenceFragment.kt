@@ -64,6 +64,12 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
     private var pluginName: String? = null
     private var customPreference: UiInteraction.Preferences? = null
     private var filter = ""
+    private val expandedCategoryIds = mutableSetOf<String>()
+
+    private fun categoryId(category: PreferenceCategory): String {
+        val raw = category.title?.toString()?.removePrefix("▶ ")?.removePrefix("▼ ") ?: ""
+        return category.key ?: raw
+    }
 
     @Inject lateinit var rxBus: RxBus
     @Inject lateinit var rh: ResourceHelper
@@ -100,6 +106,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         outState.putString(UiInteraction.PLUGIN_NAME, pluginName)
         customPreference?.let { outState.putSerializable(UiInteraction.PREFERENCE, it) }
         outState.putString("filter", filter)
+        outState.putStringArrayList("expandedCategoryIds", ArrayList(expandedCategoryIds))
     }
 
     override fun onDestroy() {
@@ -113,6 +120,10 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.getStringArrayList("expandedCategoryIds")?.let { list ->
+            expandedCategoryIds.clear()
+            expandedCategoryIds.addAll(list)
+        }
         context?.let { context ->
             PreferenceManager
                 .getDefaultSharedPreferences(context)
@@ -124,7 +135,11 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         super.onResume()
         requireActivity().findViewById<TextView>(R.id.version)?.let { overview.setVersionView(it) }
         listView?.post {
-            reapplyCollapsedCategories()
+            if (filter.isEmpty()) {
+                reapplyCollapsedCategories()
+            } else {
+                preferenceScreen?.let { updateFilterVisibility(filter, it) }
+            }
             listView?.adapter?.notifyDataSetChanged()
         }
     }
@@ -152,6 +167,8 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
                     if (pref is PreferenceCategory) {
                         val rawTitle = pref.title?.toString() ?: ""
                         val nextExpand = !rawTitle.startsWith("▼ ")
+                        val id = categoryId(pref)
+                        if (nextExpand) expandedCategoryIds.add(id) else expandedCategoryIds.remove(id)
                         val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
                         pref.title = (if (nextExpand) "▼ " else "▶ ") + baseTitle
                         setCategoryChildrenVisible(pref, nextExpand)
@@ -238,7 +255,12 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         preprocessCustomVisibility(preferenceScreen)
         updatePrefSummary(findPreference(key))
         preprocessPreferences()
-        reapplyCollapsedCategories()
+        if (filter.isEmpty()) {
+            reapplyCollapsedCategories()
+        } else {
+            preferenceScreen?.let { updateFilterVisibility(filter, it) }
+        }
+        listView?.adapter?.notifyDataSetChanged()
     }
 
     // Update preferences with calculated visibility
@@ -416,8 +438,9 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         for (i in 0 until rootScreen.preferenceCount) {
             val topItem = rootScreen.getPreference(i)
             if (topItem is PreferenceCategory) {
-                val isDefaultExpanded = isSinglePreference && i == 0
-                setupCollapsibleCategory(topItem, isDefaultExpanded)
+                val id = categoryId(topItem)
+                if (isSinglePreference && i == 0) expandedCategoryIds.add(id)
+                setupCollapsibleCategory(topItem, expandedCategoryIds.contains(id))
             }
         }
     }
@@ -452,15 +475,22 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         val rootScreen = preferenceScreen ?: return
         for (i in 0 until rootScreen.preferenceCount) {
             val topItem = rootScreen.getPreference(i)
-            if (topItem is PreferenceCategory && topItem.title?.toString()?.startsWith("▶ ") == true) {
-                setCategoryChildrenVisible(topItem, false)
+            if (topItem is PreferenceCategory) {
+                val shouldExpand = expandedCategoryIds.contains(categoryId(topItem))
+                setupCollapsibleCategory(topItem, shouldExpand)
             }
         }
     }
 
     fun setFilter(filter: String) {
         this.filter = filter
-        preferenceManager?.preferenceScreen?.let { updateFilterVisibility(filter, it) }
+        val screen = preferenceManager?.preferenceScreen ?: return
+        if (filter.isEmpty()) {
+            reapplyCollapsedCategories()
+        } else {
+            updateFilterVisibility(filter, screen)
+        }
+        listView?.adapter?.notifyDataSetChanged()
     }
 
     private fun addGeneralScreen(rootKey: String?) {
