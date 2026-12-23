@@ -2760,7 +2760,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val warnPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                                     color = orangeCol; textSize = rh.dpToPx(9.5f).toFloat(); textAlign = android.graphics.Paint.Align.RIGHT; isFakeBoldText = true
                                 }
-                                canvas.drawText("Partial data (${activeDaysCount}d / ${days}d)", padL + cw - rh.dpToPx(1), padT + rh.dpToPx(11), warnPaint)
+                                canvas.drawText("Partial data (${activeDaysCount}d / ${days}d)", w - rh.dpToPx(2), padT + rh.dpToPx(11), warnPaint)
                             }
 
                             if (days == 1) {
