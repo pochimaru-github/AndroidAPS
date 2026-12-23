@@ -146,6 +146,60 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
 
     override fun onViewCreated(view: android.view.View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val listParent = listView?.parent as? android.view.ViewGroup
+        if (listParent != null && listParent.findViewWithTag<android.view.View>("pref_search_bar") == null) {
+            val searchBar = android.widget.LinearLayout(ctx).apply {
+                tag = "pref_search_bar"
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setBackgroundColor(android.graphics.Color.parseColor("#1E242B"))
+                val padH = (12 * density).toInt()
+                val padV = (6 * density).toInt()
+                setPadding(padH, padV, padH, padV)
+            }
+            val editText = android.widget.EditText(ctx).apply {
+                hint = "🔍 Search settings..."
+                setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
+                setTextColor(android.graphics.Color.WHITE)
+                textSize = 14f
+                isSingleLine = true
+                background = null
+                setText(filter)
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val clearBtn = android.widget.TextView(ctx).apply {
+                text = "✕"
+                setTextColor(android.graphics.Color.parseColor("#8899A6"))
+                textSize = 16f
+                setPadding((10 * density).toInt(), (4 * density).toInt(), (6 * density).toInt(), (4 * density).toInt())
+                visibility = if (filter.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+                setOnClickListener { editText.setText("") }
+            }
+            editText.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    val q = s?.toString() ?: ""
+                    clearBtn.visibility = if (q.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+                    setFilter(q)
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+            searchBar.addView(editText)
+            searchBar.addView(clearBtn)
+
+            if (listParent is android.widget.LinearLayout) {
+                listParent.addView(searchBar, 0)
+            } else {
+                val topMargin = (44 * density).toInt()
+                listParent.addView(searchBar, android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, topMargin
+                ))
+                (listView?.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = topMargin
+            }
+        }
+
         listView?.apply {
             clipToPadding = false
             val bottomPad = (100 * resources.displayMetrics.density).toInt()
