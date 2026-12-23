@@ -12,6 +12,8 @@
 | `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
 | `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：5行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / Time）・過去18時間遡り入力・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
+| `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆グループ化**：`groupPluginOrphans` によるプラグイン境界単位での漏れ項目自動格納、`initAllCollapsibleCategories` による第1階層カテゴリ統一、`onViewCreated` での `GestureDetector` タップ開閉＆`post` による初期折り畳み確定反映 |
+| `app/src/main/AndroidManifest.xml` | **アクティビティマニフェスト登録**：オーバーフローメニューからの遷移クラッシュ（`ActivityNotFoundException`）防止のため `.activities.HistoryBrowseActivity` を正規登録 |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・代表時刻の基準時刻一致（`maxOf`）・単一スレッド直列送信・削除済みデータの送信完全遮断 |
@@ -103,6 +105,17 @@
   1. `DataSyncSelectorV3.kt`：Java 標準 `Preferences`（`java.util.prefs.Preferences.userRoot().node("aaps_mdi_ns_sync")`）に削除済みボーラスID（`del_bolus_ids`）・持効型ID（`del_te_ids`）・持効型シグネチャ（`del_te_sigs`：分単位時刻＋内容）を永続保存し、再送信をブロック。
   2. `NSClientV3Plugin.kt`：`Operation.CREATE` 送信時に `isValid == false`（論理削除済み）のレコード送信を遮断。
   3. `XdripPlugin.kt`：単発ボーラス・Mix ボーラス全件削除・持効型インスリン・カーボ等のいずれにおいても、**削除済み（`!isValid`）のデータは xDrip+ へ一切送信しない**（xDrip+ 側での新規メモ再登録→NS逆流を根本遮断）。
+
+---
+
+### ⑤ Preference（設定画面）＆オーバーフローメニューナビゲーション仕様（`MyPreferenceFragment.kt` / `AndroidManifest.xml`）
+*   **Preference カテゴリ折りたたみ＆グループ化（`MyPreferenceFragment.kt`）**：
+    *   **プラグイン境界ごとの漏れ項目格納（`groupPluginOrphans`）**：`addPreferencesIfEnabled` 呼び出しごとに追加差分範囲（`startIndex` 〜 `endIndex`）を検出し、プラグイン内の `PreferenceCategory` の外（`PreferenceScreen` 直下やサブカテゴリ）に漏れている全設定項目をXML本来の `order` 順を維持したまま第1階層の親カテゴリ配下へ自動移動する（隣接プラグインへの誤吸着を防止）。
+    *   **初期折り畳み確定反映（`onViewCreated` / `initAllCollapsibleCategories`）**：View 生成・`PreferenceGroupAdapter` バインド完了後に `listView.post` で初期状態（単一プラグイン表示時以外はすべて `▶` 閉じた状態）および `adapter?.notifyDataSetChanged()` を確定実行し、画面遷移直後から項目漏れをゼロに抑制。
+    *   **タップ開閉制御（`GestureDetector`）**：AndroidX の `PreferenceCategory` は標準でクリック不可ヘッダーのため、`onViewCreated` 内の `GestureDetector`（`onSingleTapUp`）でタップを検知し、`▶` / `▼` 切り替えと子要素の可視状態（`setCategoryChildrenVisible`）を一元制御する。
+*   **メニュー遷移・画面ロック仕様（`MainActivity.kt` / `AndroidManifest.xml`）**：
+    *   `Treatments` メニューは AAPS 標準の安全設計に基づき、有効な Profile が未設定（`profileFunction.getProfile() == null`）の期間は自動的に無効化（グレーアウト）され、SetupWizard 完了・Profile 有効化後に操作可能となる。
+    *   `History Browser` は `AndroidManifest.xml` に `.activities.HistoryBrowseActivity` を登録することで、オーバーフローメニューからの起動クラッシュを解消済み。
 
 ---
 
