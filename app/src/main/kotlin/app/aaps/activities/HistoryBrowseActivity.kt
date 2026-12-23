@@ -235,6 +235,7 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             if (historyBrowserData.overviewData.fromTime == 0L) {
                 setTime(dateUtil.now())
             }
+            updateGUI("onResume_init")
             loadAll("onResume")
         } catch (t: Throwable) {
             showHistoryErrorDialog("onResume", t)
@@ -374,7 +375,6 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         if (pump.pumpDescription.isTempBasalCapable && showBas)
             graphData.addBasals()
         graphData.addTargetLine()
-        graphData.addRunningModes()
         graphData.addNowLine(dateUtil.now())
 
         // set manual x bounds to have nice steps
