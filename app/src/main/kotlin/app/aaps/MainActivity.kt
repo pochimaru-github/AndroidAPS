@@ -179,7 +179,20 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
                     }
 
                     R.id.nav_historybrowser     -> {
-                        startActivity(Intent(this@MainActivity, HistoryBrowseActivity::class.java).setAction("info.nightscout.androidaps.MainActivity"))
+                        try {
+                            startActivity(Intent(this@MainActivity, HistoryBrowseActivity::class.java).setAction("info.nightscout.androidaps.MainActivity"))
+                        } catch (t: Throwable) {
+                            val errMsg = "${t.javaClass.simpleName}: ${t.message}\n\n${t.stackTraceToString().take(800)}"
+                            try {
+                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                cm?.setPrimaryClip(android.content.ClipData.newPlainText("AAPS_History_Error", errMsg))
+                            } catch (_: Exception) {}
+                            MaterialAlertDialogBuilder(this@MainActivity, app.aaps.core.ui.R.style.DialogTheme)
+                                .setTitle("History Browser Launch Error")
+                                .setMessage(errMsg)
+                                .setPositiveButton(rh.gs(app.aaps.core.ui.R.string.ok), null)
+                                .show()
+                        }
                         true
                     }
 
