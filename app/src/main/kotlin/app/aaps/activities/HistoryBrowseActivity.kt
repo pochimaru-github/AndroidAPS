@@ -321,15 +321,21 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             preferences.get(UnitDoubleKey.OverviewLowMark),
             preferences.get(UnitDoubleKey.OverviewHighMark)
         )
-        graphData.addBgReadings(menuChartSettings[0][OverviewMenus.CharType.PRE.ordinal], this)
+        val mainFlags = menuChartSettings.firstOrNull()
+        val showPre = mainFlags?.getOrNull(OverviewMenus.CharType.PRE.ordinal) ?: false
+        val showTreat = mainFlags?.getOrNull(OverviewMenus.CharType.TREAT.ordinal) ?: true
+        val showAct = mainFlags?.getOrNull(OverviewMenus.CharType.ACT.ordinal) ?: false
+        val showBas = mainFlags?.getOrNull(OverviewMenus.CharType.BAS.ordinal) ?: false
+
+        graphData.addBgReadings(showPre, this)
         graphData.addBucketedData()
         graphData.addTreatments(this)
         graphData.addEps(this, 0.95)
-        if (menuChartSettings[0][OverviewMenus.CharType.TREAT.ordinal])
+        if (showTreat)
             graphData.addTherapyEvents()
-        if (menuChartSettings[0][OverviewMenus.CharType.ACT.ordinal])
+        if (showAct)
             graphData.addActivity(0.8)
-        if (pump.pumpDescription.isTempBasalCapable && menuChartSettings[0][OverviewMenus.CharType.BAS.ordinal])
+        if (pump.pumpDescription.isTempBasalCapable && showBas)
             graphData.addBasals()
         graphData.addTargetLine()
         graphData.addRunningModes()
