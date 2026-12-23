@@ -150,30 +150,45 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         val density = resources.displayMetrics.density
         val listParent = listView?.parent as? android.view.ViewGroup
         if (listParent != null && listParent.findViewWithTag<android.view.View>("pref_search_bar") == null) {
+            val cardBg = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#1E242B"))
+                cornerRadius = 8f * density
+                setStroke((1 * density).toInt(), android.graphics.Color.parseColor("#38444D"))
+            }
             val searchBar = android.widget.LinearLayout(ctx).apply {
                 tag = "pref_search_bar"
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                setBackgroundColor(android.graphics.Color.parseColor("#1E242B"))
+                background = cardBg
                 val padH = (12 * density).toInt()
-                val padV = (6 * density).toInt()
-                setPadding(padH, padV, padH, padV)
+                setPadding(padH, 0, (6 * density).toInt(), 0)
+            }
+            val searchIcon = android.widget.ImageView(ctx).apply {
+                setImageResource(android.R.drawable.ic_menu_search)
+                setColorFilter(android.graphics.Color.parseColor("#8899A6"))
+                val iconSize = (18 * density).toInt()
+                layoutParams = android.widget.LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                    marginEnd = (8 * density).toInt()
+                }
             }
             val editText = android.widget.EditText(ctx).apply {
-                hint = "🔍 Search settings..."
+                hint = "Search settings..."
                 setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
                 setTextColor(android.graphics.Color.WHITE)
                 textSize = 14f
                 isSingleLine = true
                 background = null
+                setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
                 setText(filter)
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
             val clearBtn = android.widget.TextView(ctx).apply {
                 text = "✕"
-                setTextColor(android.graphics.Color.parseColor("#8899A6"))
-                textSize = 16f
-                setPadding((10 * density).toInt(), (4 * density).toInt(), (6 * density).toInt(), (4 * density).toInt())
+                setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
+                textSize = 15f
+                gravity = android.view.Gravity.CENTER
+                val btnSize = (32 * density).toInt()
+                layoutParams = android.widget.LinearLayout.LayoutParams(btnSize, btnSize)
                 visibility = if (filter.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
                 setOnClickListener { editText.setText("") }
             }
@@ -186,22 +201,29 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
                 }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
+            searchBar.addView(searchIcon)
             searchBar.addView(editText)
             searchBar.addView(clearBtn)
 
-            val versionBottom = (28 * density).toInt()
-            val barHeight = (44 * density).toInt()
+            val sideMargin = (12 * density).toInt()
+            val versionBottom = (30 * density).toInt()
+            val barHeight = (40 * density).toInt()
+            val listTopGap = (8 * density).toInt()
             if (listParent is android.widget.LinearLayout) {
-                (searchBar.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = versionBottom
-                listParent.addView(searchBar, 0)
+                val lp = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, barHeight
+                ).apply {
+                    setMargins(sideMargin, versionBottom, sideMargin, listTopGap)
+                }
+                listParent.addView(searchBar, 0, lp)
             } else {
                 val params = android.widget.FrameLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, barHeight
                 ).apply {
-                    topMargin = versionBottom
+                    setMargins(sideMargin, versionBottom, sideMargin, 0)
                 }
                 listParent.addView(searchBar, params)
-                (listView?.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = versionBottom + barHeight
+                (listView?.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = versionBottom + barHeight + listTopGap
             }
         }
 
@@ -315,11 +337,19 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         updatePrefSummary(findPreference(key))
         preprocessPreferences()
         if (filter.isEmpty()) {
-            reapplyCollapsedCategories()
+            val rootScreen = preferenceScreen
+            if (rootScreen != null) {
+                for (i in 0 until rootScreen.preferenceCount) {
+                    val topItem = rootScreen.getPreference(i)
+                    if (topItem is PreferenceCategory && !expandedCategoryIds.contains(categoryId(topItem))) {
+                        setCategoryChildrenVisible(topItem, false)
+                    }
+                }
+            }
         } else {
             preferenceScreen?.let { updateFilterVisibility(filter, it) }
+            listView?.adapter?.notifyDataSetChanged()
         }
-        listView?.adapter?.notifyDataSetChanged()
     }
 
     // Update preferences with calculated visibility
@@ -534,6 +564,7 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         val rootScreen = preferenceScreen ?: return
         for (i in 0 until rootScreen.preferenceCount) {
             val topItem = rootScreen.getPreference(i)
+            topItem.isVisible = true
             if (topItem is PreferenceCategory) {
                 val shouldExpand = expandedCategoryIds.contains(categoryId(topItem))
                 setupCollapsibleCategory(topItem, shouldExpand)
@@ -546,10 +577,11 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         val screen = preferenceManager?.preferenceScreen ?: return
         if (filter.isEmpty()) {
             reapplyCollapsedCategories()
+            preferenceScreen = screen
         } else {
             updateFilterVisibility(filter, screen)
+            listView?.adapter?.notifyDataSetChanged()
         }
-        listView?.adapter?.notifyDataSetChanged()
     }
 
     private fun addGeneralScreen(rootKey: String?) {
