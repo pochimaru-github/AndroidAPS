@@ -2715,7 +2715,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 canvas.drawRect(padL, tirHighY, padL + cw, tirLowY, tirBandPaint)
                             } else {
                                 val tirLinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = Color.argb(200, 0, 230, 118)
+                                    color = Color.argb(115, 0, 230, 118)
                                     strokeWidth = rh.dpToPx(1.0f).toFloat()
                                     style = android.graphics.Paint.Style.STROKE
                                 }
