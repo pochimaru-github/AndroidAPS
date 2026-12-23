@@ -219,35 +219,27 @@ class GraphData @Inject constructor(
         // 大小▲の2重表示を防ぐため、元の小さな▲シリーズ（displaySeries）の描画を停止（新オーバーレイの大きめ▲に一本化）
         if (context?.javaClass?.simpleName == "HistoryBrowseActivity") {
             try {
-                val fromT = overviewData.fromTime
-                val endT = overviewData.endTime
-                if (endT > fromT && fromT > 0L) {
-                    val boluses = persistenceLayer.getBolusesDataFromTimeToTime(fromT, endT, false)
-                        .filter { it.amount > 0.0 }
-                        .sortedBy { it.timestamp }
-                    if (boluses.isNotEmpty()) {
-                        val bolusPts = boluses.map { b ->
-                            DataPoint(b.timestamp.toDouble(), maxY * 0.85)
-                        }.toTypedArray()
-                        addSeries(com.jjoe64.graphview.series.PointsGraphSeries(bolusPts).apply {
-                            color = android.graphics.Color.parseColor("#29B6F6")
-                            shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
-                            size = 12f
-                        })
-                    }
-                    val carbs = persistenceLayer.getCarbsDataFromTimeToTime(fromT, endT, false)
-                        .filter { it.amount > 0.0 }
-                        .sortedBy { it.timestamp }
-                    if (carbs.isNotEmpty()) {
-                        val carbPts = carbs.map { c ->
-                            DataPoint(c.timestamp.toDouble(), maxY * 0.15)
-                        }.toTypedArray()
-                        addSeries(com.jjoe64.graphview.series.PointsGraphSeries(carbPts).apply {
-                            color = android.graphics.Color.parseColor("#FFA726")
-                            shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
-                            size = 12f
-                        })
-                    }
+                val bolusPts = treatmentInfoMap.filter { it.isBolus }
+                    .sortedBy { it.x }
+                    .map { DataPoint(it.x, maxY * 0.85) }
+                    .toTypedArray()
+                if (bolusPts.isNotEmpty()) {
+                    addSeries(com.jjoe64.graphview.series.PointsGraphSeries(bolusPts).apply {
+                        color = android.graphics.Color.parseColor("#29B6F6")
+                        shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
+                        size = 12f
+                    })
+                }
+                val carbPts = treatmentInfoMap.filter { !it.isBolus }
+                    .sortedBy { it.x }
+                    .map { DataPoint(it.x, maxY * 0.15) }
+                    .toTypedArray()
+                if (carbPts.isNotEmpty()) {
+                    addSeries(com.jjoe64.graphview.series.PointsGraphSeries(carbPts).apply {
+                        color = android.graphics.Color.parseColor("#FFA726")
+                        shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
+                        size = 12f
+                    })
                 }
             } catch (_: Exception) {}
         }
