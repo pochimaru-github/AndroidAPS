@@ -132,6 +132,13 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             val bottomPad = (100 * resources.displayMetrics.density).toInt()
             setPadding(paddingLeft, paddingTop, paddingRight, bottomPad)
 
+            // View生成・Adapterバインド完了後に初期折り畳み状態を確定反映させる
+            post {
+                initAllCollapsibleCategories(preferenceScreen, pluginName != null)
+                if (filter != "") updateFilterVisibility(filter, preferenceScreen)
+                adapter?.notifyDataSetChanged()
+            }
+
             val gestureDetector = android.view.GestureDetector(requireContext(), object : android.view.GestureDetector.SimpleOnGestureListener() {
                 override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
                     val childView = findChildViewUnder(e.x, e.y) ?: return false
