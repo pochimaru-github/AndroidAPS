@@ -2705,14 +2705,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             val ch = (h - padT - padB).coerceAtLeast(10f)
                             fun yOf(mg: Double) = padT + ch * (1f - (mg.coerceIn(0.0, yMaxChartMgdl) / yMaxChartMgdl).toFloat())
 
-                            val tirLinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                color = Color.argb(190, 0, 230, 118)
-                                strokeWidth = rh.dpToPx(1.5f).toFloat()
-                                style = android.graphics.Paint.Style.STROKE
-                                pathEffect = android.graphics.DashPathEffect(floatArrayOf(rh.dpToPx(4).toFloat(), rh.dpToPx(3).toFloat()), 0f)
+                            val tirHighY = yOf(tirHighMgdl)
+                            val tirLowY = yOf(tirLowMgdl)
+                            if (days == 1) {
+                                val tirBandPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = Color.argb(38, 0, 230, 118)
+                                    style = android.graphics.Paint.Style.FILL
+                                }
+                                canvas.drawRect(padL, tirHighY, padL + cw, tirLowY, tirBandPaint)
+                            } else {
+                                val tirLinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = Color.argb(190, 0, 230, 118)
+                                    strokeWidth = rh.dpToPx(1.5f).toFloat()
+                                    style = android.graphics.Paint.Style.STROKE
+                                    pathEffect = android.graphics.DashPathEffect(floatArrayOf(rh.dpToPx(4).toFloat(), rh.dpToPx(3).toFloat()), 0f)
+                                }
+                                canvas.drawLine(padL, tirHighY, padL + cw, tirHighY, tirLinePaint)
+                                canvas.drawLine(padL, tirLowY, padL + cw, tirLowY, tirLinePaint)
                             }
-                            canvas.drawLine(padL, yOf(tirHighMgdl), padL + cw, yOf(tirHighMgdl), tirLinePaint)
-                            canvas.drawLine(padL, yOf(tirLowMgdl), padL + cw, yOf(tirLowMgdl), tirLinePaint)
 
                             val gridPaint = android.graphics.Paint().apply { color = Color.argb(55, 255, 255, 255); strokeWidth = 1f }
                             val lblPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = rh.dpToPx(10).toFloat() }
@@ -2750,7 +2760,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val warnPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                                     color = orangeCol; textSize = rh.dpToPx(9.5f).toFloat(); textAlign = android.graphics.Paint.Align.RIGHT; isFakeBoldText = true
                                 }
-                                canvas.drawText("Partial data (${activeDaysCount}d / ${days}d)", padL + cw - rh.dpToPx(4), padT + rh.dpToPx(11), warnPaint)
+                                canvas.drawText("Partial data (${activeDaysCount}d / ${days}d)", padL + cw - rh.dpToPx(1), padT + rh.dpToPx(11), warnPaint)
                             }
 
                             if (days == 1) {
@@ -2762,7 +2772,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     val mg = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
                                     if (mg <= 0.0) continue
                                     val px = xOfTs(r.timestamp); val py = yOf(mg)
-                                    linePaint.color = when { mg < tirLowMgdl -> redCol; mg > tirHighMgdl -> orangeCol; else -> greenCol }
+                                    linePaint.color = when { mg < tirLowMgdl -> redCol; mg > tirHighMgdl -> orangeCol; else -> Color.WHITE }
                                     if (prevX >= 0f && (px - prevX) < cw * 0.12f) canvas.drawLine(prevX, prevY, px, py, linePaint)
                                     prevX = px; prevY = py
                                 }
