@@ -253,8 +253,6 @@ class GraphData @Inject constructor(
         }
     }
 
-    }
-
     fun addEps(context: Context?, scale: Double) {
         addSeries(overviewData.epsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
         (overviewData.epsSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>).setOnDataPointTapListener { _, dataPoint ->
