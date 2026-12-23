@@ -2715,10 +2715,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 canvas.drawRect(padL, tirHighY, padL + cw, tirLowY, tirBandPaint)
                             } else {
                                 val tirLinePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = Color.argb(190, 0, 230, 118)
-                                    strokeWidth = rh.dpToPx(1.5f).toFloat()
+                                    color = Color.argb(200, 0, 230, 118)
+                                    strokeWidth = rh.dpToPx(1.0f).toFloat()
                                     style = android.graphics.Paint.Style.STROKE
-                                    pathEffect = android.graphics.DashPathEffect(floatArrayOf(rh.dpToPx(4).toFloat(), rh.dpToPx(3).toFloat()), 0f)
                                 }
                                 canvas.drawLine(padL, tirHighY, padL + cw, tirHighY, tirLinePaint)
                                 canvas.drawLine(padL, tirLowY, padL + cw, tirLowY, tirLinePaint)
