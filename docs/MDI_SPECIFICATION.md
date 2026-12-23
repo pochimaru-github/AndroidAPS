@@ -118,7 +118,7 @@
     *   **上部検索バー（`pref_search_bar`）**：右上バージョン表記の下段に角丸ダークカード型の検索バー（虫眼鏡アイコン・`Search settings...`・右端 `✕` クリアボタン）を配置。文字入力時はヒット項目を含むカテゴリを自動展開し、`✕` クリア時は `reapplyCollapsedCategories()` と `preferenceScreen` 再バインドにより全カテゴリと元の開閉状態へ完全復元する。
 *   **メニュー遷移・画面ロック＆起動安定化仕様（`MainActivity.kt` / `HistoryBrowseActivity.kt` / `AndroidManifest.xml`）**：
     *   `Treatments` および `History Browser`（`nav_historybrowser`）は、有効な Profile が未設定（`profileFunction.getProfile() == null`）の期間は `onMenuOpened` にて自動的に無効化（タップ不可）され、SetupWizard 完了・Profile 有効化後に操作可能となる。
-    * `History Browser` は `AndroidManifest.xml` へのフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` 正規登録に加え、`HistoryBrowseActivity.kt` 内の `currentWindowMetrics` 削除および `overviewMenus.setting` ロード補完・サブグラフ配列境界ガード（`getOrNull`）により、Profile 有効化後の正常起動を担保している。
+    * `History Browser` は `AndroidManifest.xml` へのフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` 正規登録に加え、`HistoryBrowseActivity.kt` 内の `currentWindowMetrics` 削除、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード（`getOrNull`）、および血糖値プロットの常時描画（`addBgReadings(true, this)`）により、Profile 有効化後の正常起動と確実なデータ表示を担保している。
 
 ---
 
