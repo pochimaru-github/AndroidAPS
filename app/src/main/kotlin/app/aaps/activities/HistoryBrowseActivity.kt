@@ -70,19 +70,35 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
     private var destroyed = false
 
     private fun showHistoryErrorDialog(where: String, t: Throwable) {
-        aapsLogger.error(LTag.UI, "HistoryBrowseActivity error at $where", t)
-        fabricPrivacy.logException(t)
+        val msg = "${t.javaClass.simpleName}: ${t.message}\n\n${t.stackTraceToString().take(800)}"
+        try {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("AAPS_History_Error", "[$where] $msg"))
+        } catch (_: Exception) {}
+        try {
+            if (::aapsLogger.isInitialized) aapsLogger.error(LTag.UI, "HistoryBrowseActivity error at $where", t)
+            if (::fabricPrivacy.isInitialized) fabricPrivacy.logException(t)
+        } catch (_: Exception) {}
         if (!isFinishing && !destroyed) {
-            androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("History Browser Error ($where)")
-                .setMessage("${t.javaClass.simpleName}: ${t.message}\n\n${t.stackTraceToString().take(800)}")
-                .setPositiveButton("Close") { _, _ -> finish() }
-                .show()
+            try {
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("History Browser Error ($where)")
+                    .setMessage(msg)
+                    .setPositiveButton("Close") { _, _ -> finish() }
+                    .show()
+            } catch (_: Exception) {
+                finish()
+            }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        try {
+            super.onCreate(savedInstanceState)
+        } catch (t: Throwable) {
+            showHistoryErrorDialog("super.onCreate", t)
+            return
+        }
         try {
             binding = ActivityHistorybrowseBinding.inflate(layoutInflater)
             setContentView(binding.root)
