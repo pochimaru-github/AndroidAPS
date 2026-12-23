@@ -447,7 +447,9 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
             binding.mainDrawerLayout.closeDrawers()
         }
         val result = super.onMenuOpened(featureId, menu)
-        menu.findItem(R.id.nav_treatments)?.isEnabled = profileFunction.getProfile() != null
+        val hasProfile = profileFunction.getProfile() != null
+        menu.findItem(R.id.nav_treatments)?.isEnabled = hasProfile
+        menu.findItem(R.id.nav_historybrowser)?.isEnabled = hasProfile
         if (binding.mainPager.currentItem >= 0) {
             val plugin = (binding.mainPager.adapter as TabPageAdapter?)?.getPluginAt(binding.mainPager.currentItem) ?: return result
             this.menu?.findItem(R.id.nav_plugin_preferences)?.title = rh.gs(R.string.nav_preferences_plugin, plugin.name)
