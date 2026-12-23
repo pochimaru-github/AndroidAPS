@@ -8,13 +8,13 @@
 | `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ） |
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・グラフ表示項目の説明ヘルプダイアログ追加） |
-| `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止 |
+| `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲描画・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
 | `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
 | `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：5行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / Time）・過去18時間遡り入力・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
-| `app/src/main/kotlin/app/aaps/activities/HistoryBrowseActivity.kt` | **履歴ブラウザ画面の起動安定化**：非推奨 API（`currentWindowMetrics`）除去および `overviewMenus.setting` 未ロード時のロード補完・サブグラフ配列境界ガード追加 |
+| `app/src/main/kotlin/app/aaps/activities/HistoryBrowseActivity.kt` | **履歴ブラウザ画面の起動安定化＆即時描画**：非推奨 API（`currentWindowMetrics`）除去、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード追加、開いた瞬間の即時グラフ描画（`updateGUI`）、天井赤線（`addRunningModes`）削除 |
 | `app/src/main/AndroidManifest.xml` | **アクティビティマニフェスト登録**：オーバーフローメニューからの遷移クラッシュ（`ActivityNotFoundException`）防止のためフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` を正規登録 |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
@@ -61,7 +61,7 @@
     * **3ページ目（日内パターン / AGP パーセンタイルチャート）**：
       * 横軸 `00:00`〜`24:00`、縦軸 `0`〜`Y-Axis Max`（80刻み目盛り）を表示。
       * **`24h` 選択時**：目標範囲（`tirLowMgdl`〜`tirHighMgdl`）をメイングラフと同じ半透明緑色帯（`Color.argb(38, 0, 230, 118)`）で描画し、対象日の血糖推移ライン（範囲内＝白 `#FFFFFF`・高値＝橙・低値＝赤）に加え、メイングラフと同色系の Treatments（ボーラス＝水色▲＋`U`、カーボ＝オレンジ▲＋`g`、持効型＝青マーカー）を重ねて描画。
-      * **`7d〜90d` 選択時**：目標範囲（`tirLowMgdl`〜`tirHighMgdl`）の上下限を控えめな細めの緑実線（`1.0dp`・`Color.argb(115, 0, 230, 118)`）で描画し、ヘッダー右上に色相分離した凡例（`■ 5-95%`［紫青帯 `#9575CD`］・`■ 25-75%`［水色 `#29B6F6`］・`━ 50%`［白 `#FFFFFF`］）を表示。30分スロット（48区間）集計による国際標準 AGP パーセンタイル（`5-95%` 青灰色帯 `Color.argb(125, 92, 107, 192)`・`25-75%` 濃水色帯 `Color.argb(215, 2, 136, 209)`・`50%` 中央値白太線）を描画し、データ欠損区間（30分以上空白）は線を無理に結ばず分断。データ0件時は上下の目標ライン（`tirLowMgdl`〜`tirHighMgdl`）の中間高さに `No CGM data for this period` を中央配置し、データ日数不足時は上の凡例と右端を揃えて `Partial data (○d / ○d)` を表示する。
+      * **`7d〜90d` 選択時**：目標範囲（`tirLowMgdl`〜`tirHighMgdl`）の上下限を控えめな細めの緑実線（`1.0dp`・`Color.argb(115, 0, 230, 118)`）で描画し、ヘッダー右上に色相分離した凡例（`■ 5-95%`［紫青帯 `#9575CD`］・`■ 25-75%`［水色 `#29B6F6`］・`━ 50%`［白 `#FFFFFF`］）を表示。30分スロット（48区間）集計による国際標準 AGP パーセンタイル（`5-95%` 紫青帯 `Color.argb(145, 149, 117, 205)`・`25-75%` 濃水色帯 `Color.argb(215, 2, 136, 209)`・`50%` 中央値白太線）を描画し、データ欠損区間（30分以上空白）は線を無理に結ばず分断。データ0件時は上下の目標ライン（`tirLowMgdl`〜`tirHighMgdl`）の中間高さに `No CGM data for this period` を中央配置し、データ日数不足時は上の凡例と右端を揃えて `Partial data (○d / ○d)` を表示する。
     * **ページ切替＆残像ゼロ描画**：下部中央の独立タップバー（`●   ○   ○`）タップ、またはカード上の左右スワイプ（`requestDisallowInterceptTouchEvent(true)` による上部タブ遷移競合防止付き）で 1 → 2 → 3 → 1 と循環切替。日付切替時等は `OnPreDrawListener` で初回フレーム描画前に `scrollTo` を完了させ、前ページの残像を防ぐ。
   * **同期生成・非同期集計**：バックグラウンドスレッド（`handler.post`）で DB 集計を行い、UI 生成は `container.post` を使わず同期生成することで重複描画や描画順の乱れを防止。
 ### ② CALCULATE 画面仕様（`WizardDialog.kt`）
@@ -118,7 +118,7 @@
     *   **上部検索バー（`pref_search_bar`）**：右上バージョン表記の下段に角丸ダークカード型の検索バー（虫眼鏡アイコン・`Search settings...`・右端 `✕` クリアボタン）を配置。文字入力時はヒット項目を含むカテゴリを自動展開し、`✕` クリア時は `reapplyCollapsedCategories()` と `preferenceScreen` 再バインドにより全カテゴリと元の開閉状態へ完全復元する。
 *   **メニュー遷移・画面ロック＆起動安定化仕様（`MainActivity.kt` / `HistoryBrowseActivity.kt` / `AndroidManifest.xml`）**：
     *   `Treatments` および `History Browser`（`nav_historybrowser`）は、有効な Profile が未設定（`profileFunction.getProfile() == null`）の期間は `onMenuOpened` にて自動的に無効化（タップ不可）され、SetupWizard 完了・Profile 有効化後に操作可能となる。
-    * `History Browser` は `AndroidManifest.xml` へのフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` 正規登録に加え、`HistoryBrowseActivity.kt` 内の `currentWindowMetrics` 削除、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード（`getOrNull`）、および血糖値プロットの常時描画（`addBgReadings(true, this)`）により、Profile 有効化後の正常起動と確実なデータ表示を担保している。
+    * `History Browser` は `AndroidManifest.xml` へのフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` 正規登録に加え、`HistoryBrowseActivity.kt` 内の `currentWindowMetrics` 削除、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード（`getOrNull`）、`onResume` 時の即時 `updateGUI` 描画、天井赤線（`addRunningModes`）削除、および `GraphData.kt` での DB 直結血糖値白丸・ボーラス/カーボ▲描画（メイングラフの二重▲抑止を維持した条件分岐）・カスタマイズ TIR（`mdi_graph_prefs`）反映により、Profile 有効化後の正常起動と確実なデータ表示を担保している。
 
 ---
 
