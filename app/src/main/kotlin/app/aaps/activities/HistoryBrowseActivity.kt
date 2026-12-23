@@ -47,6 +47,7 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
     @Inject lateinit var aapsSchedulers: AapsSchedulers
     @Inject lateinit var preferences: Preferences
     @Inject lateinit var activePlugin: ActivePlugin
+    @Inject lateinit var profileFunction: app.aaps.core.interfaces.profile.ProfileFunction
     @Inject lateinit var config: Config
     @Inject lateinit var fabricPrivacy: FabricPrivacy
     @Inject lateinit var overviewMenus: OverviewMenus
@@ -232,12 +233,9 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         try {
             updateCalcProgress(100)
             if (historyBrowserData.overviewData.fromTime == 0L) {
-                // set start of current day
                 setTime(dateUtil.now())
-                loadAll("onResume")
-            } else {
-                updateGUI("onResume")
             }
+            loadAll("onResume")
         } catch (t: Throwable) {
             showHistoryErrorDialog("onResume", t)
         }
@@ -352,10 +350,13 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         if (overviewMenus.setting.isEmpty()) overviewMenus.loadGraphConfig()
         val menuChartSettings = overviewMenus.setting
         if (menuChartSettings.isEmpty()) return
+        val activeProfile = profileFunction.getProfile()
+        val lowMark = activeProfile?.getTargetLowMgdl() ?: preferences.get(UnitDoubleKey.OverviewLowMark)
+        val highMark = activeProfile?.getTargetHighMgdl() ?: preferences.get(UnitDoubleKey.OverviewHighMark)
         graphData.addInRangeArea(
             historyBrowserData.overviewData.fromTime, historyBrowserData.overviewData.endTime,
-            preferences.get(UnitDoubleKey.OverviewLowMark),
-            preferences.get(UnitDoubleKey.OverviewHighMark)
+            lowMark,
+            highMark
         )
         val mainFlags = menuChartSettings.firstOrNull()
         val showTreat = mainFlags?.getOrNull(OverviewMenus.CharType.TREAT.ordinal) ?: true
