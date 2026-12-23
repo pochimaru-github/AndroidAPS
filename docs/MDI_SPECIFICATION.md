@@ -139,5 +139,5 @@
 5. **Dagger / Kapt ビルドエラー回避（`plugins/sync`）**：`DataSyncSelectorV3.kt` 等で `app.aaps.core.keys.StringKey` を実装する `object` を新規定義すると `:plugins:sync:kaptDebugKotlin` が `InvocationTargetException` で失敗します。独自の永続設定を追加する場合は、現在採用している **Java 標準 `java.util.prefs.Preferences`** を使用してください。
 6. **GraphView のラベル＆▲マーカー描画**：`GraphData.kt` 標準の `PointsWithLabelGraphSeries` は描画を停止済みのため、ラベルや▲マーカーの見た目・タップ動作を変更する場合は `OverviewFragment.kt` の DB 直結オーバーレイ（`mdi_treatment_label_overlay`）側を調整してください。
 7. **Nightscout・xDrip+ 連携における仕様上のトレードオフ（外部連携の制約）**：
-   - **過去履歴の参照先**：数日前〜数ヶ月前の振り返り・統計確認は、アプリ内の **MDI 統計ダッシュボード（`24h〜90d`・基準日移動・3ページ目AGP/日内パターン）** または **Nightscout の「Reports → Day to Day」「Treatments」** を参照する。
+   - **過去履歴の参照先**：傾向や統計の素早い確認はアプリ内の **MDI 統計ダッシュボード（`24h〜90d`・基準日移動・3ページ目AGP/日内パターン）**、特定日の詳細な 24 時間推移の振り返りは **History Browser**（オーバーフローメニューまたは `ACT` タブから起動）、長期レポートは **Nightscout の「Reports → Day to Day」「Treatments」** を参照する。
    - **編集・削除連動の非対称性（AAPS・Nightscout と xDrip+ の違い）**：AAPS 上（グラフ▲または Treatments 画面）でインスリンやカーボを編集・削除すると、**AAPS と Nightscout（Day to Day・Treatments）には即座に上書き・削除反映**されるが、**xDrip+ 側ブロードキャスト受信レシーバには既存メモを上書き・削除する仕組みが存在しないため、重複メモ防止のため初回登録時のメモを維持する**（必要に応じて xDrip+ 側で手動編集・削除する）。3 重のゾンビ復活防止ガードにより、xDrip+ に残ったメモが Nightscout や AAPS へ再送信されて復活することはない。
