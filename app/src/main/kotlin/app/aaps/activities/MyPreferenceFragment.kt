@@ -131,15 +131,6 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             clipToPadding = false
             val bottomPad = (100 * resources.displayMetrics.density).toInt()
             setPadding(paddingLeft, paddingTop, paddingRight, bottomPad)
-            
-            // 開閉処理は setupCollapsibleCategory の OnPreferenceClickListener に一本化
-            
-            addOnItemTouchListener(object : androidx.recyclerview.widget.RecyclerView.SimpleOnItemTouchListener() {
-                override fun onInterceptTouchEvent(rv: androidx.recyclerview.widget.RecyclerView, e: android.view.MotionEvent): Boolean {
-                    gestureDetector.onTouchEvent(e)
-                    return false
-                }
-            })
         }
     }
 
@@ -382,26 +373,6 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             }
         } else {
             updatePrefSummary(p)
-        }
-    }
-
-    private fun groupOrphanPreferencesIntoCategories(screen: PreferenceScreen?) {
-        screen ?: return
-        var lastCategory: PreferenceCategory? = null
-        val itemsToMove = mutableListOf<Pair<PreferenceCategory, Preference>>()
-
-        for (i in 0 until screen.preferenceCount) {
-            val pref = screen.getPreference(i)
-            if (pref is PreferenceCategory) {
-                lastCategory = pref
-            } else if (lastCategory != null) {
-                itemsToMove.add(lastCategory to pref)
-            }
-        }
-
-        for ((targetCategory, orphanPref) in itemsToMove) {
-            screen.removePreference(orphanPref)
-            targetCategory.addPreference(orphanPref)
         }
     }
 
