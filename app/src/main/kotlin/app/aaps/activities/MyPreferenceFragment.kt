@@ -189,14 +189,19 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             searchBar.addView(editText)
             searchBar.addView(clearBtn)
 
+            val versionBottom = (28 * density).toInt()
+            val barHeight = (44 * density).toInt()
             if (listParent is android.widget.LinearLayout) {
+                (searchBar.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = versionBottom
                 listParent.addView(searchBar, 0)
             } else {
-                val topMargin = (44 * density).toInt()
-                listParent.addView(searchBar, android.view.ViewGroup.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, topMargin
-                ))
-                (listView?.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = topMargin
+                val params = android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, barHeight
+                ).apply {
+                    topMargin = versionBottom
+                }
+                listParent.addView(searchBar, params)
+                (listView?.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = versionBottom + barHeight
             }
         }
 
