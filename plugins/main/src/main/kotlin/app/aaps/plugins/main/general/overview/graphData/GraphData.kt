@@ -35,7 +35,8 @@ import kotlin.math.max
 class GraphData @Inject constructor(
     private val profileFunction: ProfileFunction,
     private val preferences: Preferences,
-    private val rh: ResourceHelper
+    private val rh: ResourceHelper,
+    private val persistenceLayer: app.aaps.core.interfaces.db.PersistenceLayer
 ) {
 
     private var maxY = Double.MIN_VALUE
@@ -64,17 +65,51 @@ class GraphData @Inject constructor(
     fun addBgReadings(addPredictions: Boolean, context: Context?) {
         maxY = getConfiguredMaxY()
         minY = 0.0
-        addSeries(overviewData.bgReadingGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
-        if (addPredictions) addSeries(overviewData.predictionsGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
-        (overviewData.bgReadingGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>).setOnDataPointTapListener { _, dataPoint ->
-            if (dataPoint is GlucoseValueDataPoint) ToastUtils.infoToast(context, dataPoint.label)
+        val existingSeries = overviewData.bgReadingGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
+        if (!existingSeries.isEmpty) {
+            addSeries(existingSeries)
+            existingSeries.setOnDataPointTapListener { _, dataPoint ->
+                if (dataPoint is GlucoseValueDataPoint) ToastUtils.infoToast(context, dataPoint.label)
+            }
+        } else {
+            try {
+                val fromT = overviewData.fromTime
+                val endT = overviewData.endTime
+                if (endT > fromT && fromT > 0L) {
+                    val isMgdl = (units == GlucoseUnit.MGDL)
+                    val rawBgs = persistenceLayer.getBgReadingsDataFromTimeToTime(fromT, endT, false)
+                    val sortedBgs = rawBgs.filter { it.value > 0.0 }.sortedBy { it.timestamp }
+                    if (sortedBgs.isNotEmpty()) {
+                        val pts = sortedBgs.map { r ->
+                            val yVal = if (isMgdl) r.value else r.value * app.aaps.core.data.configuration.Constants.MGDL_TO_MMOLL
+                            DataPoint(r.timestamp.toDouble(), yVal)
+                        }.toTypedArray()
+                        val directBgSeries = com.jjoe64.graphview.series.PointsGraphSeries(pts).apply {
+                            color = android.graphics.Color.WHITE
+                            size = 6f
+                        }
+                        addSeries(directBgSeries)
+                    }
+                }
+            } catch (_: Exception) {}
         }
+        if (addPredictions) addSeries(overviewData.predictionsGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
     }
 
     fun addInRangeArea(fromTime: Long, toTime: Long, lowLine: Double, highLine: Double) {
+        val sp = graph.context.getSharedPreferences("mdi_graph_prefs", Context.MODE_PRIVATE)
+        val isMgdl = (units == GlucoseUnit.MGDL)
+        val curYMax = getConfiguredMaxY()
+        val rawLowMgdl = sp.getFloat("tir_low_mgdl", 70f).toDouble()
+        val rawHighMgdl = sp.getFloat("tir_high_mgdl", 180f).toDouble()
+        val rawLow = if (isMgdl) rawLowMgdl else rawLowMgdl * app.aaps.core.data.configuration.Constants.MGDL_TO_MMOLL
+        val rawHigh = if (isMgdl) rawHighMgdl else rawHighMgdl * app.aaps.core.data.configuration.Constants.MGDL_TO_MMOLL
+        val effectiveLow = rawLow.coerceAtMost((curYMax - 10.0).coerceAtLeast(1.0))
+        val effectiveHigh = rawHigh.coerceIn(effectiveLow + 1.0, curYMax)
+
         val inRangeAreaDataPoints = arrayOf(
-            DoubleDataPoint(fromTime.toDouble(), lowLine, highLine),
-            DoubleDataPoint(toTime.toDouble(), lowLine, highLine)
+            DoubleDataPoint(fromTime.toDouble(), effectiveLow, effectiveHigh),
+            DoubleDataPoint(toTime.toDouble(), effectiveLow, effectiveHigh)
         )
         addSeries(AreaGraphSeries(inRangeAreaDataPoints).also {
             it.color = 0
