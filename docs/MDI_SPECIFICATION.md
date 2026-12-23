@@ -15,7 +15,7 @@
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
 | `app/src/main/kotlin/app/aaps/activities/HistoryBrowseActivity.kt` | **履歴ブラウザ画面の起動安定化**：非推奨 API（`currentWindowMetrics`）除去および `overviewMenus.setting` 未ロード時のロード補完・サブグラフ配列境界ガード追加 |
-| `app/src/main/AndroidManifest.xml` | **アクティビティマニフェスト登録**：オーバーフローメニューからの遷移クラッシュ（`ActivityNotFoundException`）防止のため `.activities.HistoryBrowseActivity` を正規登録 |
+| `app/src/main/AndroidManifest.xml` | **アクティビティマニフェスト登録**：オーバーフローメニューからの遷移クラッシュ（`ActivityNotFoundException`）防止のためフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` を正規登録 |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・代表時刻の基準時刻一致（`maxOf`）・単一スレッド直列送信・削除済みデータの送信完全遮断 |
@@ -59,9 +59,9 @@
     * **1ページ目（血糖コントロール）**：`Avg BG`（平均血糖値・測定回数）、`TIR`（目標範囲内率 `%`・高値/低値割合）、`CV / SD`（血糖変動係数 `%`・標準偏差）、`GMI / GRI`（推定HbA1c `%`・リスク指標 `0〜100`）。
     * **2ページ目（インスリン・食事・達成記録）**：`Insulin Mix`（Ultra-Rapid / Rapid / Regular の1日平均内訳 `U/d`）、`Avg Carb / Bolus`（1日平均糖質 `g/d`・追加インスリン `U/d`）、`Highs / Lows`（目標上限超え・下限未満回数）、`TIR Streak`（現在の目標範囲連続達成時間）。
     * **3ページ目（日内パターン / AGP パーセンタイルチャート）**：
-      * 横軸 `00:00`〜`24:00`、縦軸 `0`〜`Y-Axis Max`（80刻み目盛り）＋背景に TIR 緑帯を表示。
-      * **`24h` 選択時**：対象日の血糖推移ライン（範囲内＝緑・高値＝橙・低値＝赤）に加え、メイングラフと同色系の Treatments（ボーラス＝水色▲＋`U`、カーボ＝オレンジ▲＋`g`、持効型＝青マーカー）を重ねて描画。
-      * **`7d〜90d` 選択時**：ヘッダー右上に色相分離した凡例（`■ 5-95%`［青灰色 `#7986CB`］・`■ 25-75%`［水色 `#29B6F6`］・`━ 50%`［白 `#FFFFFF`］）を表示し、30分スロット（48区間）集計による国際標準 AGP パーセンタイル（`5-95%` 青灰色帯 `Color.argb(125, 92, 107, 192)`・`25-75%` 濃水色帯 `Color.argb(215, 2, 136, 209)`・`50%` 中央値白太線）を描画。データ欠損区間（30分以上空白）は線を無理に結ばず分断し、データ0件時は上下の緑破線（`tirLowMgdl`〜`tirHighMgdl`）の中間高さに `No CGM data for this period` を中央配置し、データ日数不足時は `Partial data (○d / ○d)` を表示する。
+      * 横軸 `00:00`〜`24:00`、縦軸 `0`〜`Y-Axis Max`（80刻み目盛り）を表示。
+      * **`24h` 選択時**：目標範囲（`tirLowMgdl`〜`tirHighMgdl`）をメイングラフと同じ半透明緑色帯（`Color.argb(38, 0, 230, 118)`）で描画し、対象日の血糖推移ライン（範囲内＝白 `#FFFFFF`・高値＝橙・低値＝赤）に加え、メイングラフと同色系の Treatments（ボーラス＝水色▲＋`U`、カーボ＝オレンジ▲＋`g`、持効型＝青マーカー）を重ねて描画。
+      * **`7d〜90d` 選択時**：目標範囲（`tirLowMgdl`〜`tirHighMgdl`）の上下限を控えめな細めの緑実線（`1.0dp`・`Color.argb(115, 0, 230, 118)`）で描画し、ヘッダー右上に色相分離した凡例（`■ 5-95%`［青灰色 `#7986CB`］・`■ 25-75%`［水色 `#29B6F6`］・`━ 50%`［白 `#FFFFFF`］）を表示。30分スロット（48区間）集計による国際標準 AGP パーセンタイル（`5-95%` 青灰色帯 `Color.argb(125, 92, 107, 192)`・`25-75%` 濃水色帯 `Color.argb(215, 2, 136, 209)`・`50%` 中央値白太線）を描画し、データ欠損区間（30分以上空白）は線を無理に結ばず分断。データ0件時は上下の目標ライン（`tirLowMgdl`〜`tirHighMgdl`）の中間高さに `No CGM data for this period` を中央配置し、データ日数不足時は上の凡例と右端を揃えて `Partial data (○d / ○d)` を表示する。
     * **ページ切替＆残像ゼロ描画**：下部中央の独立タップバー（`●   ○   ○`）タップ、またはカード上の左右スワイプ（`requestDisallowInterceptTouchEvent(true)` による上部タブ遷移競合防止付き）で 1 → 2 → 3 → 1 と循環切替。日付切替時等は `OnPreDrawListener` で初回フレーム描画前に `scrollTo` を完了させ、前ページの残像を防ぐ。
   * **同期生成・非同期集計**：バックグラウンドスレッド（`handler.post`）で DB 集計を行い、UI 生成は `container.post` を使わず同期生成することで重複描画や描画順の乱れを防止。
 ### ② CALCULATE 画面仕様（`WizardDialog.kt`）
@@ -118,7 +118,7 @@
     *   **上部検索バー（`pref_search_bar`）**：右上バージョン表記の下段に角丸ダークカード型の検索バー（虫眼鏡アイコン・`Search settings...`・右端 `✕` クリアボタン）を配置。文字入力時はヒット項目を含むカテゴリを自動展開し、`✕` クリア時は `reapplyCollapsedCategories()` と `preferenceScreen` 再バインドにより全カテゴリと元の開閉状態へ完全復元する。
 *   **メニュー遷移・画面ロック＆起動安定化仕様（`MainActivity.kt` / `HistoryBrowseActivity.kt` / `AndroidManifest.xml`）**：
     *   `Treatments` および `History Browser`（`nav_historybrowser`）は、有効な Profile が未設定（`profileFunction.getProfile() == null`）の期間は `onMenuOpened` にて自動的に無効化（タップ不可）され、SetupWizard 完了・Profile 有効化後に操作可能となる。
-    *   `History Browser` は `AndroidManifest.xml` への `.activities.HistoryBrowseActivity` 正規登録に加え、`HistoryBrowseActivity.kt` 内の `currentWindowMetrics` 削除および `overviewMenus.setting` ロード補完・サブグラフ配列境界ガード（`getOrNull`）により、Profile 有効化後の正常起動を担保している。
+    * `History Browser` は `AndroidManifest.xml` へのフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` 正規登録に加え、`HistoryBrowseActivity.kt` 内の `currentWindowMetrics` 削除および `overviewMenus.setting` ロード補完・サブグラフ配列境界ガード（`getOrNull`）により、Profile 有効化後の正常起動を担保している。
 
 ---
 
