@@ -131,6 +131,31 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
             clipToPadding = false
             val bottomPad = (100 * resources.displayMetrics.density).toInt()
             setPadding(paddingLeft, paddingTop, paddingRight, bottomPad)
+
+            val gestureDetector = android.view.GestureDetector(requireContext(), object : android.view.GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
+                    val childView = findChildViewUnder(e.x, e.y) ?: return false
+                    val pos = getChildAdapterPosition(childView)
+                    if (pos == androidx.recyclerview.widget.RecyclerView.NO_POSITION) return false
+                    val pref = (adapter as? androidx.preference.PreferenceGroupAdapter)?.getItem(pos)
+                    if (pref is PreferenceCategory) {
+                        val rawTitle = pref.title?.toString() ?: ""
+                        val nextExpand = !rawTitle.startsWith("▼ ")
+                        val baseTitle = rawTitle.removePrefix("▼ ").removePrefix("▶ ")
+                        pref.title = (if (nextExpand) "▼ " else "▶ ") + baseTitle
+                        setCategoryChildrenVisible(pref, nextExpand)
+                        adapter?.notifyDataSetChanged()
+                        return true
+                    }
+                    return false
+                }
+            })
+            addOnItemTouchListener(object : androidx.recyclerview.widget.RecyclerView.SimpleOnItemTouchListener() {
+                override fun onInterceptTouchEvent(rv: androidx.recyclerview.widget.RecyclerView, e: android.view.MotionEvent): Boolean {
+                    gestureDetector.onTouchEvent(e)
+                    return false
+                }
+            })
         }
     }
 
@@ -258,33 +283,35 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
         val endIndex = screen.preferenceCount
         if (endIndex <= startIndex) return
 
-        // このプラグインが追加した範囲内にカテゴリが存在する場合のみ処理
         var targetCategory: PreferenceCategory? = null
-        val orphans = mutableListOf<Preference>()
+        val beforeCategory = mutableListOf<Preference>()
+        val afterCategory = mutableListOf<Preference>()
 
         for (i in startIndex until endIndex) {
             val pref = screen.getPreference(i)
             if (pref is PreferenceCategory) {
-                targetCategory = pref
-            } else if (targetCategory != null) {
-                // カテゴリより後ろに漏れている項目（通常のPreferenceもサブ画面リンクのPreferenceScreenもそのまま1項目として扱う）
-                orphans.add(pref)
+                if (targetCategory == null) {
+                    targetCategory = pref
+                }
+            } else if (targetCategory == null) {
+                beforeCategory.add(pref)
+            } else {
+                afterCategory.add(pref)
             }
         }
 
         val category = targetCategory ?: return
-        if (orphans.isEmpty()) return
+        val allOrphans = beforeCategory + afterCategory
+        if (allOrphans.isEmpty()) return
 
-        // 既存のカテゴリ内項目の後ろに、元の並び順のまま追加されるようorderを設定
-        var nextOrder = (0 until category.preferenceCount)
-            .maxOfOrNull { category.getPreference(it).order }
-            ?.let { if (it == Preference.DEFAULT_ORDER) category.preferenceCount else it + 1 }
-            ?: 0
+        val existingChildren = (0 until category.preferenceCount).map { category.getPreference(it) }
+        existingChildren.forEach { category.removePreference(it) }
+        allOrphans.forEach { screen.removePreference(it) }
 
-        for (orphan in orphans) {
-            screen.removePreference(orphan)
-            orphan.order = nextOrder++
-            category.addPreference(orphan)
+        val merged = beforeCategory + existingChildren + afterCategory
+        merged.forEachIndexed { index, pref ->
+            pref.order = index
+            category.addPreference(pref)
         }
     }
 
@@ -410,26 +437,10 @@ class MyPreferenceFragment : PreferenceFragmentCompat(), OnSharedPreferenceChang
 
     private fun setupCollapsibleCategory(category: PreferenceCategory, isDefaultExpanded: Boolean = false) {
         category.initialExpandedChildrenCount = Int.MAX_VALUE
-        category.isSelectable = true
-
         val baseTitle = category.title?.toString()?.removePrefix("▶ ")?.removePrefix("▼ ") ?: ""
-        var isExpanded = isDefaultExpanded
-
-        fun applyState() {
-            category.title = (if (isExpanded) "▼ " else "▶ ") + baseTitle
-            setCategoryChildrenVisible(category, isExpanded)
-            listView?.adapter?.notifyDataSetChanged()
-        }
-
-        applyState()
-
-        category.setOnPreferenceClickListener {
-            isExpanded = !isExpanded
-            applyState()
-            true
-        }
+        category.title = (if (isDefaultExpanded) "▼ " else "▶ ") + baseTitle
+        setCategoryChildrenVisible(category, isDefaultExpanded)
     }
-
 
     fun setFilter(filter: String) {
         this.filter = filter
