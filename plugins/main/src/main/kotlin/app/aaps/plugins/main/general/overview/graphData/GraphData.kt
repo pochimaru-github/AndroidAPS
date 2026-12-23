@@ -65,33 +65,37 @@ class GraphData @Inject constructor(
     fun addBgReadings(addPredictions: Boolean, context: Context?) {
         maxY = getConfiguredMaxY()
         minY = 0.0
-        val existingSeries = overviewData.bgReadingGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
-        if (!existingSeries.isEmpty) {
-            addSeries(existingSeries)
-            existingSeries.setOnDataPointTapListener { _, dataPoint ->
-                if (dataPoint is GlucoseValueDataPoint) ToastUtils.infoToast(context, dataPoint.label)
-            }
-        } else {
-            try {
-                val fromT = overviewData.fromTime
-                val endT = overviewData.endTime
-                if (endT > fromT && fromT > 0L) {
-                    val isMgdl = (units == GlucoseUnit.MGDL)
-                    val rawBgs = persistenceLayer.getBgReadingsDataFromTimeToTime(fromT, endT, false)
-                    val sortedBgs = rawBgs.filter { it.value > 0.0 }.sortedBy { it.timestamp }
-                    if (sortedBgs.isNotEmpty()) {
-                        val pts = sortedBgs.map { r ->
-                            val yVal = if (isMgdl) r.value else r.value * app.aaps.core.data.configuration.Constants.MGDL_TO_MMOLL
-                            DataPoint(r.timestamp.toDouble(), yVal)
-                        }.toTypedArray()
-                        val directBgSeries = com.jjoe64.graphview.series.PointsGraphSeries(pts).apply {
-                            color = android.graphics.Color.WHITE
-                            size = 6f
-                        }
-                        addSeries(directBgSeries)
+        var drewDirect = false
+        try {
+            val fromT = overviewData.fromTime
+            val endT = overviewData.endTime
+            if (endT > fromT && fromT > 0L) {
+                val isMgdl = (units == GlucoseUnit.MGDL)
+                val rawBgs = persistenceLayer.getBgReadingsDataFromTimeToTime(fromT, endT, false)
+                val sortedBgs = rawBgs.filter { it.value > 0.0 }.sortedBy { it.timestamp }
+                if (sortedBgs.isNotEmpty()) {
+                    val pts = sortedBgs.map { r ->
+                        val yVal = if (isMgdl) r.value else r.value * app.aaps.core.data.configuration.Constants.MGDL_TO_MMOLL
+                        DataPoint(r.timestamp.toDouble(), yVal)
+                    }.toTypedArray()
+                    val directBgSeries = com.jjoe64.graphview.series.PointsGraphSeries(pts).apply {
+                        color = android.graphics.Color.WHITE
+                        size = 7f
                     }
+                    addSeries(directBgSeries)
+                    drewDirect = true
                 }
-            } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+
+        if (!drewDirect) {
+            val existingSeries = overviewData.bgReadingGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>
+            if (!existingSeries.isEmpty) {
+                addSeries(existingSeries)
+                existingSeries.setOnDataPointTapListener { _, dataPoint ->
+                    if (dataPoint is GlucoseValueDataPoint) ToastUtils.infoToast(context, dataPoint.label)
+                }
+            }
         }
         if (addPredictions) addSeries(overviewData.predictionsGraphSeries as PointsWithLabelGraphSeries<DataPointWithLabelInterface>)
     }
@@ -213,6 +217,41 @@ class GraphData @Inject constructor(
         }
 
         // 大小▲の2重表示を防ぐため、元の小さな▲シリーズ（displaySeries）の描画を停止（新オーバーレイの大きめ▲に一本化）
+        if (context?.javaClass?.simpleName == "HistoryBrowseActivity") {
+            try {
+                val fromT = overviewData.fromTime
+                val endT = overviewData.endTime
+                if (endT > fromT && fromT > 0L) {
+                    val boluses = persistenceLayer.getBolusesDataFromTimeToTime(fromT, endT, false)
+                        .filter { it.amount > 0.0 }
+                        .sortedBy { it.timestamp }
+                    if (boluses.isNotEmpty()) {
+                        val bolusPts = boluses.map { b ->
+                            DataPoint(b.timestamp.toDouble(), maxY * 0.85)
+                        }.toTypedArray()
+                        addSeries(com.jjoe64.graphview.series.PointsGraphSeries(bolusPts).apply {
+                            color = android.graphics.Color.parseColor("#29B6F6")
+                            shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
+                            size = 12f
+                        })
+                    }
+                    val carbs = persistenceLayer.getCarbsDataFromTimeToTime(fromT, endT, false)
+                        .filter { it.amount > 0.0 }
+                        .sortedBy { it.timestamp }
+                    if (carbs.isNotEmpty()) {
+                        val carbPts = carbs.map { c ->
+                            DataPoint(c.timestamp.toDouble(), maxY * 0.15)
+                        }.toTypedArray()
+                        addSeries(com.jjoe64.graphview.series.PointsGraphSeries(carbPts).apply {
+                            color = android.graphics.Color.parseColor("#FFA726")
+                            shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
+                            size = 12f
+                        })
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
 
     }
 
