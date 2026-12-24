@@ -93,13 +93,21 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         }
 
         binding.okcancel.ok.setOnClickListener {
+            val buttonText = binding.buttonEdit.text.toString().trim()
+            if (buttonText.isEmpty()) {
+                binding.buttonEdit.error = "Button text is required"
+                binding.buttonEdit.requestFocus()
+                ToastUtils.warnToast(context, "Button text is required")
+                return@setOnClickListener
+            }
+
             val carbs = SafeParse.stringToInt(binding.carbsInput.text)
             val carbs2 = SafeParse.stringToInt(binding.carbs2.text)
             val useECarbs = binding.useEcarbs.isChecked
 
             if (carbs > 0 || (useECarbs && carbs2 > 0)) {
                 try {
-                    entry.storage.put("buttonText", binding.buttonEdit.text.toString())
+                    entry.storage.put("buttonText", buttonText)
                     entry.storage.put("carbs", carbs)
                     entry.storage.put("carbTime", SafeParse.stringToInt(binding.carbTimeInput.text))
                     entry.storage.put("useAlarm", checkBoxToRadioNumbers(binding.alarm.isChecked))
