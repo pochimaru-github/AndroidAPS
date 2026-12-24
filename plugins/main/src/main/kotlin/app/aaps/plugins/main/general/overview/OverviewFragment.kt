@@ -2277,10 +2277,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 b.buttonsLayout.wizardButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowWizardButton)).toVisibility()
                 b.buttonsLayout.cgmButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCgmButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCalibrationButton)).toVisibility()
-                b.buttonsLayout.calibrationButton.isEnabled = true
-                b.buttonsLayout.calibrationButton.isClickable = false
-                b.buttonsLayout.calibrationButton.setOnClickListener(null)
-                b.buttonsLayout.calibrationButton.alpha = 0.35f
+                b.buttonsLayout.calibrationButton.apply {
+                    isEnabled = true
+                    isClickable = false
+                    isFocusable = false
+                    setOnClickListener(null)
+                    background = b.buttonsLayout.treatmentButton.background?.constantState?.newDrawable()?.mutate()
+                    backgroundTintList = b.buttonsLayout.treatmentButton.backgroundTintList
+                    alpha = 0.35f
+                }
                 b.buttonsLayout.insulinButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowInsulinButton)).toVisibility()
                 b.buttonsLayout.carbsButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCarbsButton)).toVisibility()
             }
