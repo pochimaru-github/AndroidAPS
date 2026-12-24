@@ -522,7 +522,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         .setItems(labels) { _, which ->
                             uiInteraction.runWizardDialog(childFragmentManager, qwList[which])
                         }
-                        .setNegativeButton("Close", null)
+                        .setNegativeButton("Cancel", null)
                         .show()
                 }
             }
