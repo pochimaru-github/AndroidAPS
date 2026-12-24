@@ -159,13 +159,14 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             val baseFrom = (historyBrowserData.overviewData.fromTime - 1000L).coerceAtLeast(0L)
             val cal = Calendar.getInstance().apply { timeInMillis = baseFrom }
             val hour = cal[Calendar.HOUR_OF_DAY]
+            val hasSubHour = cal[Calendar.MINUTE] > 0 || cal[Calendar.SECOND] > 0
             cal[Calendar.MILLISECOND] = 0
             cal[Calendar.SECOND] = 0
             cal[Calendar.MINUTE] = 0
 
             val nextStart = when (rangeToDisplay) {
                 18 -> {
-                    if (hour < 6) {
+                    if (hour != 6 || hasSubHour) {
                         cal[Calendar.HOUR_OF_DAY] = 6
                     } else {
                         cal.add(Calendar.DAY_OF_YEAR, 1)
