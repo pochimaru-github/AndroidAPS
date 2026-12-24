@@ -520,7 +520,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     androidx.appcompat.app.AlertDialog.Builder(ctx)
                         .setTitle("Select QuickWizard")
                         .setItems(labels) { _, which ->
-                            uiInteraction.runWizardDialog(childFragmentManager, qwList[which])
+                            uiInteraction.runWizardDialog(childFragmentManager, qwList[which].position)
                         }
                         .setNegativeButton("Cancel", null)
                         .show()
