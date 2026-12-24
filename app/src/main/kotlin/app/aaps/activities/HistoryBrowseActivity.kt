@@ -109,43 +109,90 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
         binding.left.setOnClickListener {
-            val curFrom = historyBrowserData.overviewData.fromTime
-            val nextStart = if (rangeToDisplay == 18) {
-                val cal = Calendar.getInstance().apply { timeInMillis = curFrom }
-                val hour = cal[Calendar.HOUR_OF_DAY]
-                cal[Calendar.MILLISECOND] = 0
-                cal[Calendar.SECOND] = 0
-                cal[Calendar.MINUTE] = 0
-                if (hour > 0) {
-                    cal[Calendar.HOUR_OF_DAY] = 0
-                } else {
-                    cal.add(Calendar.DAY_OF_YEAR, -1)
-                    cal[Calendar.HOUR_OF_DAY] = 6
+            val baseFrom = (historyBrowserData.overviewData.fromTime - 1000L).coerceAtLeast(0L)
+            val cal = Calendar.getInstance().apply { timeInMillis = baseFrom }
+            val hour = cal[Calendar.HOUR_OF_DAY]
+            val hasSubHour = cal[Calendar.MINUTE] > 0 || cal[Calendar.SECOND] > 0
+            cal[Calendar.MILLISECOND] = 0
+            cal[Calendar.SECOND] = 0
+            cal[Calendar.MINUTE] = 0
+
+            val nextStart = when (rangeToDisplay) {
+                18 -> {
+                    when {
+                        hour > 6 || (hour == 6 && hasSubHour) -> cal[Calendar.HOUR_OF_DAY] = 6
+                        hour > 0 || (hour == 0 && hasSubHour) -> cal[Calendar.HOUR_OF_DAY] = 0
+                        else -> {
+                            cal.add(Calendar.DAY_OF_YEAR, -1)
+                            cal[Calendar.HOUR_OF_DAY] = 6
+                        }
+                    }
+                    cal.timeInMillis
                 }
-                cal.timeInMillis
-            } else {
-                curFrom - T.hours(rangeToDisplay.toLong()).msecs()
+                12 -> {
+                    when {
+                        hour > 12 || (hour == 12 && hasSubHour) -> cal[Calendar.HOUR_OF_DAY] = 12
+                        hour > 0 || (hour == 0 && hasSubHour) -> cal[Calendar.HOUR_OF_DAY] = 0
+                        else -> {
+                            cal.add(Calendar.DAY_OF_YEAR, -1)
+                            cal[Calendar.HOUR_OF_DAY] = 12
+                        }
+                    }
+                    cal.timeInMillis
+                }
+                6 -> {
+                    val prevSlot = if (hour % 6 == 0 && !hasSubHour) hour - 6 else (hour / 6) * 6
+                    if (prevSlot >= 0) {
+                        cal[Calendar.HOUR_OF_DAY] = prevSlot
+                    } else {
+                        cal.add(Calendar.DAY_OF_YEAR, -1)
+                        cal[Calendar.HOUR_OF_DAY] = 18
+                    }
+                    cal.timeInMillis
+                }
+                else -> baseFrom - T.hours(rangeToDisplay.toLong()).msecs()
             }
             adjustTimeRange(nextStart)
             loadAll("onClickLeft")
         }
         binding.right.setOnClickListener {
-            val curFrom = historyBrowserData.overviewData.fromTime
-            val nextStart = if (rangeToDisplay == 18) {
-                val cal = Calendar.getInstance().apply { timeInMillis = curFrom }
-                val hour = cal[Calendar.HOUR_OF_DAY]
-                cal[Calendar.MILLISECOND] = 0
-                cal[Calendar.SECOND] = 0
-                cal[Calendar.MINUTE] = 0
-                if (hour < 6) {
-                    cal[Calendar.HOUR_OF_DAY] = 6
-                } else {
-                    cal.add(Calendar.DAY_OF_YEAR, 1)
-                    cal[Calendar.HOUR_OF_DAY] = 0
+            val baseFrom = (historyBrowserData.overviewData.fromTime - 1000L).coerceAtLeast(0L)
+            val cal = Calendar.getInstance().apply { timeInMillis = baseFrom }
+            val hour = cal[Calendar.HOUR_OF_DAY]
+            cal[Calendar.MILLISECOND] = 0
+            cal[Calendar.SECOND] = 0
+            cal[Calendar.MINUTE] = 0
+
+            val nextStart = when (rangeToDisplay) {
+                18 -> {
+                    if (hour < 6) {
+                        cal[Calendar.HOUR_OF_DAY] = 6
+                    } else {
+                        cal.add(Calendar.DAY_OF_YEAR, 1)
+                        cal[Calendar.HOUR_OF_DAY] = 0
+                    }
+                    cal.timeInMillis
                 }
-                cal.timeInMillis
-            } else {
-                curFrom + T.hours(rangeToDisplay.toLong()).msecs()
+                12 -> {
+                    if (hour < 12) {
+                        cal[Calendar.HOUR_OF_DAY] = 12
+                    } else {
+                        cal.add(Calendar.DAY_OF_YEAR, 1)
+                        cal[Calendar.HOUR_OF_DAY] = 0
+                    }
+                    cal.timeInMillis
+                }
+                6 -> {
+                    val nextSlot = ((hour / 6) + 1) * 6
+                    if (nextSlot < 24) {
+                        cal[Calendar.HOUR_OF_DAY] = nextSlot
+                    } else {
+                        cal.add(Calendar.DAY_OF_YEAR, 1)
+                        cal[Calendar.HOUR_OF_DAY] = 0
+                    }
+                    cal.timeInMillis
+                }
+                else -> baseFrom + T.hours(rangeToDisplay.toLong()).msecs()
             }
             adjustTimeRange(nextStart)
             loadAll("onClickRight")
