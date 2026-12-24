@@ -237,6 +237,33 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 ?: 0.0, -60.0, 60.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, timeTextWatcher
         )
 
+        fun applySelectAllOnTap(pickerView: ViewGroup) {
+            for (i in 0 until pickerView.childCount) {
+                val c = pickerView.getChildAt(i)
+                if (c is android.widget.EditText) {
+                    c.setSelectAllOnFocus(true)
+                    c.setOnFocusChangeListener { v, hasFocus ->
+                        if (hasFocus && v is android.widget.EditText) {
+                            v.post { v.selectAll() }
+                        }
+                    }
+                    c.setOnClickListener { v ->
+                        if (v is android.widget.EditText) {
+                            v.selectAll()
+                        }
+                    }
+                } else if (c is ViewGroup) {
+                    applySelectAllOnTap(c)
+                }
+            }
+        }
+        applySelectAllOnTap(binding.carbsInput)
+        applySelectAllOnTap(binding.carbs2)
+        applySelectAllOnTap(binding.carbTimeInput)
+        applySelectAllOnTap(binding.correctionInput)
+        applySelectAllOnTap(binding.time)
+        applySelectAllOnTap(binding.duration)
+
         binding.correctionInput.value = entry.percentage().toDouble()
 
         toSeconds = entry.validTo()
