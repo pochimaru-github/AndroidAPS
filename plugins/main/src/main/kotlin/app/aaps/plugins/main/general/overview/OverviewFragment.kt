@@ -541,12 +541,25 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 .filter { it.isNotEmpty() }
                                 .joinToString(" + ")
 
-                            app.aaps.ui.dialogs.WizardDialog().apply {
-                                arguments = android.os.Bundle().apply {
-                                    putDouble("carbs_input", totalCarbs)
-                                    putString("notes_input", combinedNotes)
+                            val bundle = android.os.Bundle().apply {
+                                putDouble("carbs_input", totalCarbs)
+                                putString("notes_input", combinedNotes)
+                            }
+                            try {
+                                val method = uiInteraction.javaClass.methods.firstOrNull {
+                                    it.name == "runWizardDialog" && it.parameterTypes.size == 2 && it.parameterTypes[1] == android.os.Bundle::class.java
                                 }
-                            }.show(childFragmentManager, "WizardDialog")
+                                if (method != null) {
+                                    method.invoke(uiInteraction, childFragmentManager, bundle)
+                                } else {
+                                    val dlgCls = Class.forName("app.aaps.ui.dialogs.WizardDialog")
+                                    val dlg = dlgCls.getDeclaredConstructor().newInstance() as androidx.fragment.app.DialogFragment
+                                    dlg.arguments = bundle
+                                    dlg.show(childFragmentManager, "WizardDialog")
+                                }
+                            } catch (_: Exception) {
+                                uiInteraction.runWizardDialog(childFragmentManager, selectedEntries[0].position)
+                            }
                         }
                         .setNegativeButton("Cancel", null)
                         .create()
