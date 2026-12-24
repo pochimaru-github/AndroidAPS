@@ -279,6 +279,17 @@ class ActionsFragment : DaggerFragment() {
                 pbLevelLabel.text = ""
             }
         }
+        for (disabledBtn in listOf(
+            b.extendedBolus,
+            b.fill,
+            b.pumpBatteryChange,
+            b.announcement,
+            b.question,
+            b.bgCheck
+        )) {
+            disabledBtn.isEnabled = false
+            disabledBtn.alpha = 0.35f
+        }
         checkPumpCustomActions()
     }
 
