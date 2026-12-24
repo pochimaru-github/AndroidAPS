@@ -506,6 +506,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             b.buttonsLayout.insulinButton.id -> uiInteraction.runInsulinDialog(childFragmentManager)
             b.buttonsLayout.carbsButton.id -> uiInteraction.runCarbsDialog(childFragmentManager)
             b.buttonsLayout.wizardButton.id -> uiInteraction.runWizardDialog(childFragmentManager)
+            b.buttonsLayout.quickWizardButton.id -> {
+                quickWizard.getQuickWizardList(dateUtil.now())?.let { qw ->
+                    uiInteraction.runWizardDialog(childFragmentManager, qw)
+                }
+            }
         }
     }
 
@@ -2179,6 +2184,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 b.buttonsLayout.wizardButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowWizardButton)).toVisibility()
                 b.buttonsLayout.cgmButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCgmButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCalibrationButton)).toVisibility()
+                b.buttonsLayout.calibrationButton.isEnabled = false
+                b.buttonsLayout.calibrationButton.alpha = 0.35f
                 b.buttonsLayout.insulinButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowInsulinButton)).toVisibility()
                 b.buttonsLayout.carbsButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCarbsButton)).toVisibility()
             }
