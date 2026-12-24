@@ -219,9 +219,20 @@ class GraphData @Inject constructor(
         // 大小▲の2重表示を防ぐため、元の小さな▲シリーズ（displaySeries）の描画を停止（新オーバーレイの大きめ▲に一本化）
         if (context?.javaClass?.simpleName == "HistoryBrowseActivity") {
             try {
-                val bolusEntries = treatmentInfoMap.filter { it.isBolus }.sortedBy { it.x }
+                val bolusEntries = treatmentInfoMap.filter { it.isBolus }.sortedWith(compareBy({ it.x }, { it.sortKey }))
                 if (bolusEntries.isNotEmpty()) {
-                    val bolusPts = bolusEntries.map { DataPoint(it.x, maxY * 0.85) }.toTypedArray()
+                    var prevBX = -1.0
+                    var bStack = 0
+                    val bolusPts = bolusEntries.map { entry ->
+                        if (prevBX > 0.0 && abs(entry.x - prevBX) <= 15 * 60_000.0) {
+                            bStack++
+                        } else {
+                            bStack = 0
+                        }
+                        prevBX = entry.x
+                        val yRatio = (0.86 - bStack * 0.13).coerceAtLeast(0.35)
+                        DataPoint(entry.x, maxY * yRatio)
+                    }.toTypedArray()
                     val bolusSeries = com.jjoe64.graphview.series.PointsGraphSeries(bolusPts).apply {
                         color = android.graphics.Color.parseColor("#29B6F6")
                         shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
@@ -235,16 +246,21 @@ class GraphData @Inject constructor(
                                 close()
                             }
                             canvas.drawPath(path, paint)
-                            val entry = bolusEntries.minByOrNull { abs(it.x - dataPoint.x) }
-                            val numLbl = entry?.text?.substringAfter(":")?.trim() ?: ""
+                            val idx = bolusPts.indexOfFirst { abs(it.x - dataPoint.x) < 1.0 && abs(it.y - dataPoint.y) < 0.01 }
+                            val entry = if (idx >= 0) bolusEntries[idx] else bolusEntries.minByOrNull { abs(it.x - dataPoint.x) }
+                            val numLbl = entry?.text?.substringAfterLast(":")?.replace(" ", "")?.trim() ?: ""
                             if (numLbl.isNotEmpty()) {
                                 val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                                     color = android.graphics.Color.parseColor("#4FC3F7")
                                     textSize = 26f
-                                    textAlign = Paint.Align.CENTER
                                     isFakeBoldText = true
+                                    textAlign = when {
+                                        x > graph.width - 80f -> Paint.Align.RIGHT
+                                        x < 110f -> Paint.Align.LEFT
+                                        else -> Paint.Align.CENTER
+                                    }
                                 }
-                                canvas.drawText(numLbl, x, y + r + 26f, txtPaint)
+                                canvas.drawText(numLbl, x, y + r + 24f, txtPaint)
                             }
                         }
                     }
@@ -258,7 +274,18 @@ class GraphData @Inject constructor(
                 }
                 val carbEntries = treatmentInfoMap.filter { !it.isBolus }.sortedBy { it.x }
                 if (carbEntries.isNotEmpty()) {
-                    val carbPts = carbEntries.map { DataPoint(it.x, maxY * 0.15) }.toTypedArray()
+                    var prevCX = -1.0
+                    var cStack = 0
+                    val carbPts = carbEntries.map { entry ->
+                        if (prevCX > 0.0 && abs(entry.x - prevCX) <= 15 * 60_000.0) {
+                            cStack++
+                        } else {
+                            cStack = 0
+                        }
+                        prevCX = entry.x
+                        val yRatio = (0.14 + cStack * 0.11).coerceAtMost(0.45)
+                        DataPoint(entry.x, maxY * yRatio)
+                    }.toTypedArray()
                     val carbSeries = com.jjoe64.graphview.series.PointsGraphSeries(carbPts).apply {
                         color = android.graphics.Color.parseColor("#FFA726")
                         shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
@@ -272,16 +299,21 @@ class GraphData @Inject constructor(
                                 close()
                             }
                             canvas.drawPath(path, paint)
-                            val entry = carbEntries.minByOrNull { abs(it.x - dataPoint.x) }
-                            val numLbl = entry?.text?.substringAfter(":")?.trim() ?: ""
+                            val idx = carbPts.indexOfFirst { abs(it.x - dataPoint.x) < 1.0 && abs(it.y - dataPoint.y) < 0.01 }
+                            val entry = if (idx >= 0) carbEntries[idx] else carbEntries.minByOrNull { abs(it.x - dataPoint.x) }
+                            val numLbl = entry?.text?.substringAfterLast(":")?.replace(" ", "")?.trim() ?: ""
                             if (numLbl.isNotEmpty()) {
                                 val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                                     color = android.graphics.Color.parseColor("#FFA726")
                                     textSize = 26f
-                                    textAlign = Paint.Align.CENTER
                                     isFakeBoldText = true
+                                    textAlign = when {
+                                        x > graph.width - 80f -> Paint.Align.RIGHT
+                                        x < 110f -> Paint.Align.LEFT
+                                        else -> Paint.Align.CENTER
+                                    }
                                 }
-                                canvas.drawText(numLbl, x, y + r + 26f, txtPaint)
+                                canvas.drawText(numLbl, x, y + r + 24f, txtPaint)
                             }
                         }
                     }
