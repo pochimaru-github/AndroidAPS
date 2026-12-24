@@ -2480,7 +2480,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 "・<b>Highs / Lows</b>：目標上限超え・下限未満の測定回数<br/>" +
                                 "・<b>TIR Streak</b>：現在の目標範囲の連続達成時間<br/><br/>" +
                                 "<b>■ 3ページ目（日内パターン / AGP）</b><br/>" +
-                                "・<b>24h 選択時</b>：対象日の血糖推移＋ボーラス（水色▲）・カーボ（橙▲）・持効型を表示<br/>" +
+                                "・<b>24h 選択時</b>：対象日の血糖推移＋ボーラス（水色▲）・カーボ（橙▲）・持効型を表示（▲付近をタップすると前後20分以内のインスリン・糖質内訳をトーストで一括表示）<br/>" +
                                 "・<b>7d〜90d 選択時</b>：時間帯別の AGP パーセンタイルを表示<br/>" +
                                 "　- <b>白太線（50% 中央値）</b>：各時間帯の真ん中（平均的な傾向）。緑帯内に水平に近いほど安定<br/>" +
                                 "　- <b>水色帯（25-75% 日常幅）</b>：データの真ん中50%。幅が狭いほど日ごとのバラつきが少なめ<br/>" +
@@ -2780,17 +2780,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val triR = rh.dpToPx(4).toFloat()
                                 for (b in bolusList.filter { it.amount > 0.0 }) {
                                     val px = xOfTs(b.timestamp); val py = padT + ch * 0.16f
-                                    markPaint.color = blueCol; markTxt.color = blueCol
+                                    markPaint.color = blueCol
                                     val path = android.graphics.Path().apply { moveTo(px, py - triR); lineTo(px - triR, py + triR); lineTo(px + triR, py + triR); close() }
                                     canvas.drawPath(path, markPaint)
-                                    canvas.drawText("${decimalFormatter.to1Decimal(b.amount)}U", px, py - triR - 2f, markTxt)
                                 }
                                 for (cb in carbsListStats.filter { it.amount > 0.0 }) {
                                     val px = xOfTs(cb.timestamp); val py = padT + ch * 0.86f
-                                    markPaint.color = Color.parseColor("#FF7043"); markTxt.color = Color.parseColor("#FF7043")
+                                    markPaint.color = Color.parseColor("#FF7043")
                                     val path = android.graphics.Path().apply { moveTo(px, py - triR); lineTo(px - triR, py + triR); lineTo(px + triR, py + triR); close() }
                                     canvas.drawPath(path, markPaint)
-                                    canvas.drawText("${cb.amount.toInt()}g", px, py - triR - 2f, markTxt)
                                 }
                                 for ((laTs, laName, laU) in longActingStats) {
                                     val px = xOfTs(laTs); val py = padT + ch * 0.96f
