@@ -109,11 +109,45 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         supportActionBar?.setDisplayShowHomeEnabled(true)
 
         binding.left.setOnClickListener {
-            adjustTimeRange(historyBrowserData.overviewData.fromTime - T.hours(rangeToDisplay.toLong()).msecs())
+            val curFrom = historyBrowserData.overviewData.fromTime
+            val nextStart = if (rangeToDisplay == 18) {
+                val cal = Calendar.getInstance().apply { timeInMillis = curFrom }
+                val hour = cal[Calendar.HOUR_OF_DAY]
+                cal[Calendar.MILLISECOND] = 0
+                cal[Calendar.SECOND] = 0
+                cal[Calendar.MINUTE] = 0
+                if (hour > 0) {
+                    cal[Calendar.HOUR_OF_DAY] = 0
+                } else {
+                    cal.add(Calendar.DAY_OF_YEAR, -1)
+                    cal[Calendar.HOUR_OF_DAY] = 6
+                }
+                cal.timeInMillis
+            } else {
+                curFrom - T.hours(rangeToDisplay.toLong()).msecs()
+            }
+            adjustTimeRange(nextStart)
             loadAll("onClickLeft")
         }
         binding.right.setOnClickListener {
-            adjustTimeRange(historyBrowserData.overviewData.fromTime + T.hours(rangeToDisplay.toLong()).msecs())
+            val curFrom = historyBrowserData.overviewData.fromTime
+            val nextStart = if (rangeToDisplay == 18) {
+                val cal = Calendar.getInstance().apply { timeInMillis = curFrom }
+                val hour = cal[Calendar.HOUR_OF_DAY]
+                cal[Calendar.MILLISECOND] = 0
+                cal[Calendar.SECOND] = 0
+                cal[Calendar.MINUTE] = 0
+                if (hour < 6) {
+                    cal[Calendar.HOUR_OF_DAY] = 6
+                } else {
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                    cal[Calendar.HOUR_OF_DAY] = 0
+                }
+                cal.timeInMillis
+            } else {
+                curFrom + T.hours(rangeToDisplay.toLong()).msecs()
+            }
+            adjustTimeRange(nextStart)
             loadAll("onClickRight")
         }
         binding.end.setOnClickListener {
