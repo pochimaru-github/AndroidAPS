@@ -2282,9 +2282,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     isClickable = false
                     isFocusable = false
                     setOnClickListener(null)
-                    background = b.buttonsLayout.treatmentButton.background?.constantState?.newDrawable()?.mutate()
-                    backgroundTintList = b.buttonsLayout.treatmentButton.backgroundTintList
-                    alpha = 0.35f
+                    background = b.buttonsLayout.insulinButton.background?.constantState?.newDrawable()?.mutate()
+                    backgroundTintList = b.buttonsLayout.insulinButton.backgroundTintList
+                    alpha = 1.0f
+                    setTextColor(currentTextColor and 0x00FFFFFF or (0x59 shl 24))
+                    compoundDrawables.forEach { it?.mutate()?.alpha = 89 }
                 }
                 b.buttonsLayout.insulinButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowInsulinButton)).toVisibility()
                 b.buttonsLayout.carbsButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCarbsButton)).toVisibility()
