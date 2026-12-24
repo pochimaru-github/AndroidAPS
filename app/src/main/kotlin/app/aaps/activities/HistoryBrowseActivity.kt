@@ -302,7 +302,7 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
     }
 
     private fun adjustTimeRange(start: Long) {
-        historyBrowserData.overviewData.fromTime = start + 100000 // little bit more to avoid wrong rounding - GraphView specific
+        historyBrowserData.overviewData.fromTime = start + 1000 // avoid wrong rounding without shifting minutes
         historyBrowserData.overviewData.toTime =
             historyBrowserData.overviewData.fromTime +
             T.hours(rangeToDisplay.toLong()).msecs()
@@ -365,7 +365,6 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         val showBas = mainFlags?.getOrNull(OverviewMenus.CharType.BAS.ordinal) ?: false
 
         graphData.addBgReadings(true, this)
-        graphData.addBucketedData()
         graphData.addTreatments(this)
         graphData.addEps(this, 0.95)
         if (showTreat)
