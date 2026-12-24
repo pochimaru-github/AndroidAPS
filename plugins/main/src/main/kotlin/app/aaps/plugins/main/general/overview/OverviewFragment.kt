@@ -507,7 +507,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             b.buttonsLayout.carbsButton.id -> uiInteraction.runCarbsDialog(childFragmentManager)
             b.buttonsLayout.wizardButton.id -> uiInteraction.runWizardDialog(childFragmentManager)
             b.buttonsLayout.quickWizardButton.id -> {
-                quickWizard.getQuickWizardList(dateUtil.now())?.let { qw ->
+                quickWizard.getActive()?.let { qw ->
                     uiInteraction.runWizardDialog(childFragmentManager, qw)
                 }
             }
