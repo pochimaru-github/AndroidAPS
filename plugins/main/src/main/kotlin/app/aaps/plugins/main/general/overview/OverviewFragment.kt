@@ -513,22 +513,77 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     ToastUtils.warnToast(ctx, "No QuickWizard templates registered")
                 } else {
                     val checkedItems = BooleanArray(qwList.size)
-                    val labels = qwList.map { entry ->
-                        val title = entry.buttonText().ifBlank { "(Unnamed)" }
-                        val carbs = entry.carbs()
-                        if (carbs > 0) "$title  (${carbs}g)" else title
-                    }.toTypedArray()
+                    val visibleIndices = ArrayList<Int>(qwList.indices.toList())
+
+                    val container = android.widget.LinearLayout(ctx).apply {
+                        orientation = android.widget.LinearLayout.VERTICAL
+                        setPadding(rh.dpToPx(16), rh.dpToPx(8), rh.dpToPx(16), 0)
+                    }
+                    val searchBox = android.widget.EditText(ctx).apply {
+                        hint = "🔍 テンプレート名で検索..."
+                        isSingleLine = true
+                        setPadding(rh.dpToPx(12), rh.dpToPx(10), rh.dpToPx(12), rh.dpToPx(10))
+                    }
+                    val listView = android.widget.ListView(ctx).apply {
+                        choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            rh.dpToPx(280)
+                        )
+                    }
+                    container.addView(searchBox)
+                    container.addView(listView)
+
+                    var dialogRef: androidx.appcompat.app.AlertDialog? = null
+                    fun updateDialogTitle() {
+                        val total = qwList.indices
+                            .filter { checkedItems[it] }
+                            .sumOf { qwList[it].carbs() }
+                        dialogRef?.setTitle("QuickWizard  [Total: ${total}g]")
+                    }
+
+                    fun refreshFilteredList(query: String) {
+                        val q = query.trim().lowercase()
+                        visibleIndices.clear()
+                        val displayLabels = ArrayList<String>()
+                        for (i in qwList.indices) {
+                            val title = qwList[i].buttonText().ifBlank { "(Unnamed)" }
+                            val carbs = qwList[i].carbs()
+                            val label = if (carbs > 0) "$title  (${carbs}g)" else title
+                            if (q.isEmpty() || title.lowercase().contains(q) || label.lowercase().contains(q)) {
+                                visibleIndices.add(i)
+                                displayLabels.add(label)
+                            }
+                        }
+                        listView.adapter = android.widget.ArrayAdapter(
+                            ctx,
+                            android.R.layout.simple_list_item_multiple_choice,
+                            displayLabels
+                        )
+                        for (pos in visibleIndices.indices) {
+                            listView.setItemChecked(pos, checkedItems[visibleIndices[pos]])
+                        }
+                    }
+
+                    listView.setOnItemClickListener { _, _, pos, _ ->
+                        val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemClickListener
+                        checkedItems[origIdx] = listView.isItemChecked(pos)
+                        updateDialogTitle()
+                    }
+
+                    searchBox.addTextChangedListener(object : android.text.TextWatcher {
+                        override fun afterTextChanged(s: android.text.Editable?) {
+                            refreshFilteredList(s?.toString() ?: "")
+                        }
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    })
+
+                    refreshFilteredList("")
 
                     val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
                         .setTitle("QuickWizard  [Total: 0g]")
-                        .setMultiChoiceItems(labels, checkedItems) { dlg, which, isChecked ->
-                            checkedItems[which] = isChecked
-                            val totalCarbs = qwList.indices
-                                .filter { checkedItems[it] }
-                                .sumOf { qwList[it].carbs() }
-                            (dlg as? androidx.appcompat.app.AlertDialog)
-                                ?.setTitle("QuickWizard  [Total: ${totalCarbs}g]")
-                        }
+                        .setView(container)
                         .setPositiveButton("OK") { _, _ ->
                             val selectedEntries = qwList.indices
                                 .filter { checkedItems[it] }
@@ -542,9 +597,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 .joinToString(" + ")
 
                             uiInteraction.runWizardDialog(childFragmentManager, totalCarbs, combinedNotes)
-                         }
+                        }
                         .setNegativeButton("Cancel", null)
                         .create()
+                    dialogRef = dialog
                     dialog.show()
                 }
             }
