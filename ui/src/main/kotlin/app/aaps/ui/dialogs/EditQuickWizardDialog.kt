@@ -95,9 +95,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         binding.okcancel.ok.setOnClickListener {
             val buttonText = binding.buttonEdit.text.toString().trim()
             if (buttonText.isEmpty()) {
-                binding.buttonEdit.error = "Button text is required"
                 binding.buttonEdit.requestFocus()
-                ToastUtils.warnToast(context, "Button text is required")
+                ToastUtils.warnToast(context, R.string.change_your_input)
                 return@setOnClickListener
             }
 
