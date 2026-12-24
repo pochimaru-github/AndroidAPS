@@ -512,15 +512,41 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 if (qwList.isEmpty()) {
                     ToastUtils.warnToast(ctx, "No QuickWizard templates registered")
                 } else {
+                    val checkedItems = BooleanArray(qwList.size)
                     val labels = qwList.map { entry ->
                         val title = entry.buttonText().ifBlank { "(Unnamed)" }
                         val carbs = entry.carbs()
                         if (carbs > 0) "$title (${carbs}g)" else title
                     }.toTypedArray()
+
                     androidx.appcompat.app.AlertDialog.Builder(ctx)
-                        .setTitle("Select QuickWizard")
-                        .setItems(labels) { _, which ->
-                            uiInteraction.runWizardDialog(childFragmentManager, qwList[which].position)
+                        .setTitle("Select QuickWizard (Total: 0g)")
+                        .setMultiChoiceItems(labels, checkedItems) { dialog, which, isChecked ->
+                            checkedItems[which] = isChecked
+                            val totalCarbs = qwList.indices
+                                .filter { checkedItems[it] }
+                                .sumOf { qwList[it].carbs() }
+                            (dialog as? androidx.appcompat.app.AlertDialog)
+                                ?.setTitle("Select QuickWizard (Total: ${totalCarbs}g)")
+                        }
+                        .setPositiveButton("OK") { _, _ ->
+                            val selectedEntries = qwList.indices
+                                .filter { checkedItems[it] }
+                                .map { qwList[it] }
+                            if (selectedEntries.isEmpty()) return@setPositiveButton
+
+                            val totalCarbs = selectedEntries.sumOf { it.carbs() }.toDouble()
+                            val combinedNotes = selectedEntries
+                                .map { it.buttonText().trim() }
+                                .filter { it.isNotEmpty() }
+                                .joinToString(" + ")
+
+                            app.aaps.ui.dialogs.WizardDialog().apply {
+                                arguments = android.os.Bundle().apply {
+                                    putDouble("carbs_input", totalCarbs)
+                                    putString("notes_input", combinedNotes)
+                                }
+                            }.show(childFragmentManager, "WizardDialog")
                         }
                         .setNegativeButton("Cancel", null)
                         .show()
