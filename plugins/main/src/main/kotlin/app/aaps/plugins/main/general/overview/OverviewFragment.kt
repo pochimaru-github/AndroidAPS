@@ -507,8 +507,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             b.buttonsLayout.carbsButton.id -> uiInteraction.runCarbsDialog(childFragmentManager)
             b.buttonsLayout.wizardButton.id -> uiInteraction.runWizardDialog(childFragmentManager)
             b.buttonsLayout.quickWizardButton.id -> {
-                quickWizard.getActive()?.let { qw ->
-                    uiInteraction.runWizardDialog(childFragmentManager, qw)
+                val qwList = quickWizard.list()
+                val ctx = context ?: return
+                if (qwList.isEmpty()) {
+                    ToastUtils.warnToast(ctx, "No QuickWizard templates registered")
+                } else {
+                    val labels = qwList.map { entry ->
+                        val title = entry.buttonText().ifBlank { "(Unnamed)" }
+                        val carbs = entry.carbs()
+                        if (carbs > 0) "$title (${carbs}g)" else title
+                    }.toTypedArray()
+                    androidx.appcompat.app.AlertDialog.Builder(ctx)
+                        .setTitle("Select QuickWizard")
+                        .setItems(labels) { _, which ->
+                            uiInteraction.runWizardDialog(childFragmentManager, qwList[which])
+                        }
+                        .setNegativeButton("Close", null)
+                        .show()
                 }
             }
         }
