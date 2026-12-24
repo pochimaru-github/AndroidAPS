@@ -535,32 +535,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 .map { qwList[it] }
                             if (selectedEntries.isEmpty()) return@setPositiveButton
 
-                            val totalCarbs = selectedEntries.sumOf { it.carbs() }.toDouble()
+                            val totalCarbs = selectedEntries.sumOf { it.carbs() }
                             val combinedNotes = selectedEntries
                                 .map { it.buttonText().trim() }
                                 .filter { it.isNotEmpty() }
                                 .joinToString(" + ")
 
-                            val bundle = android.os.Bundle().apply {
-                                putDouble("carbs_input", totalCarbs)
-                                putString("notes_input", combinedNotes)
-                            }
-                            try {
-                                val method = uiInteraction.javaClass.methods.firstOrNull {
-                                    it.name == "runWizardDialog" && it.parameterTypes.size == 2 && it.parameterTypes[1] == android.os.Bundle::class.java
-                                }
-                                if (method != null) {
-                                    method.invoke(uiInteraction, childFragmentManager, bundle)
-                                } else {
-                                    val dlgCls = Class.forName("app.aaps.ui.dialogs.WizardDialog")
-                                    val dlg = dlgCls.getDeclaredConstructor().newInstance() as androidx.fragment.app.DialogFragment
-                                    dlg.arguments = bundle
-                                    dlg.show(childFragmentManager, "WizardDialog")
-                                }
-                            } catch (_: Exception) {
-                                uiInteraction.runWizardDialog(childFragmentManager, selectedEntries[0].position)
-                            }
-                        }
+                            uiInteraction.runWizardDialog(childFragmentManager, totalCarbs, combinedNotes)
                         .setNegativeButton("Cancel", null)
                         .create()
                     dialog.show()
