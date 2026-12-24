@@ -386,6 +386,8 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             calendar[Calendar.MINUTE] = 0
             if (rangeToDisplay >= 24) {
                 calendar[Calendar.HOUR_OF_DAY] = 0
+            } else if (rangeToDisplay == 18) {
+                calendar[Calendar.HOUR_OF_DAY] = if (calendar[Calendar.HOUR_OF_DAY] >= 6) 6 else 0
             }
             adjustTimeRange(calendar.timeInMillis)
         }
