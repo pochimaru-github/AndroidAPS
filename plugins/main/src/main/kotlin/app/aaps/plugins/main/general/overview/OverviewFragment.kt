@@ -542,6 +542,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 .joinToString(" + ")
 
                             uiInteraction.runWizardDialog(childFragmentManager, totalCarbs, combinedNotes)
+                         }
                         .setNegativeButton("Cancel", null)
                         .create()
                     dialog.show()
