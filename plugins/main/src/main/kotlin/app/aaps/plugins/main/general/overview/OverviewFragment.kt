@@ -2484,7 +2484,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 "・<b>7d〜90d 選択時</b>：時間帯別の AGP パーセンタイルを表示<br/>" +
                                 "　- <b>白太線（50% 中央値）</b>：各時間帯の真ん中（平均的な傾向）。緑帯内に水平に近いほど安定<br/>" +
                                 "　- <b>水色帯（25-75% 日常幅）</b>：データの真ん中50%。幅が狭いほど日ごとのバラつきが少なめ<br/>" +
-                                "　- <b>紫青帯（5-95% 全体幅）</b>：まれな急上昇・低血糖を含む全体90%の変動幅<br/><br/>" +
+                                "　- <b>ゴールド帯（5-95% 全体幅）</b>：まれな急上昇・低血糖を含む全体90%の変動幅<br/><br/>" +
                                 "<b>■ 操作方法</b><br/>" +
                                 "・上部の <b>24h / 7d / 14d / 30d / 90d</b> で集計期間を切替<br/>" +
                                 "・<b>◀ 日付 ▶</b> で基準日を移動（日付タップで今日へ復帰）<br/>" +
@@ -2687,7 +2687,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (days > 1) {
                         p3Header.addView(TextView(c).apply {
                             text = app.aaps.core.utils.HtmlHelper.fromHtml(
-                                "<font color='#9575CD'>■ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
+                                "<font color='#FFE082'>■ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
                             )
                             textSize = 11f
                         })
@@ -2827,7 +2827,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     ))
                                 }
                                 if (curSeg.isNotEmpty()) segments.add(curSeg)
-                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(145, 149, 117, 205); style = android.graphics.Paint.Style.FILL }
+                                val band95Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(115, 255, 224, 130); style = android.graphics.Paint.Style.FILL }
                                 val band75Paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(215, 2, 136, 209); style = android.graphics.Paint.Style.FILL }
                                 val medPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = rh.dpToPx(2.5f).toFloat(); style = android.graphics.Paint.Style.STROKE }
                                 for (seg in segments) {
@@ -2859,6 +2859,31 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         }
                     }.apply {
                         layoutParams = android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(102))
+                        if (days == 1) {
+                            setOnTouchListener { v, ev ->
+                                if (ev.action == android.view.MotionEvent.ACTION_UP && v.width > 0) {
+                                    val padL = rh.dpToPx(30).toFloat()
+                                    val padR = rh.dpToPx(16).toFloat()
+                                    val cw = (v.width - padL - padR).coerceAtLeast(10f)
+                                    val ratio = ((ev.x - padL) / cw).coerceIn(0f, 1f)
+                                    val tapTs = startMs + ((endMs - startMs) * ratio).toLong()
+                                    val windowMs = 20 * 60_000L
+                                    val tFmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                                    val lines = ArrayList<String>()
+                                    for (b in bolusList.filter { it.amount > 0.0 && kotlin.math.abs(it.timestamp - tapTs) <= windowMs }.sortedBy { it.timestamp }) {
+                                        val lbl = (b.icfg?.insulinLabel ?: b.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").replace("(MDI)", "").trim().ifBlank { "Bolus" }
+                                        lines.add("[${tFmt.format(java.util.Date(b.timestamp))}] $lbl: ${decimalFormatter.to2Decimal(b.amount)}U")
+                                    }
+                                    for (cb in carbsListStats.filter { it.amount > 0.0 && kotlin.math.abs(it.timestamp - tapTs) <= windowMs }.sortedBy { it.timestamp }) {
+                                        lines.add("[${tFmt.format(java.util.Date(cb.timestamp))}] Carbs: ${cb.amount.toInt()}g")
+                                    }
+                                    if (lines.isNotEmpty()) {
+                                        ToastUtils.infoToast(c, lines.joinToString("\n"))
+                                    }
+                                }
+                                true
+                            }
+                        }
                     }
                     page3.addView(chartView)
 
