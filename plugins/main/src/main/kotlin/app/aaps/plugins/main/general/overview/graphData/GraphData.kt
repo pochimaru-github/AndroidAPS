@@ -219,27 +219,78 @@ class GraphData @Inject constructor(
         // 大小▲の2重表示を防ぐため、元の小さな▲シリーズ（displaySeries）の描画を停止（新オーバーレイの大きめ▲に一本化）
         if (context?.javaClass?.simpleName == "HistoryBrowseActivity") {
             try {
-                val bolusPts = treatmentInfoMap.filter { it.isBolus }
-                    .sortedBy { it.x }
-                    .map { DataPoint(it.x, maxY * 0.85) }
-                    .toTypedArray()
-                if (bolusPts.isNotEmpty()) {
-                    addSeries(com.jjoe64.graphview.series.PointsGraphSeries(bolusPts).apply {
+                val bolusEntries = treatmentInfoMap.filter { it.isBolus }.sortedBy { it.x }
+                if (bolusEntries.isNotEmpty()) {
+                    val bolusPts = bolusEntries.map { DataPoint(it.x, maxY * 0.85) }.toTypedArray()
+                    val bolusSeries = com.jjoe64.graphview.series.PointsGraphSeries(bolusPts).apply {
                         color = android.graphics.Color.parseColor("#29B6F6")
                         shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
                         size = 12f
-                    })
+                        setCustomShape { canvas, paint, x, y, dataPoint ->
+                            val r = 12f
+                            val path = android.graphics.Path().apply {
+                                moveTo(x, y - r)
+                                lineTo(x - r, y + r)
+                                lineTo(x + r, y + r)
+                                close()
+                            }
+                            canvas.drawPath(path, paint)
+                            val entry = bolusEntries.minByOrNull { abs(it.x - dataPoint.x) }
+                            val numLbl = entry?.text?.substringAfter(":")?.trim() ?: ""
+                            if (numLbl.isNotEmpty()) {
+                                val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = android.graphics.Color.parseColor("#4FC3F7")
+                                    textSize = 26f
+                                    textAlign = Paint.Align.CENTER
+                                    isFakeBoldText = true
+                                }
+                                canvas.drawText(numLbl, x, y + r + 26f, txtPaint)
+                            }
+                        }
+                    }
+                    bolusSeries.setOnDataPointTapListener { _, dp ->
+                        val nearLines = bolusEntries.filter { abs(it.x - dp.x) <= 15 * 60_000.0 }
+                            .sortedBy { it.sortKey }
+                            .joinToString("\n") { it.text }
+                        if (nearLines.isNotEmpty()) ToastUtils.infoToast(context, nearLines)
+                    }
+                    addSeries(bolusSeries)
                 }
-                val carbPts = treatmentInfoMap.filter { !it.isBolus }
-                    .sortedBy { it.x }
-                    .map { DataPoint(it.x, maxY * 0.15) }
-                    .toTypedArray()
-                if (carbPts.isNotEmpty()) {
-                    addSeries(com.jjoe64.graphview.series.PointsGraphSeries(carbPts).apply {
+                val carbEntries = treatmentInfoMap.filter { !it.isBolus }.sortedBy { it.x }
+                if (carbEntries.isNotEmpty()) {
+                    val carbPts = carbEntries.map { DataPoint(it.x, maxY * 0.15) }.toTypedArray()
+                    val carbSeries = com.jjoe64.graphview.series.PointsGraphSeries(carbPts).apply {
                         color = android.graphics.Color.parseColor("#FFA726")
                         shape = com.jjoe64.graphview.series.PointsGraphSeries.Shape.TRIANGLE
                         size = 12f
-                    })
+                        setCustomShape { canvas, paint, x, y, dataPoint ->
+                            val r = 12f
+                            val path = android.graphics.Path().apply {
+                                moveTo(x, y - r)
+                                lineTo(x - r, y + r)
+                                lineTo(x + r, y + r)
+                                close()
+                            }
+                            canvas.drawPath(path, paint)
+                            val entry = carbEntries.minByOrNull { abs(it.x - dataPoint.x) }
+                            val numLbl = entry?.text?.substringAfter(":")?.trim() ?: ""
+                            if (numLbl.isNotEmpty()) {
+                                val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                    color = android.graphics.Color.parseColor("#FFA726")
+                                    textSize = 26f
+                                    textAlign = Paint.Align.CENTER
+                                    isFakeBoldText = true
+                                }
+                                canvas.drawText(numLbl, x, y + r + 26f, txtPaint)
+                            }
+                        }
+                    }
+                    carbSeries.setOnDataPointTapListener { _, dp ->
+                        val nearLines = carbEntries.filter { abs(it.x - dp.x) <= 15 * 60_000.0 }
+                            .joinToString("\n") { it.text }
+                        if (nearLines.isNotEmpty()) ToastUtils.infoToast(context, nearLines)
+                    }
+                    addSeries(carbSeries)
                 }
             } catch (_: Exception) {}
         }
