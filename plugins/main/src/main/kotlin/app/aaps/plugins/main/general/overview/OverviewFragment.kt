@@ -595,34 +595,54 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 topRow.addView(searchBar)
                 topRow.addView(newBtn)
 
-                val totalSummaryTv = TextView(ctx).apply {
-                    text = "Total：0g"
-                    textSize = 18f
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    setTextColor(Color.parseColor("#29B6F6"))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(Color.parseColor("#18222D"))
-                        cornerRadius = rh.dpToPx(8).toFloat()
-                        setStroke(rh.dpToPx(1), Color.parseColor("#2C3E50"))
-                    }
-                    setPadding(rh.dpToPx(12), rh.dpToPx(8), rh.dpToPx(12), rh.dpToPx(8))
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = rh.dpToPx(10) }
-                }
-
                 val listView = android.widget.ListView(ctx).apply {
                     choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+                    divider = android.graphics.drawable.ColorDrawable(Color.parseColor("#2A323D"))
                     dividerHeight = rh.dpToPx(1)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        rh.dpToPx(280)
+                        rh.dpToPx(240)
                     )
                 }
-                container.addView(totalSummaryTv)
+
+                val totalCard = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.parseColor("#18222D"))
+                        cornerRadius = rh.dpToPx(8).toFloat()
+                        setStroke(rh.dpToPx(1), Color.argb(120, 41, 182, 246))
+                    }
+                    setPadding(rh.dpToPx(14), rh.dpToPx(10), rh.dpToPx(14), rh.dpToPx(10))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = rh.dpToPx(10) }
+                }
+                val totalLabelTv = TextView(ctx).apply {
+                    text = "Total"
+                    textSize = 15f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.parseColor("#B0BEC5"))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        1f
+                    )
+                }
+                val totalSummaryTv = TextView(ctx).apply {
+                    text = "0g"
+                    textSize = 20f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.parseColor("#29B6F6"))
+                    gravity = android.view.Gravity.END
+                }
+                totalCard.addView(totalLabelTv)
+                totalCard.addView(totalSummaryTv)
+
                 container.addView(topRow)
                 container.addView(listView)
+                container.addView(totalCard)
 
                 fun updateDialogTitle() {
                     val totalCarbs = qwList.indices
@@ -633,9 +653,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         .sumOf { qwList[it].carbs2() }
                     val grandTotal = totalCarbs + totalECarbs
                     totalSummaryTv.text = if (totalECarbs > 0) {
-                        "Total：${grandTotal}g（Carbs${totalCarbs}g+eCarbs${totalECarbs}g）"
+                        "${grandTotal}g（Carbs${totalCarbs}g+eCarbs${totalECarbs}g）"
                     } else {
-                        "Total：${totalCarbs}g"
+                        "${totalCarbs}g"
                     }
                 }
 
