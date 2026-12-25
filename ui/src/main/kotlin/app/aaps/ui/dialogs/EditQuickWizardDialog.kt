@@ -137,6 +137,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     return binding.time.value
                 }
                 return if (!text.isNullOrEmpty() && text != "-" && text != ".") SafeParse.stringToDouble(text) else fallback
+            }
             val carbs = getPickerValue(binding.carbsInput, binding.carbsInput.value).toInt()
             val carbs2 = getPickerValue(binding.carbs2, binding.carbs2.value).toInt()
             val carbTime = getPickerValue(binding.carbTimeInput, binding.carbTimeInput.value).toInt()
