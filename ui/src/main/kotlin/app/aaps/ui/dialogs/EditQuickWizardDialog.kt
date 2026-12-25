@@ -116,13 +116,6 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             if (!validateButtonText()) return@setOnClickListener
             val buttonText = binding.buttonEdit.text.toString().trim()
 
-            binding.carbsInput.clearFocus()
-            binding.carbs2.clearFocus()
-            binding.carbTimeInput.clearFocus()
-            binding.correctionInput.clearFocus()
-            binding.time.clearFocus()
-            binding.duration.clearFocus()
-
             fun getPickerValue(picker: ViewGroup, fallback: Double): Double {
                 fun findEditText(vg: ViewGroup): android.widget.EditText? {
                     for (i in 0 until vg.childCount) {
@@ -133,7 +126,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     return null
                 }
                 val text = findEditText(picker)?.text?.toString()?.trim()
-                return if (!text.isNullOrEmpty()) SafeParse.stringToDouble(text) else fallback
+                return if (!text.isNullOrEmpty() && text != "-" && text != ".") SafeParse.stringToDouble(text) else fallback
             }
 
             val carbs = getPickerValue(binding.carbsInput, binding.carbsInput.value).toInt()
@@ -273,7 +266,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         )
 
         binding.carbsInput.setParams(
-            savedInstanceState?.getDouble("carbs2")
+            savedInstanceState?.getDouble("carbs")
                 ?: 0.0, 0.0, maxCarbs, 1.0, DecimalFormat("0"), false, binding.okcancel.ok, null
         )
 
@@ -287,6 +280,21 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 val c = pickerView.getChildAt(i)
                 if (c is android.widget.EditText) {
                     c.setSelectAllOnFocus(true)
+                    if (pickerView === binding.correctionInput) {
+                        c.addTextChangedListener(object : TextWatcher {
+                            override fun afterTextChanged(s: Editable?) {
+                                val raw = s?.toString()?.trim() ?: ""
+                                if (raw.isEmpty() || raw == "-" || raw == ".") return
+                                val typed = SafeParse.stringToDouble(raw)
+                                if (typed in 1.0..MAX_PERCENTAGE) {
+                                    binding.correctionInput.currentValue = typed
+                                    binding.okcancel.ok.visibility = View.VISIBLE
+                                }
+                            }
+                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                        })
+                    }
                     val existingListener = c.onFocusChangeListener
                     c.setOnFocusChangeListener { v, hasFocus ->
                         if (hasFocus && v is android.widget.EditText) {
@@ -295,22 +303,31 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         } else if (!hasFocus && v is android.widget.EditText) {
                             val raw = v.text?.toString()?.trim() ?: ""
                             if (raw.isNotEmpty() && raw != "-" && raw != ".") {
+                                val typed = SafeParse.stringToDouble(raw)
                                 if (pickerView === binding.correctionInput) {
-                                    val typed = SafeParse.stringToDouble(raw)
                                     if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
+                                        binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
                                         binding.correctionInput.value = DEFAULT_PERCENTAGE
                                         v.setText(DEFAULT_PERCENTAGE.toInt().toString())
                                         ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
                                     } else {
-                                        existingListener?.onFocusChange(v, false)
+                                        binding.correctionInput.currentValue = typed
+                                        v.setText(typed.toInt().toString())
                                     }
                                 } else if (pickerView === binding.time) {
-                                    val typed = SafeParse.stringToDouble(raw)
-                                    binding.time.value = typed
-                                    v.setText(typed.toInt().toString())
+                                    val clamped = typed.coerceIn(-7 * 24 * 60.0, 12 * 60.0)
+                                    binding.time.currentValue = clamped
+                                    v.setText(if (clamped == 0.0) "" else clamped.toInt().toString())
+                                } else if (pickerView is app.aaps.core.ui.elements.NumberPicker) {
+                                    val clamped = typed.coerceIn(pickerView.minValue, pickerView.maxValue)
+                                    pickerView.currentValue = clamped
+                                    v.setText(if (clamped == 0.0) "" else clamped.toInt().toString())
                                 } else {
                                     existingListener?.onFocusChange(v, false)
                                 }
+                            } else if (pickerView === binding.time) {
+                                binding.time.currentValue = 0.0
+                                v.setText("")
                             }
                             validateInputs()
                         }
