@@ -568,7 +568,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val newBtn = android.widget.TextView(ctx).apply {
                     text = "+ NEW"
                     setTextColor(android.graphics.Color.WHITE)
-                    textSize = 14f
+                    textSize = 12f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
                     background = android.graphics.drawable.GradientDrawable().apply {
@@ -576,7 +576,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
                         cornerRadius = rh.dpToPx(6).toFloat()
                     }
-                    setPadding(rh.dpToPx(12), rh.dpToPx(4), rh.dpToPx(12), rh.dpToPx(4))
+                    setPadding(rh.dpToPx(10), rh.dpToPx(3), rh.dpToPx(10), rh.dpToPx(3))
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -632,7 +632,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
                 val totalSummaryTv = TextView(ctx).apply {
                     text = "0g"
-                    textSize = 20f
+                    textSize = 17f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor("#29B6F6"))
                     gravity = android.view.Gravity.END
