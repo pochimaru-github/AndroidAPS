@@ -257,6 +257,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 ?: DEFAULT_PERCENTAGE, 0.0, MAX_PERCENTAGE, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, null
         )
 
+        binding.time.isTime = false
         binding.time.setParams(
             savedInstanceState?.getDouble("time")
                 ?: 0.0, -7 * 24 * 60.0, 12 * 60.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, null
@@ -295,7 +296,18 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         } else if (!hasFocus && v is android.widget.EditText) {
                             val raw = v.text?.toString()?.trim() ?: ""
                             if (raw.isNotEmpty() && raw != "-" && raw != ".") {
-                                existingListener?.onFocusChange(v, false)
+                                if (pickerView === binding.correctionInput) {
+                                    val typed = SafeParse.stringToDouble(raw)
+                                    if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
+                                        binding.correctionInput.value = DEFAULT_PERCENTAGE
+                                        v.setText(DEFAULT_PERCENTAGE.toInt().toString())
+                                        ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+                                    } else {
+                                        existingListener?.onFocusChange(v, false)
+                                    }
+                                } else {
+                                    existingListener?.onFocusChange(v, false)
+                                }
                             }
                             validateInputs()
                         }
