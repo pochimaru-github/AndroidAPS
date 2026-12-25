@@ -306,7 +306,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     }
                     val existingListener = c.onFocusChangeListener
                     c.setOnFocusChangeListener { v, hasFocus ->
-                        if (pickerView !== binding.correctionInput) {
+                        if (pickerView !== binding.correctionInput && pickerView !== binding.time) {
                             existingListener?.onFocusChange(v, hasFocus)
                         }
                         if (hasFocus && v is android.widget.EditText) {
@@ -505,9 +505,6 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         val pct = binding.correctionInput.value
         if (pct > MAX_PERCENTAGE) {
             binding.correctionInput.value = MAX_PERCENTAGE
-            ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
-        } else if (pct < MIN_PERCENTAGE) {
-            binding.correctionInput.value = MIN_PERCENTAGE
             ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
         }
 
