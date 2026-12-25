@@ -92,13 +92,29 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             binding.useSuperBolus.visibility = View.GONE
         }
 
-        binding.okcancel.ok.setOnClickListener {
+        fun validateButtonText(): Boolean {
             val buttonText = binding.buttonEdit.text.toString().trim()
             if (buttonText.isEmpty()) {
-                binding.buttonEdit.requestFocus()
                 ToastUtils.warnToast(context, R.string.change_your_input)
-                return@setOnClickListener
+                binding.buttonEdit.requestFocus()
+                binding.buttonEdit.post { binding.buttonEdit.selectAll() }
+                return false
             }
+            return true
+        }
+
+        binding.buttonEdit.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
+            ) {
+                if (!validateButtonText()) return@setOnEditorActionListener true
+            }
+            false
+        }
+
+        binding.okcancel.ok.setOnClickListener {
+            if (!validateButtonText()) return@setOnClickListener
+            val buttonText = binding.buttonEdit.text.toString().trim()
 
             val carbs = SafeParse.stringToInt(binding.carbsInput.text)
             val carbs2 = SafeParse.stringToInt(binding.carbs2.text)
