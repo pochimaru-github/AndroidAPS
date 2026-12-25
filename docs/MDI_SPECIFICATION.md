@@ -126,7 +126,8 @@
     *   **タップ全選択＆直入力保存**：`carbs`・`eCarbs`・`duration`・`time`・`correctionInput` の各 `EditText` でタップ時に全選択し、キーボードフォーカスを外さずに `OK` を押した場合も入力中の数値を直接読み取って保存する。
     *   **eCarbs `Time offset` フォーマット固定**：`binding.time.setParams` に `DecimalFormat("0")` を指定し、`60` 分以上の入力時に `1h0m` へ変換されて `NumberPicker` 側で空欄化・バリデーションエラーになる現象を防止。
     *   **修正割合（`correctionInput`）範囲外即時リセット**：キーボード確定キー（`Done` / `Enter`）押下時、またはフォーカス喪失時に `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`ToastUtils.warnToast`）を表示する。
-*   **QuickWizard 一覧タイトル表示＆計算画面連携（`OverviewFragment.kt`）**：
+*   **QuickWizard 一覧検索バー・タイトル表示＆計算画面連携（`OverviewFragment.kt`）**：
+    *   **検索バーUI統一**：Preference 画面と同一の角丸ダークカード検索バー（左端に虫眼鏡アイコン `ic_menu_search`、その右側にカーソル配置の `EditText`・英語ヒント `Search templates...`、入力時に右端 `✕` クリアボタン表示）を採用。
     *   **2行改行表示**：eCarbs 有効項目を含む選択時はタイトルを `QuickWizard [Total: ○g\n(Carbs ○g + eCarbs ○g)]` の2行構成とし、画面幅による右端の見切れを防止。
     *   **合算 Total 引き継ぎ**：`OK` 確定時は選択項目の通常 `carbs()` に加え、eCarbs 有効時（`useEcarbs() == 0`）の `carbs2()` も合算した合計値を `runWizardDialog`（Bolus wizard）へ引き継ぐ。
 *   **HOME画面 `CALIBRATION` ボタンの静的無効化（`OverviewFragment.kt`）**：
