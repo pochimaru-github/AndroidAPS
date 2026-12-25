@@ -116,22 +116,29 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             if (!validateButtonText()) return@setOnClickListener
             val buttonText = binding.buttonEdit.text.toString().trim()
 
-            val carbs = SafeParse.stringToInt(binding.carbsInput.text)
-            val carbs2 = SafeParse.stringToInt(binding.carbs2.text)
+            binding.carbsInput.clearFocus()
+            binding.carbs2.clearFocus()
+            binding.carbTimeInput.clearFocus()
+            binding.correctionInput.clearFocus()
+            binding.time.clearFocus()
+            binding.duration.clearFocus()
+
+            val carbs = binding.carbsInput.value.toInt()
+            val carbs2 = binding.carbs2.value.toInt()
             val useECarbs = binding.useEcarbs.isChecked
 
             if (carbs > 0 || (useECarbs && carbs2 > 0)) {
                 try {
                     entry.storage.put("buttonText", buttonText)
                     entry.storage.put("carbs", carbs)
-                    entry.storage.put("carbTime", SafeParse.stringToInt(binding.carbTimeInput.text))
+                    entry.storage.put("carbTime", binding.carbTimeInput.value.toInt())
                     entry.storage.put("useAlarm", checkBoxToRadioNumbers(binding.alarm.isChecked))
                     entry.storage.put("validFrom", fromSeconds)
                     entry.storage.put("validTo", toSeconds)
                     entry.storage.put("useBG", checkBoxToRadioNumbers(binding.useBg.isChecked))
                     entry.storage.put("useCOB", checkBoxToRadioNumbers(binding.useCob.isChecked))
-                    entry.storage.put("useIOB", checkBoxToRadioNumbers(binding.useIob.isChecked))
-                    entry.storage.put("usePositiveIOBOnly", checkBoxToRadioNumbers(binding.usePositiveIobOnly.isChecked))
+                    entry.storage.put("useIob", checkBoxToRadioNumbers(binding.useIob.isChecked))
+                    entry.storage.put("usePositiveIobOnly", checkBoxToRadioNumbers(binding.usePositiveIobOnly.isChecked))
                     entry.storage.put("useTrend", useTrendToInt())
                     entry.storage.put("useSuperBolus", checkBoxToRadioNumbers(binding.useSuperBolus.isChecked))
                     entry.storage.put("useTempTarget", checkBoxToRadioNumbers(binding.useTempTarget.isChecked))
@@ -145,7 +152,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     }
                     entry.storage.put("useEcarbs", checkBoxToRadioNumbers(useECarbs))
                     entry.storage.put("time", binding.time.value.toInt())
-                    entry.storage.put("duration", SafeParse.stringToInt(binding.duration.text))
+                    entry.storage.put("duration", binding.duration.value.toInt())
                     entry.storage.put("carbs2", carbs2)
                 } catch (e: JSONException) {
                     aapsLogger.error("Unhandled exception", e)
