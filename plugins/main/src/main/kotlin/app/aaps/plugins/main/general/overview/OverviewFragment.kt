@@ -544,11 +544,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             .sumOf { qwList[it].carbs2() }
                         val grandTotal = totalCarbs + totalECarbs
                         val totalText = if (totalECarbs > 0) {
-                            "${grandTotal}g (Carbs ${totalCarbs}g + eCarbs ${totalECarbs}g)"
+                            "${grandTotal}g\n(Carbs ${totalCarbs}g + eCarbs ${totalECarbs}g)"
                         } else {
                             "${totalCarbs}g"
                         }
-                        dialogRef?.setTitle("QuickWizard  [Total: $totalText]")
+                        dialogRef?.setTitle("QuickWizard [Total: $totalText]")
                     }
 
                     fun refreshFilteredList(query: String) {
@@ -598,7 +598,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     refreshFilteredList("")
 
                     val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
-                        .setTitle("QuickWizard  [Total: 0g]")
+                        .setTitle("QuickWizard [Total: 0g]")
                         .setView(container)
                         .setPositiveButton("OK") { _, _ ->
                             val selectedEntries = qwList.indices
@@ -606,7 +606,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 .map { qwList[it] }
                             if (selectedEntries.isEmpty()) return@setPositiveButton
 
-                            val totalCarbs = selectedEntries.sumOf { it.carbs() }
+                            val totalCarbs = selectedEntries.sumOf {
+                                it.carbs() + (if (it.useEcarbs() == 0) it.carbs2() else 0)
+                            }
                             val combinedNotes = selectedEntries
                                 .map { it.buttonText().trim() }
                                 .filter { it.isNotEmpty() }
@@ -2295,10 +2297,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 b.buttonsLayout.calibrationButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCalibrationButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.apply {
                     isEnabled = false
+                    isClickable = false
                     alpha = 1.0f
-                    val pressedBg = b.buttonsLayout.insulinButton.background?.constantState?.newDrawable()?.mutate()
-                    pressedBg?.state = intArrayOf(android.R.attr.state_pressed, android.R.attr.state_enabled)
-                    background = pressedBg
+                    val rawBg = b.buttonsLayout.insulinButton.background?.constantState?.newDrawable()?.mutate()
+                    rawBg?.state = intArrayOf(android.R.attr.state_pressed, android.R.attr.state_enabled)
+                    val staticBg = rawBg?.current?.constantState?.newDrawable()?.mutate() ?: rawBg
+                    staticBg?.colorFilter = android.graphics.PorterDuffColorFilter(
+                        android.graphics.Color.argb(110, 0, 0, 0),
+                        android.graphics.PorterDuff.Mode.SRC_ATOP
+                    )
+                    background = staticBg
                     backgroundTintList = null
                     setTextColor(android.graphics.Color.parseColor("#757575"))
                     androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
@@ -2306,10 +2314,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#757575"))
                     )
                 }
-                b.buttonsLayout.insulinButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowInsulinButton)).toVisibility()
-                b.buttonsLayout.carbsButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCarbsButton)).toVisibility()
-            }
-        }
     }
 
     private fun processAps() {
