@@ -284,6 +284,14 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 ?: 0.0, -60.0, 60.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, timeTextWatcher
         )
 
+        fun formatMinutesDisplay(editText: android.widget.EditText) {
+            val v = binding.time.currentValue
+            val text = if (v == 0.0 && !binding.time.allowZero) "" else DecimalFormat("0").format(v)
+            if (editText.text?.toString() != text) {
+                editText.setText(text)
+            }
+        }
+
         fun applySelectAllOnTap(pickerView: ViewGroup) {
             for (i in 0 until pickerView.childCount) {
                 val c = pickerView.getChildAt(i)
@@ -304,6 +312,13 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                         })
                     }
+                    if (pickerView === binding.time) {
+                        binding.time.setOnValueChangedListener {
+                            if (!c.hasFocus()) {
+                                c.post { formatMinutesDisplay(c) }
+                            }
+                        }
+                    }
                     val existingListener = c.onFocusChangeListener
                     c.setOnFocusChangeListener { v, hasFocus ->
                         if (pickerView !== binding.correctionInput && pickerView !== binding.time) {
@@ -312,23 +327,43 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         if (hasFocus && v is android.widget.EditText) {
                             v.post { v.selectAll() }
                         } else if (!hasFocus && v is android.widget.EditText) {
-                            commitPickerInput(v, pickerView)
+                            if (v.getTag(R.id.time) == true) {
+                                v.setTag(R.id.time, false)
+                            } else {
+                                commitPickerInput(v, pickerView)
+                            }
                         }
                     }
 
                     if (pickerView === binding.correctionInput || pickerView === binding.time) {
                         c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                        val handleConfirm: (android.widget.EditText) -> Boolean = { editText ->
+                            editText.setTag(R.id.time, true)
+                            commitPickerInput(editText, pickerView)
+                            val imm = androidx.core.content.ContextCompat.getSystemService(editText.context, android.view.inputmethod.InputMethodManager::class.java)
+                            imm?.hideSoftInputFromWindow(editText.windowToken, 0)
+                            editText.clearFocus()
+                            true
+                        }
                         c.setOnEditorActionListener { v, actionId, event ->
                             val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
-                                (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+                                (event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) && event.action == android.view.KeyEvent.ACTION_DOWN)
                             if (isConfirm && v is android.widget.EditText) {
-                                commitPickerInput(v, pickerView)
-                                val imm = androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
-                                imm?.hideSoftInputFromWindow(v.windowToken, 0)
-                                v.clearFocus()
-                                true
+                                handleConfirm(v)
+                            } else {
+                                false
+                            }
+                        }
+                        c.setOnKeyListener { v, keyCode, event ->
+                            if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
+                                event.action == android.view.KeyEvent.ACTION_DOWN &&
+                                v is android.widget.EditText
+                            ) {
+                                handleConfirm(v)
                             } else {
                                 false
                             }
@@ -389,7 +424,23 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
         binding.useEcarbs.isChecked = radioNumbersToCheckBox(entry.useEcarbs())
         binding.carbs2.value = SafeParse.stringToDouble(entry.carbs2().toString())
-        binding.time.value = SafeParse.stringToDouble(entry.time().toString())
+        val initialTime = SafeParse.stringToDouble(entry.time().toString())
+        binding.time.value = initialTime
+        binding.time.post {
+            val display = if (initialTime == 0.0) "" else DecimalFormat("0").format(initialTime)
+            fun setTimeEditText(vg: ViewGroup) {
+                for (i in 0 until vg.childCount) {
+                    val child = vg.getChildAt(i)
+                    if (child is android.widget.EditText) {
+                        child.setText(display)
+                        return
+                    } else if (child is ViewGroup) {
+                        setTimeEditText(child)
+                    }
+                }
+            }
+            setTimeEditText(binding.time)
+        }
         binding.duration.value = SafeParse.stringToDouble(entry.duration().toString())
         useECarbs(radioNumbersToCheckBox(entry.useEcarbs()))
 
