@@ -533,7 +533,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
                     }
                     setPadding(rh.dpToPx(12), 0, rh.dpToPx(6), 0)
-                    layoutParams = android.widget.LinearLayout.LayoutParams(0, rh.dpToPx(40), 1f)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, rh.dpToPx(42), 1f)
                 }
                 val searchIcon = android.widget.ImageView(ctx).apply {
                     setImageResource(android.R.drawable.ic_menu_search)
@@ -601,7 +601,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     dividerHeight = rh.dpToPx(1)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        rh.dpToPx(240)
+                        rh.dpToPx(180)
                     )
                 }
 
@@ -613,29 +613,33 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         cornerRadius = rh.dpToPx(8).toFloat()
                         setStroke(rh.dpToPx(1), Color.argb(120, 41, 182, 246))
                     }
-                    setPadding(rh.dpToPx(14), rh.dpToPx(10), rh.dpToPx(14), rh.dpToPx(10))
+                    setPadding(rh.dpToPx(14), 0, rh.dpToPx(14), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = rh.dpToPx(10) }
+                        rh.dpToPx(42)
+                    ).apply { topMargin = rh.dpToPx(12) }
                 }
                 val totalLabelTv = TextView(ctx).apply {
                     text = "Total"
-                    textSize = 15f
+                    textSize = 14f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor("#B0BEC5"))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = rh.dpToPx(8) }
+                }
+                val totalSummaryTv = TextView(ctx).apply {
+                    text = "0g"
+                    textSize = 15f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.parseColor("#29B6F6"))
+                    gravity = android.view.Gravity.END
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         0,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f
                     )
-                }
-                val totalSummaryTv = TextView(ctx).apply {
-                    text = "0g"
-                    textSize = 17f
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    setTextColor(Color.parseColor("#29B6F6"))
-                    gravity = android.view.Gravity.END
                 }
                 totalCard.addView(totalLabelTv)
                 totalCard.addView(totalSummaryTv)
@@ -679,11 +683,21 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             displayLabels.add(label)
                         }
                     }
-                    listView.adapter = android.widget.ArrayAdapter(
+                    listView.adapter = object : android.widget.ArrayAdapter<String>(
                         ctx,
                         android.R.layout.simple_list_item_multiple_choice,
                         displayLabels
-                    )
+                    ) {
+                        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                            val v = super.getView(position, convertView, parent)
+                            (v as? android.widget.CheckedTextView)?.apply {
+                                textSize = 14f
+                                minHeight = rh.dpToPx(36)
+                                setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
+                            }
+                            return v
+                        }
+                    }
                     for (pos in visibleIndices.indices) {
                         listView.setItemChecked(pos, checkedItems.getOrElse(visibleIndices[pos]) { false })
                     }
