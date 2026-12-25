@@ -48,7 +48,6 @@ import app.aaps.core.interfaces.rx.events.EventNewNotification
 import app.aaps.core.interfaces.rx.events.EventNewOpenLoopNotification
 import app.aaps.core.interfaces.rx.events.EventPreferenceChange
 import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
-import app.aaps.core.interfaces.rx.events.EventQuickWizardChange
 import app.aaps.core.interfaces.rx.events.EventRefreshOverview
 import app.aaps.core.interfaces.rx.events.EventRunningModeChange
 import app.aaps.core.interfaces.rx.events.EventScale
@@ -582,8 +581,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         rh.dpToPx(40)
                     ).apply { marginStart = rh.dpToPx(8) }
                     setOnClickListener {
-                        app.aaps.core.ui.dialogs.EditQuickWizardDialog()
-                            .show(childFragmentManager, "EditQuickWizardDialog")
+                        try {
+                            val dlg = Class.forName("app.aaps.ui.dialogs.EditQuickWizardDialog")
+                                .getDeclaredConstructor()
+                                .newInstance() as androidx.fragment.app.DialogFragment
+                            dlg.show(childFragmentManager, "EditQuickWizardDialog")
+                        } catch (e: Exception) {
+                            fabricPrivacy.logException(e)
+                        }
                     }
                 }
                 topRow.addView(searchBar)
@@ -671,20 +676,20 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 })
 
-                val qwChangeSub = rxBus
-                    .toObservable(EventQuickWizardChange::class.java)
-                    .observeOn(aapsSchedulers.main)
-                    .subscribe({
+                fun reloadTemplatesIfChanged() {
+                    val latestList = quickWizard.list()
+                    if (latestList.size != qwList.size) {
                         val oldCheckedMap = qwList.indices
                             .filter { checkedItems.getOrElse(it) { false } }
                             .associate { qwList[it].buttonText() to true }
-                        qwList = quickWizard.list()
+                        qwList = latestList
                         checkedItems = BooleanArray(qwList.size) { idx ->
                             oldCheckedMap[qwList[idx].buttonText()] == true
                         }
                         refreshFilteredList(searchBox.text?.toString() ?: "")
                         updateDialogTitle()
-                    }, fabricPrivacy::logException)
+                    }
+                }
 
                 refreshFilteredList("")
 
@@ -716,10 +721,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         uiInteraction.runWizardDialog(childFragmentManager, totalCarbs, combinedNotes)
                     }
                     .setNegativeButton("Cancel", null)
-                    .setOnDismissListener { qwChangeSub.dispose() }
                     .create()
-                dialogRef = dialog
                 dialog.show()
+                dialog.window?.decorView?.viewTreeObserver?.addOnWindowFocusChangeListener { hasFocus ->
+                    if (hasFocus) {
+                        reloadTemplatesIfChanged()
+                    }
+                }
             }
         }
     }
