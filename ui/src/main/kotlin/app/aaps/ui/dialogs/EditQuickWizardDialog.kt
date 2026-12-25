@@ -123,15 +123,32 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             binding.time.clearFocus()
             binding.duration.clearFocus()
 
-            val carbs = binding.carbsInput.value.toInt()
-            val carbs2 = binding.carbs2.value.toInt()
+            fun getPickerValue(picker: ViewGroup, fallback: Double): Double {
+                fun findEditText(vg: ViewGroup): android.widget.EditText? {
+                    for (i in 0 until vg.childCount) {
+                        val c = vg.getChildAt(i)
+                        if (c is android.widget.EditText) return c
+                        if (c is ViewGroup) findEditText(c)?.let { return it }
+                    }
+                    return null
+                }
+                val text = findEditText(picker)?.text?.toString()?.trim()
+                return if (!text.isNullOrEmpty()) SafeParse.stringToDouble(text) else fallback
+            }
+
+            val carbs = getPickerValue(binding.carbsInput, binding.carbsInput.value).toInt()
+            val carbs2 = getPickerValue(binding.carbs2, binding.carbs2.value).toInt()
+            val carbTime = getPickerValue(binding.carbTimeInput, binding.carbTimeInput.value).toInt()
+            val percentage = getPickerValue(binding.correctionInput, binding.correctionInput.value)
+            val timeVal = getPickerValue(binding.time, binding.time.value).toInt()
+            val durationVal = getPickerValue(binding.duration, binding.duration.value).toInt()
             val useECarbs = binding.useEcarbs.isChecked
 
             if (carbs > 0 || (useECarbs && carbs2 > 0)) {
                 try {
                     entry.storage.put("buttonText", buttonText)
                     entry.storage.put("carbs", carbs)
-                    entry.storage.put("carbTime", binding.carbTimeInput.value.toInt())
+                    entry.storage.put("carbTime", carbTime)
                     entry.storage.put("useAlarm", checkBoxToRadioNumbers(binding.alarm.isChecked))
                     entry.storage.put("validFrom", fromSeconds)
                     entry.storage.put("validTo", toSeconds)
@@ -142,7 +159,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     entry.storage.put("useTrend", useTrendToInt())
                     entry.storage.put("useSuperBolus", checkBoxToRadioNumbers(binding.useSuperBolus.isChecked))
                     entry.storage.put("useTempTarget", checkBoxToRadioNumbers(binding.useTempTarget.isChecked))
-                    entry.storage.put("percentage", binding.correctionInput.value)
+                    entry.storage.put("percentage", percentage)
                     if (binding.devicePhoneCheckbox.isChecked && binding.deviceWatchCheckbox.isChecked) {
                         entry.storage.put("device", QuickWizardEntry.DEVICE_ALL)
                     } else if (binding.devicePhoneCheckbox.isChecked) {
@@ -151,8 +168,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         entry.storage.put("device", QuickWizardEntry.DEVICE_WATCH)
                     }
                     entry.storage.put("useEcarbs", checkBoxToRadioNumbers(useECarbs))
-                    entry.storage.put("time", binding.time.value.toInt())
-                    entry.storage.put("duration", binding.duration.value.toInt())
+                    entry.storage.put("time", timeVal)
+                    entry.storage.put("duration", durationVal)
                     entry.storage.put("carbs2", carbs2)
                 } catch (e: JSONException) {
                     aapsLogger.error("Unhandled exception", e)
@@ -265,7 +282,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 val c = pickerView.getChildAt(i)
                 if (c is android.widget.EditText) {
                     c.setSelectAllOnFocus(true)
+                    val existingListener = c.onFocusChangeListener
                     c.setOnFocusChangeListener { v, hasFocus ->
+                        existingListener?.onFocusChange(v, hasFocus)
                         if (hasFocus && v is android.widget.EditText) {
                             v.post { v.selectAll() }
                         }
@@ -405,7 +424,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
         //validate input for percentage
         if (binding.correctionInput.value.toInt() > MAX_PERCENTAGE) {
-            binding.carbsInput.value = MAX_PERCENTAGE
+            binding.correctionInput.value = MAX_PERCENTAGE
             ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
         }
 
