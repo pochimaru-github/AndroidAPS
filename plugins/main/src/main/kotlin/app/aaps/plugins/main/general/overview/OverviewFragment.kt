@@ -2278,15 +2278,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 b.buttonsLayout.cgmButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCgmButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCalibrationButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.apply {
-                    isEnabled = true
+                    isEnabled = false
                     isClickable = false
                     isFocusable = false
                     setOnClickListener(null)
+                    alpha = 0.35f
                     background = b.buttonsLayout.insulinButton.background?.constantState?.newDrawable()?.mutate()
-                    backgroundTintList = b.buttonsLayout.insulinButton.backgroundTintList
-                    alpha = 1.0f
-                    setTextColor(currentTextColor and 0x00FFFFFF or (0x59 shl 24))
-                    compoundDrawables.forEach { it?.mutate()?.alpha = 89 }
+                    backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#555555"))
+                    setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
+                    compoundDrawables.forEach { d ->
+                        d?.mutate()?.setColorFilter(android.graphics.Color.parseColor("#AAAAAA"), android.graphics.PorterDuff.Mode.SRC_IN)
+                    }
                 }
                 b.buttonsLayout.insulinButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowInsulinButton)).toVisibility()
                 b.buttonsLayout.carbsButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCarbsButton)).toVisibility()
