@@ -294,6 +294,17 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                         })
+                    } else if (pickerView === binding.time) {
+                        c.addTextChangedListener(object : TextWatcher {
+                            override fun afterTextChanged(s: Editable?) {
+                                val raw = s?.toString()?.trim() ?: ""
+                                if (raw.isEmpty() || raw == "-" || raw == ".") return
+                                val typed = SafeParse.stringToDouble(raw)
+                                binding.time.currentValue = typed.coerceIn(-7 * 24 * 60.0, 12 * 60.0)
+                            }
+                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                        })
                     }
                     val existingListener = c.onFocusChangeListener
                     c.setOnFocusChangeListener { v, hasFocus ->
@@ -309,41 +320,52 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                                         binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
                                         binding.correctionInput.value = DEFAULT_PERCENTAGE
                                         v.setText(DEFAULT_PERCENTAGE.toInt().toString())
-                                        ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+                                        ToastUtils.warnToast(context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
                                     } else {
                                         binding.correctionInput.currentValue = typed
+                                        binding.correctionInput.value = typed
                                         v.setText(typed.toInt().toString())
                                     }
                                 } else if (pickerView === binding.time) {
                                     val clamped = typed.coerceIn(-7 * 24 * 60.0, 12 * 60.0)
                                     binding.time.currentValue = clamped
-                                    v.setText(if (clamped == 0.0) "" else clamped.toInt().toString())
+                                    binding.time.value = clamped
+                                    v.setText(clamped.toInt().toString())
                                 } else if (pickerView is app.aaps.core.ui.elements.NumberPicker) {
                                     val clamped = typed.coerceIn(pickerView.minValue, pickerView.maxValue)
                                     pickerView.currentValue = clamped
+                                    pickerView.value = clamped
                                     v.setText(if (clamped == 0.0) "" else clamped.toInt().toString())
                                 } else {
                                     existingListener?.onFocusChange(v, false)
                                 }
                             } else if (pickerView === binding.time) {
                                 binding.time.currentValue = 0.0
-                                v.setText("")
+                                binding.time.value = 0.0
+                                v.setText("0")
                             }
                             validateInputs()
                         }
                     }
                     if (pickerView === binding.correctionInput) {
+                        c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                         c.setOnEditorActionListener { v, actionId, event ->
                             val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                                 (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                             if (isConfirm && v is android.widget.EditText) {
-                                val typed = SafeParse.stringToDouble(v.text?.toString()?.trim() ?: "")
+                                val raw = v.text?.toString()?.trim() ?: ""
+                                val typed = if (raw.isEmpty() || raw == "-" || raw == ".") 0.0 else SafeParse.stringToDouble(raw)
                                 if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
+                                    binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
                                     binding.correctionInput.value = DEFAULT_PERCENTAGE
                                     v.setText(DEFAULT_PERCENTAGE.toInt().toString())
-                                    ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+                                    ToastUtils.warnToast(context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+                                } else {
+                                    binding.correctionInput.currentValue = typed
+                                    binding.correctionInput.value = typed
+                                    v.setText(typed.toInt().toString())
                                 }
                                 val imm = androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
                                 imm?.hideSoftInputFromWindow(v.windowToken, 0)
