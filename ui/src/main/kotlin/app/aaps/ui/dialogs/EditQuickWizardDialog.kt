@@ -133,7 +133,13 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     return null
                 }
                 val text = findEditText(picker)?.text?.toString()?.trim()
-                return if (!text.isNullOrEmpty()) SafeParse.stringToDouble(text) else fallback
+                if (text.isNullOrEmpty()) return fallback
+                if (picker === binding.time && (text.contains("h") || text.contains("m"))) {
+                    val h = Regex("""(-?\d+)h""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    val m = Regex("""(-?\d+)m""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                    return (h * 60 + (if (h < 0) -m else m)).toDouble()
+                }
+                return SafeParse.stringToDouble(text)
             }
 
             val carbs = getPickerValue(binding.carbsInput, binding.carbsInput.value).toInt()
@@ -296,8 +302,53 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             val raw = v.text?.toString()?.trim() ?: ""
                             if (raw.isNotEmpty() && raw != "-" && raw != ".") {
                                 existingListener?.onFocusChange(v, false)
+                                if (pickerView === binding.time) {
+                                    val num = SafeParse.stringToDouble(raw).toInt()
+                                    val fixedStr = num.toString()
+                                    if (v.text?.toString() != fixedStr) {
+                                        v.setText(fixedStr)
+                                    }
+                                }
                             }
                             validateInputs()
+                        }
+                    }
+                    if (pickerView === binding.time) {
+                        c.addTextChangedListener(object : TextWatcher {
+                            override fun afterTextChanged(s: Editable) {
+                                val str = s.toString()
+                                if (str.contains("h") || str.contains("m")) {
+                                    val plain = binding.time.value.toInt().toString()
+                                    if (str != plain) {
+                                        c.setText(plain)
+                                        c.setSelection(plain.length)
+                                    }
+                                }
+                            }
+                            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
+                            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
+                        })
+                    }
+                    if (pickerView === binding.correctionInput) {
+                        c.setOnEditorActionListener { v, actionId, event ->
+                            val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
+                                (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+                            if (isConfirm && v is android.widget.EditText) {
+                                val typed = SafeParse.stringToDouble(v.text?.toString()?.trim() ?: "")
+                                if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
+                                    binding.correctionInput.value = DEFAULT_PERCENTAGE
+                                    v.setText(DEFAULT_PERCENTAGE.toInt().toString())
+                                    ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+                                }
+                                val imm = androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
+                                imm?.hideSoftInputFromWindow(v.windowToken, 0)
+                                v.clearFocus()
+                                true
+                            } else {
+                                false
+                            }
                         }
                     }
                     c.setOnClickListener { v ->
@@ -310,6 +361,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 }
             }
         }
+
         applySelectAllOnTap(binding.carbsInput)
         applySelectAllOnTap(binding.carbs2)
         applySelectAllOnTap(binding.carbTimeInput)
