@@ -589,6 +589,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 topRow.addView(searchBar)
                 topRow.addView(newBtn)
 
+                val totalSummaryTv = TextView(ctx).apply {
+                    text = "Total：0g"
+                    textSize = 14f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.parseColor("#29B6F6"))
+                    setPadding(rh.dpToPx(4), 0, rh.dpToPx(4), rh.dpToPx(6))
+                }
+
                 val listView = android.widget.ListView(ctx).apply {
                     choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
                     layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -596,73 +604,72 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         rh.dpToPx(280)
                     )
                 }
+                container.addView(totalSummaryTv)
                 container.addView(topRow)
                 container.addView(listView)
 
-                    var dialogRef: androidx.appcompat.app.AlertDialog? = null
-                    fun updateDialogTitle() {
-                        val totalCarbs = qwList.indices
-                            .filter { checkedItems[it] }
-                            .sumOf { qwList[it].carbs() }
-                        val totalECarbs = qwList.indices
-                            .filter { checkedItems[it] && qwList[it].useEcarbs() == 0 }
-                            .sumOf { qwList[it].carbs2() }
-                        val grandTotal = totalCarbs + totalECarbs
-                        val totalText = if (totalECarbs > 0) {
-                            "${grandTotal}g\n(Carbs ${totalCarbs}g + eCarbs ${totalECarbs}g)"
-                        } else {
-                            "${totalCarbs}g"
-                        }
-                        dialogRef?.setTitle("QuickWizard [Total: $totalText]")
+                fun updateDialogTitle() {
+                    val totalCarbs = qwList.indices
+                        .filter { checkedItems.getOrElse(it) { false } }
+                        .sumOf { qwList[it].carbs() }
+                    val totalECarbs = qwList.indices
+                        .filter { checkedItems.getOrElse(it) { false } && qwList[it].useEcarbs() == 0 }
+                        .sumOf { qwList[it].carbs2() }
+                    val grandTotal = totalCarbs + totalECarbs
+                    totalSummaryTv.text = if (totalECarbs > 0) {
+                        "Total：${grandTotal}g（Carbs${totalCarbs}g+eCarbs${totalECarbs}g）"
+                    } else {
+                        "Total：${totalCarbs}g"
                     }
+                }
 
-                    fun refreshFilteredList(query: String) {
-                        val q = query.trim().lowercase()
-                        visibleIndices.clear()
-                        val displayLabels = ArrayList<String>()
-                        for (i in qwList.indices) {
-                            val title = qwList[i].buttonText().ifBlank { "(Unnamed)" }
-                            val carbs = qwList[i].carbs()
-                            val eCarbs = if (qwList[i].useEcarbs() == 0) qwList[i].carbs2() else 0
-                            val carbPart = when {
-                                carbs > 0 && eCarbs > 0 -> "${carbs}g + e:${eCarbs}g"
-                                carbs > 0 -> "${carbs}g"
-                                eCarbs > 0 -> "e:${eCarbs}g"
-                                else -> ""
-                            }
-                            val label = if (carbPart.isNotEmpty()) "$title  ($carbPart)" else title
-                            if (q.isEmpty() || title.lowercase().contains(q) || label.lowercase().contains(q)) {
-                                visibleIndices.add(i)
-                                displayLabels.add(label)
-                            }
+                fun refreshFilteredList(query: String) {
+                    val q = query.trim().lowercase()
+                    visibleIndices.clear()
+                    val displayLabels = ArrayList<String>()
+                    for (i in qwList.indices) {
+                        val title = qwList[i].buttonText().ifBlank { "(Unnamed)" }
+                        val carbs = qwList[i].carbs()
+                        val eCarbs = if (qwList[i].useEcarbs() == 0) qwList[i].carbs2() else 0
+                        val carbPart = when {
+                            carbs > 0 && eCarbs > 0 -> "${carbs}g + e:${eCarbs}g"
+                            carbs > 0 -> "${carbs}g"
+                            eCarbs > 0 -> "e:${eCarbs}g"
+                            else -> ""
                         }
-                        listView.adapter = android.widget.ArrayAdapter(
-                            ctx,
-                            android.R.layout.simple_list_item_multiple_choice,
-                            displayLabels
-                        )
-                        for (pos in visibleIndices.indices) {
-                            listView.setItemChecked(pos, checkedItems[visibleIndices[pos]])
+                        val label = if (carbPart.isNotEmpty()) "$title  ($carbPart)" else title
+                        if (q.isEmpty() || title.lowercase().contains(q) || label.lowercase().contains(q)) {
+                            visibleIndices.add(i)
+                            displayLabels.add(label)
                         }
                     }
+                    listView.adapter = android.widget.ArrayAdapter(
+                        ctx,
+                        android.R.layout.simple_list_item_multiple_choice,
+                        displayLabels
+                    )
+                    for (pos in visibleIndices.indices) {
+                        listView.setItemChecked(pos, checkedItems.getOrElse(visibleIndices[pos]) { false })
+                    }
+                }
 
-                    listView.setOnItemClickListener { _, _, pos, _ ->
-                        val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemClickListener
+                listView.setOnItemClickListener { _, _, pos, _ ->
+                    val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemClickListener
+                    if (origIdx in checkedItems.indices) {
                         checkedItems[origIdx] = listView.isItemChecked(pos)
-                        updateDialogTitle()
                     }
+                    updateDialogTitle()
+                }
 
-                    searchBox.addTextChangedListener(object : android.text.TextWatcher {
-                        override fun afterTextChanged(s: android.text.Editable?) {
-                            val q = s?.toString() ?: ""
-                            clearBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
-                            refreshFilteredList(q)
-                        }
-                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                    })
-
-                    refreshFilteredList("")
+                searchBox.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun afterTextChanged(s: android.text.Editable?) {
+                        val q = s?.toString() ?: ""
+                        clearBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+                        refreshFilteredList(q)
+                    }
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                })
 
                 val qwChangeSub = rxBus
                     .toObservable(EventQuickWizardChange::class.java)
@@ -682,7 +689,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 refreshFilteredList("")
 
                 val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
-                    .setTitle("QuickWizard [Total: 0g]")
+                    .setTitle("QuickWizard")
                     .setView(container)
                     .setPositiveButton("OK") { _, _ ->
                         val selectedEntries = qwList.indices
@@ -690,13 +697,21 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             .map { qwList[it] }
                         if (selectedEntries.isEmpty()) return@setPositiveButton
 
-                        val totalCarbs = selectedEntries.sumOf {
-                            it.carbs() + (if (it.useEcarbs() == 0) it.carbs2() else 0)
-                        }
-                        val combinedNotes = selectedEntries
+                        val selCarbs = selectedEntries.sumOf { it.carbs() }
+                        val selECarbs = selectedEntries
+                            .filter { it.useEcarbs() == 0 }
+                            .sumOf { it.carbs2() }
+                        val totalCarbs = selCarbs + selECarbs
+                        val namesPart = selectedEntries
                             .map { it.buttonText().trim() }
                             .filter { it.isNotEmpty() }
                             .joinToString(" + ")
+                        val combinedNotes = if (selECarbs > 0) {
+                            val totalNote = "Total：${totalCarbs}g（Carbs${selCarbs}g+eCarbs${selECarbs}g）"
+                            if (namesPart.isNotEmpty()) "$namesPart  $totalNote" else totalNote
+                        } else {
+                            namesPart
+                        }
 
                         uiInteraction.runWizardDialog(childFragmentManager, totalCarbs, combinedNotes)
                     }
@@ -2383,14 +2398,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     isEnabled = false
                     isClickable = false
                     alpha = 1.0f
-                    val rawBg = b.buttonsLayout.insulinButton.background?.constantState?.newDrawable()?.mutate()
-                    rawBg?.state = intArrayOf(android.R.attr.state_pressed, android.R.attr.state_enabled)
-                    val staticBg = rawBg?.current?.constantState?.newDrawable()?.mutate() ?: rawBg
-                    staticBg?.colorFilter = android.graphics.PorterDuffColorFilter(
-                        android.graphics.Color.argb(110, 0, 0, 0),
-                        android.graphics.PorterDuff.Mode.SRC_ATOP
-                    )
-                    background = staticBg
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#2A2A2A"))
+                        cornerRadius = rh.dpToPx(6).toFloat()
+                    }
                     backgroundTintList = null
                     setTextColor(android.graphics.Color.parseColor("#757575"))
                     androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
