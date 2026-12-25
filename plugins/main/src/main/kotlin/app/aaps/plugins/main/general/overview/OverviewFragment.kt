@@ -2406,10 +2406,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     isEnabled = false
                     isClickable = false
                     alpha = 1.0f
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(android.graphics.Color.parseColor("#2A2A2A"))
-                        cornerRadius = rh.dpToPx(6).toFloat()
-                    }
+                    val rawBg = b.buttonsLayout.insulinButton.background?.constantState?.newDrawable()?.mutate()
+                    rawBg?.state = intArrayOf(android.R.attr.state_pressed, android.R.attr.state_enabled)
+                    val staticBg = rawBg?.current?.constantState?.newDrawable()?.mutate() ?: rawBg
+                    staticBg?.colorFilter = android.graphics.PorterDuffColorFilter(
+                        android.graphics.Color.argb(110, 0, 0, 0),
+                        android.graphics.PorterDuff.Mode.SRC_ATOP
+                    )
+                    background = staticBg
                     backgroundTintList = null
                     setTextColor(android.graphics.Color.parseColor("#757575"))
                     androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
