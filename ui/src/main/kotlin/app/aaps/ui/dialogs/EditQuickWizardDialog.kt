@@ -125,14 +125,18 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     }
                     return null
                 }
-                findEditText(picker)?.clearFocus()
+                val editText = findEditText(picker)
+                val text = editText?.text?.toString()?.trim()
+                editText?.clearFocus()
                 if (picker === binding.time) {
+                    if (!text.isNullOrEmpty() && text != "-" && text != "." && text.toDoubleOrNull() != null) {
+                        val directVal = SafeParse.stringToDouble(text)
+                        binding.time.value = directVal
+                        return directVal
+                    }
                     return binding.time.value
                 }
-                val text = findEditText(picker)?.text?.toString()?.trim()
                 return if (!text.isNullOrEmpty() && text != "-" && text != ".") SafeParse.stringToDouble(text) else fallback
-            }
-
             val carbs = getPickerValue(binding.carbsInput, binding.carbsInput.value).toInt()
             val carbs2 = getPickerValue(binding.carbs2, binding.carbs2.value).toInt()
             val carbTime = getPickerValue(binding.carbTimeInput, binding.carbTimeInput.value).toInt()
@@ -301,24 +305,24 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     }
                     val existingListener = c.onFocusChangeListener
                     c.setOnFocusChangeListener { v, hasFocus ->
-                        existingListener?.onFocusChange(v, hasFocus)
+                        if (pickerView !== binding.correctionInput) {
+                            existingListener?.onFocusChange(v, hasFocus)
+                        }
                         if (hasFocus && v is android.widget.EditText) {
                             v.post { v.selectAll() }
                         } else if (!hasFocus && v is android.widget.EditText) {
                             val raw = v.text?.toString()?.trim() ?: ""
                             if (pickerView === binding.correctionInput) {
-                                if (raw.isNotEmpty() && raw != "-" && raw != ".") {
-                                    val typed = SafeParse.stringToDouble(raw)
-                                    if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
-                                        binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
-                                        binding.correctionInput.value = DEFAULT_PERCENTAGE
-                                        v.setText(DEFAULT_PERCENTAGE.toInt().toString())
-                                        ToastUtils.warnToast(context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
-                                    } else {
-                                        binding.correctionInput.currentValue = typed
-                                        binding.correctionInput.value = typed
-                                        v.setText(typed.toInt().toString())
-                                    }
+                                val typed = if (raw.isEmpty() || raw == "-" || raw == ".") 0.0 else SafeParse.stringToDouble(raw)
+                                if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
+                                    binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
+                                    binding.correctionInput.value = DEFAULT_PERCENTAGE
+                                    v.setText(DEFAULT_PERCENTAGE.toInt().toString())
+                                    ToastUtils.warnToast(context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+                                } else {
+                                    binding.correctionInput.currentValue = typed
+                                    binding.correctionInput.value = typed
+                                    v.setText(typed.toInt().toString())
                                 }
                             } else if (pickerView !== binding.time && pickerView is app.aaps.core.ui.elements.NumberPicker) {
                                 if (raw.isNotEmpty() && raw != "-" && raw != ".") {
