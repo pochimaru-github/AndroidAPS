@@ -134,6 +134,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 }
                 val text = findEditText(picker)?.text?.toString()?.trim()
                 return if (!text.isNullOrEmpty()) SafeParse.stringToDouble(text) else fallback
+            }
 
             val carbs = getPickerValue(binding.carbsInput, binding.carbsInput.value).toInt()
             val carbs2 = getPickerValue(binding.carbs2, binding.carbs2.value).toInt()
