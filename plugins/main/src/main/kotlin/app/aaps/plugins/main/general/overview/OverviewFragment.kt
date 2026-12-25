@@ -519,11 +519,52 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         orientation = android.widget.LinearLayout.VERTICAL
                         setPadding(rh.dpToPx(16), rh.dpToPx(8), rh.dpToPx(16), 0)
                     }
-                    val searchBox = android.widget.EditText(ctx).apply {
-                        hint = "🔍 テンプレート名で検索..."
-                        isSingleLine = true
-                        setPadding(rh.dpToPx(12), rh.dpToPx(10), rh.dpToPx(12), rh.dpToPx(10))
+                    val searchBar = android.widget.LinearLayout(ctx).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(android.graphics.Color.parseColor("#1E242B"))
+                            cornerRadius = rh.dpToPx(8).toFloat()
+                            setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
+                        }
+                        setPadding(rh.dpToPx(12), 0, rh.dpToPx(6), 0)
+                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            rh.dpToPx(40)
+                        ).apply {
+                            bottomMargin = rh.dpToPx(6)
+                        }
                     }
+                    val searchIcon = android.widget.ImageView(ctx).apply {
+                        setImageResource(android.R.drawable.ic_menu_search)
+                        setColorFilter(android.graphics.Color.parseColor("#8899A6"))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(18), rh.dpToPx(18)).apply {
+                            marginEnd = rh.dpToPx(8)
+                        }
+                    }
+                    val searchBox = android.widget.EditText(ctx).apply {
+                        hint = "Search templates..."
+                        setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
+                        setTextColor(android.graphics.Color.WHITE)
+                        textSize = 14f
+                        isSingleLine = true
+                        background = null
+                        setPadding(0, rh.dpToPx(8), 0, rh.dpToPx(8))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    val clearBtn = android.widget.TextView(ctx).apply {
+                        text = "✕"
+                        setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
+                        textSize = 15f
+                        gravity = android.view.Gravity.CENTER
+                        layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(32), rh.dpToPx(32))
+                        visibility = View.GONE
+                        setOnClickListener { searchBox.setText("") }
+                    }
+                    searchBar.addView(searchIcon)
+                    searchBar.addView(searchBox)
+                    searchBar.addView(clearBtn)
+
                     val listView = android.widget.ListView(ctx).apply {
                         choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
                         layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -531,7 +572,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             rh.dpToPx(280)
                         )
                     }
-                    container.addView(searchBox)
+                    container.addView(searchBar)
                     container.addView(listView)
 
                     var dialogRef: androidx.appcompat.app.AlertDialog? = null
@@ -589,7 +630,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                     searchBox.addTextChangedListener(object : android.text.TextWatcher {
                         override fun afterTextChanged(s: android.text.Editable?) {
-                            refreshFilteredList(s?.toString() ?: "")
+                            val q = s?.toString() ?: ""
+                            clearBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+                            refreshFilteredList(q)
                         }
                         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
