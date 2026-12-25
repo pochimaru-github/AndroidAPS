@@ -133,14 +133,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     return null
                 }
                 val text = findEditText(picker)?.text?.toString()?.trim()
-                if (text.isNullOrEmpty()) return fallback
-                if (picker === binding.time && (text.contains("h") || text.contains("m"))) {
-                    val h = Regex("""(-?\d+)h""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                    val m = Regex("""(-?\d+)m""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                    return (h * 60 + (if (h < 0) -m else m)).toDouble()
-                }
-                return SafeParse.stringToDouble(text)
-            }
+                return if (!text.isNullOrEmpty()) SafeParse.stringToDouble(text) else fallback
 
             val carbs = getPickerValue(binding.carbsInput, binding.carbsInput.value).toInt()
             val carbs2 = getPickerValue(binding.carbs2, binding.carbs2.value).toInt()
@@ -302,32 +295,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             val raw = v.text?.toString()?.trim() ?: ""
                             if (raw.isNotEmpty() && raw != "-" && raw != ".") {
                                 existingListener?.onFocusChange(v, false)
-                                if (pickerView === binding.time) {
-                                    val num = SafeParse.stringToDouble(raw).toInt()
-                                    val fixedStr = num.toString()
-                                    if (v.text?.toString() != fixedStr) {
-                                        v.setText(fixedStr)
-                                    }
-                                }
                             }
                             validateInputs()
                         }
-                    }
-                    if (pickerView === binding.time) {
-                        c.addTextChangedListener(object : TextWatcher {
-                            override fun afterTextChanged(s: Editable) {
-                                val str = s.toString()
-                                if (str.contains("h") || str.contains("m")) {
-                                    val plain = binding.time.value.toInt().toString()
-                                    if (str != plain) {
-                                        c.setText(plain)
-                                        c.setSelection(plain.length)
-                                    }
-                                }
-                            }
-                            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-                            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-                        })
                     }
                     if (pickerView === binding.correctionInput) {
                         c.setOnEditorActionListener { v, actionId, event ->
