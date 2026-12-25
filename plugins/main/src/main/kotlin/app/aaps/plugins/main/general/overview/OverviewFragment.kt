@@ -568,7 +568,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val newBtn = android.widget.TextView(ctx).apply {
                     text = "+ NEW"
                     setTextColor(android.graphics.Color.WHITE)
-                    textSize = 12f
+                    textSize = 14f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
                     background = android.graphics.drawable.GradientDrawable().apply {
@@ -576,10 +576,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
                         cornerRadius = rh.dpToPx(6).toFloat()
                     }
-                    setPadding(rh.dpToPx(10), 0, rh.dpToPx(10), 0)
+                    setPadding(rh.dpToPx(12), rh.dpToPx(4), rh.dpToPx(12), rh.dpToPx(4))
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                        rh.dpToPx(36)
+                        ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { marginStart = rh.dpToPx(8) }
                     setOnClickListener {
                         try {
