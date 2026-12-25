@@ -318,14 +318,30 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                                 if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
                                     binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
                                     binding.correctionInput.value = DEFAULT_PERCENTAGE
-                                    v.setText(DEFAULT_PERCENTAGE.toInt().toString())
+                                    v.post {
+                                        v.setText(DEFAULT_PERCENTAGE.toInt().toString())
+                                        binding.okcancel.ok.visibility = View.VISIBLE
+                                    }
                                     ToastUtils.warnToast(context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
                                 } else {
                                     binding.correctionInput.currentValue = typed
                                     binding.correctionInput.value = typed
                                     v.setText(typed.toInt().toString())
+                                    binding.okcancel.ok.visibility = View.VISIBLE
                                 }
-                            } else if (pickerView !== binding.time && pickerView is app.aaps.core.ui.elements.NumberPicker) {
+                            } else if (pickerView === binding.time) {
+                                val typed = if (raw.isEmpty() || raw == "-" || raw == ".") 0.0 else SafeParse.stringToDouble(raw)
+                                if (typed > 12 * 60.0 || typed < -7 * 24 * 60.0) {
+                                    binding.time.currentValue = 0.0
+                                    binding.time.value = 0.0
+                                    v.post { v.setText("") }
+                                    ToastUtils.warnToast(context ?: ctx, app.aaps.core.ui.R.string.constraint_applied)
+                                } else {
+                                    binding.time.currentValue = typed
+                                    binding.time.value = typed
+                                    v.post { v.setText(if (typed == 0.0) "" else typed.toInt().toString()) }
+                                }
+                            } else if (pickerView is app.aaps.core.ui.elements.NumberPicker) {
                                 if (raw.isNotEmpty() && raw != "-" && raw != ".") {
                                     val typed = SafeParse.stringToDouble(raw)
                                     val clamped = typed.coerceIn(pickerView.minValue, pickerView.maxValue)
@@ -338,7 +354,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         }
                     }
 
-                    if (pickerView === binding.correctionInput) {
+                    if (pickerView === binding.correctionInput || pickerView === binding.time) {
                         c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                         c.setOnEditorActionListener { v, actionId, event ->
                             val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
@@ -346,18 +362,6 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                                 (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                             if (isConfirm && v is android.widget.EditText) {
-                                val raw = v.text?.toString()?.trim() ?: ""
-                                val typed = if (raw.isEmpty() || raw == "-" || raw == ".") 0.0 else SafeParse.stringToDouble(raw)
-                                if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
-                                    binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
-                                    binding.correctionInput.value = DEFAULT_PERCENTAGE
-                                    v.setText(DEFAULT_PERCENTAGE.toInt().toString())
-                                    ToastUtils.warnToast(context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
-                                } else {
-                                    binding.correctionInput.currentValue = typed
-                                    binding.correctionInput.value = typed
-                                    v.setText(typed.toInt().toString())
-                                }
                                 val imm = androidx.core.content.ContextCompat.getSystemService(v.context, android.view.inputmethod.InputMethodManager::class.java)
                                 imm?.hideSoftInputFromWindow(v.windowToken, 0)
                                 v.clearFocus()
@@ -504,10 +508,10 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         //validate input for percentage
         val pct = binding.correctionInput.value
         if (pct > MAX_PERCENTAGE) {
-            binding.correctionInput.value = MAX_PERCENTAGE
+            binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
+            binding.correctionInput.value = DEFAULT_PERCENTAGE
             ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
         }
-
     }
 
     private val textWatcher: TextWatcher = object : TextWatcher {
