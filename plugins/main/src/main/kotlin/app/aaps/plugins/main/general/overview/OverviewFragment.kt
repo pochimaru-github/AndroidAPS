@@ -514,7 +514,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 val container = android.widget.LinearLayout(ctx).apply {
                     orientation = android.widget.LinearLayout.VERTICAL
-                    setPadding(rh.dpToPx(16), rh.dpToPx(8), rh.dpToPx(16), 0)
+                    setPadding(rh.dpToPx(18), rh.dpToPx(12), rh.dpToPx(18), rh.dpToPx(4))
                 }
                 val topRow = android.widget.LinearLayout(ctx).apply {
                     orientation = android.widget.LinearLayout.HORIZONTAL
@@ -522,7 +522,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = rh.dpToPx(6) }
+                    ).apply { bottomMargin = rh.dpToPx(10) }
                 }
                 val searchBar = android.widget.LinearLayout(ctx).apply {
                     orientation = android.widget.LinearLayout.HORIZONTAL
@@ -597,14 +597,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 val totalSummaryTv = TextView(ctx).apply {
                     text = "Total：0g"
-                    textSize = 14f
+                    textSize = 18f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor("#29B6F6"))
-                    setPadding(rh.dpToPx(4), 0, rh.dpToPx(4), rh.dpToPx(6))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.parseColor("#18222D"))
+                        cornerRadius = rh.dpToPx(8).toFloat()
+                        setStroke(rh.dpToPx(1), Color.parseColor("#2C3E50"))
+                    }
+                    setPadding(rh.dpToPx(12), rh.dpToPx(8), rh.dpToPx(12), rh.dpToPx(8))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = rh.dpToPx(10) }
                 }
 
                 val listView = android.widget.ListView(ctx).apply {
                     choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+                    dividerHeight = rh.dpToPx(1)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         rh.dpToPx(280)
