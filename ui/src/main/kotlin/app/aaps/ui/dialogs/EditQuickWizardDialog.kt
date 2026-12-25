@@ -139,7 +139,12 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             val carbs = getPickerValue(binding.carbsInput, binding.carbsInput.value).toInt()
             val carbs2 = getPickerValue(binding.carbs2, binding.carbs2.value).toInt()
             val carbTime = getPickerValue(binding.carbTimeInput, binding.carbTimeInput.value).toInt()
-            val percentage = getPickerValue(binding.correctionInput, binding.correctionInput.value)
+            val rawPercentage = getPickerValue(binding.correctionInput, binding.correctionInput.value)
+            if (rawPercentage < MIN_PERCENTAGE || rawPercentage > MAX_PERCENTAGE) {
+                ToastUtils.warnToast(context, R.string.overview_edit_quickwizard_percentage_too_high)
+                return@setOnClickListener
+            }
+            val percentage = rawPercentage
             val timeVal = getPickerValue(binding.time, binding.time.value).toInt()
             val durationVal = getPickerValue(binding.duration, binding.duration.value).toInt()
             val useECarbs = binding.useEcarbs.isChecked
@@ -249,27 +254,27 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
         binding.correctionInput.setParams(
             savedInstanceState?.getDouble("percentage")
-                ?: DEFAULT_PERCENTAGE, MIN_PERCENTAGE, MAX_PERCENTAGE, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher
+                ?: DEFAULT_PERCENTAGE, 0.0, MAX_PERCENTAGE, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, null
         )
 
         binding.time.setParams(
             savedInstanceState?.getDouble("time")
-                ?: 0.0, -7 * 24 * 60.0, 12 * 60.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher
+                ?: 0.0, -7 * 24 * 60.0, 12 * 60.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, null
         )
 
         binding.duration.setParams(
             savedInstanceState?.getDouble("duration")
-                ?: 0.0, 0.0, 10.0, 1.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher
+                ?: 0.0, 0.0, 10.0, 1.0, DecimalFormat("0"), false, binding.okcancel.ok, null
         )
 
         binding.carbs2.setParams(
             savedInstanceState?.getDouble("carbs2")
-                ?: 0.0, 0.0, maxCarbs, 1.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher
+                ?: 0.0, 0.0, maxCarbs, 1.0, DecimalFormat("0"), false, binding.okcancel.ok, null
         )
 
         binding.carbsInput.setParams(
             savedInstanceState?.getDouble("carbs2")
-                ?: 0.0, 0.0, maxCarbs, 1.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher
+                ?: 0.0, 0.0, maxCarbs, 1.0, DecimalFormat("0"), false, binding.okcancel.ok, null
         )
 
         binding.carbTimeInput.setParams(
@@ -284,9 +289,15 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     c.setSelectAllOnFocus(true)
                     val existingListener = c.onFocusChangeListener
                     c.setOnFocusChangeListener { v, hasFocus ->
-                        existingListener?.onFocusChange(v, hasFocus)
                         if (hasFocus && v is android.widget.EditText) {
+                            existingListener?.onFocusChange(v, true)
                             v.post { v.selectAll() }
+                        } else if (!hasFocus && v is android.widget.EditText) {
+                            val raw = v.text?.toString()?.trim() ?: ""
+                            if (raw.isNotEmpty() && raw != "-" && raw != ".") {
+                                existingListener?.onFocusChange(v, false)
+                            }
+                            validateInputs()
                         }
                     }
                     c.setOnClickListener { v ->
@@ -423,8 +434,12 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         }
 
         //validate input for percentage
-        if (binding.correctionInput.value.toInt() > MAX_PERCENTAGE) {
+        val pct = binding.correctionInput.value
+        if (pct > MAX_PERCENTAGE) {
             binding.correctionInput.value = MAX_PERCENTAGE
+            ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+        } else if (pct < MIN_PERCENTAGE) {
+            binding.correctionInput.value = MIN_PERCENTAGE
             ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
         }
 
