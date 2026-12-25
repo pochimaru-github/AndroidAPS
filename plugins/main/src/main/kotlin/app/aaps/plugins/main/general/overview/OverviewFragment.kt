@@ -2357,9 +2357,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#757575"))
                     )
                 }
+            }
+        }
     }
 
     private fun processAps() {
+
         val mode = loop.runningMode
         runOnUiThread {
             _binding?.let { b ->
