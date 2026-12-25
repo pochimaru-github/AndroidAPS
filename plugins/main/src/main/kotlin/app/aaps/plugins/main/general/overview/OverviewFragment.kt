@@ -533,7 +533,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
                     }
                     setPadding(rh.dpToPx(12), 0, rh.dpToPx(6), 0)
-                    layoutParams = android.widget.LinearLayout.LayoutParams(0, rh.dpToPx(42), 1f)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, rh.dpToPx(40), 1f)
                 }
                 val searchIcon = android.widget.ImageView(ctx).apply {
                     setImageResource(android.R.drawable.ic_menu_search)
@@ -546,10 +546,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     hint = "Search templates..."
                     setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
                     setTextColor(android.graphics.Color.WHITE)
-                    textSize = 14f
+                    textSize = 15f
                     isSingleLine = true
                     background = null
-                    setPadding(0, rh.dpToPx(8), 0, rh.dpToPx(8))
+                    setPadding(0, rh.dpToPx(6), 0, rh.dpToPx(6))
                     layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 val clearBtn = android.widget.TextView(ctx).apply {
@@ -557,7 +557,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
                     textSize = 15f
                     gravity = android.view.Gravity.CENTER
-                    layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(32), rh.dpToPx(32))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(34), rh.dpToPx(34))
                     visibility = View.GONE
                     setOnClickListener { searchBox.setText("") }
                 }
@@ -568,18 +568,18 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val newBtn = android.widget.TextView(ctx).apply {
                     text = "+ NEW"
                     setTextColor(android.graphics.Color.WHITE)
-                    textSize = 12f
+                    textSize = 13.5f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
                     background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(android.graphics.Color.argb(65, 41, 182, 246))
                         setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
-                        cornerRadius = rh.dpToPx(6).toFloat()
+                        cornerRadius = rh.dpToPx(8).toFloat()
                     }
-                    setPadding(rh.dpToPx(10), rh.dpToPx(3), rh.dpToPx(10), rh.dpToPx(3))
+                    setPadding(rh.dpToPx(14), 0, rh.dpToPx(14), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
+                        rh.dpToPx(40)
                     ).apply { marginStart = rh.dpToPx(8) }
                     setOnClickListener {
                         try {
