@@ -631,16 +631,26 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
                 val totalSummaryTv = TextView(ctx).apply {
                     text = "0g"
-                    textSize = 15f
+                    textSize = 17f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor("#29B6F6"))
-                    gravity = android.view.Gravity.END
+                    gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+                    maxLines = 1
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         0,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f
-                    )
+                    ).apply {
+                        marginStart = (8 * density).toInt()
+                    }
                 }
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    totalSummaryTv,
+                    11,
+                    17,
+                    1,
+                    android.util.TypedValue.COMPLEX_UNIT_SP
+                )
                 totalCard.addView(totalLabelTv)
                 totalCard.addView(totalSummaryTv)
 
@@ -656,10 +666,32 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         .filter { checkedItems.getOrElse(it) { false } && qwList[it].useEcarbs() == 0 }
                         .sumOf { qwList[it].carbs2() }
                     val grandTotal = totalCarbs + totalECarbs
-                    totalSummaryTv.text = if (totalECarbs > 0) {
-                        "${grandTotal}g（Carbs${totalCarbs}g+eCarbs${totalECarbs}g）"
+                    if (totalECarbs > 0) {
+                        val mainPart = "${grandTotal}g"
+                        val detailPart = "（Carbs${totalCarbs}g+eCarbs${totalECarbs}g）"
+                        val span = android.text.SpannableStringBuilder(mainPart + detailPart).apply {
+                            setSpan(
+                                android.text.style.RelativeSizeSpan(0.75f),
+                                mainPart.length,
+                                length,
+                                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                            )
+                            setSpan(
+                                android.text.style.StyleSpan(android.graphics.Typeface.NORMAL),
+                                mainPart.length,
+                                length,
+                                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                            )
+                            setSpan(
+                                android.text.style.ForegroundColorSpan(Color.parseColor("#B0BEC5")),
+                                mainPart.length,
+                                length,
+                                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                            )
+                        }
+                        totalSummaryTv.text = span
                     } else {
-                        "${totalCarbs}g"
+                        totalSummaryTv.text = "${totalCarbs}g"
                     }
                 }
 
