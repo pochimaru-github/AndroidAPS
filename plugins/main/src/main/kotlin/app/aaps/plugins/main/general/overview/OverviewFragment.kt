@@ -48,6 +48,7 @@ import app.aaps.core.interfaces.rx.events.EventNewNotification
 import app.aaps.core.interfaces.rx.events.EventNewOpenLoopNotification
 import app.aaps.core.interfaces.rx.events.EventPreferenceChange
 import app.aaps.core.interfaces.rx.events.EventPumpStatusChanged
+import app.aaps.core.interfaces.rx.events.EventQuickWizardChange
 import app.aaps.core.interfaces.rx.events.EventRefreshOverview
 import app.aaps.core.interfaces.rx.events.EventRunningModeChange
 import app.aaps.core.interfaces.rx.events.EventScale
@@ -507,73 +508,96 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             b.buttonsLayout.carbsButton.id -> uiInteraction.runCarbsDialog(childFragmentManager)
             b.buttonsLayout.wizardButton.id -> uiInteraction.runWizardDialog(childFragmentManager)
             b.buttonsLayout.quickWizardButton.id -> {
-                val qwList = quickWizard.list()
                 val ctx = context ?: return
-                if (qwList.isEmpty()) {
-                    ToastUtils.warnToast(ctx, "No QuickWizard templates registered")
-                } else {
-                    val checkedItems = BooleanArray(qwList.size)
-                    val visibleIndices = ArrayList<Int>(qwList.indices.toList())
+                var qwList = quickWizard.list()
+                var checkedItems = BooleanArray(qwList.size)
+                val visibleIndices = ArrayList<Int>(qwList.indices.toList())
 
-                    val container = android.widget.LinearLayout(ctx).apply {
-                        orientation = android.widget.LinearLayout.VERTICAL
-                        setPadding(rh.dpToPx(16), rh.dpToPx(8), rh.dpToPx(16), 0)
+                val container = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setPadding(rh.dpToPx(16), rh.dpToPx(8), rh.dpToPx(16), 0)
+                }
+                val topRow = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = rh.dpToPx(6) }
+                }
+                val searchBar = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#1E242B"))
+                        cornerRadius = rh.dpToPx(8).toFloat()
+                        setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
                     }
-                    val searchBar = android.widget.LinearLayout(ctx).apply {
-                        orientation = android.widget.LinearLayout.HORIZONTAL
-                        gravity = android.view.Gravity.CENTER_VERTICAL
-                        background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(android.graphics.Color.parseColor("#1E242B"))
-                            cornerRadius = rh.dpToPx(8).toFloat()
-                            setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
-                        }
-                        setPadding(rh.dpToPx(12), 0, rh.dpToPx(6), 0)
-                        layoutParams = android.widget.LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            rh.dpToPx(40)
-                        ).apply {
-                            bottomMargin = rh.dpToPx(6)
-                        }
+                    setPadding(rh.dpToPx(12), 0, rh.dpToPx(6), 0)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, rh.dpToPx(40), 1f)
+                }
+                val searchIcon = android.widget.ImageView(ctx).apply {
+                    setImageResource(android.R.drawable.ic_menu_search)
+                    setColorFilter(android.graphics.Color.parseColor("#8899A6"))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(18), rh.dpToPx(18)).apply {
+                        marginEnd = rh.dpToPx(8)
                     }
-                    val searchIcon = android.widget.ImageView(ctx).apply {
-                        setImageResource(android.R.drawable.ic_menu_search)
-                        setColorFilter(android.graphics.Color.parseColor("#8899A6"))
-                        layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(18), rh.dpToPx(18)).apply {
-                            marginEnd = rh.dpToPx(8)
-                        }
-                    }
-                    val searchBox = android.widget.EditText(ctx).apply {
-                        hint = "Search templates..."
-                        setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
-                        setTextColor(android.graphics.Color.WHITE)
-                        textSize = 14f
-                        isSingleLine = true
-                        background = null
-                        setPadding(0, rh.dpToPx(8), 0, rh.dpToPx(8))
-                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    }
-                    val clearBtn = android.widget.TextView(ctx).apply {
-                        text = "✕"
-                        setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
-                        textSize = 15f
-                        gravity = android.view.Gravity.CENTER
-                        layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(32), rh.dpToPx(32))
-                        visibility = View.GONE
-                        setOnClickListener { searchBox.setText("") }
-                    }
-                    searchBar.addView(searchIcon)
-                    searchBar.addView(searchBox)
-                    searchBar.addView(clearBtn)
+                }
+                val searchBox = android.widget.EditText(ctx).apply {
+                    hint = "Search templates..."
+                    setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
+                    setTextColor(android.graphics.Color.WHITE)
+                    textSize = 14f
+                    isSingleLine = true
+                    background = null
+                    setPadding(0, rh.dpToPx(8), 0, rh.dpToPx(8))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val clearBtn = android.widget.TextView(ctx).apply {
+                    text = "✕"
+                    setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
+                    textSize = 15f
+                    gravity = android.view.Gravity.CENTER
+                    layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(32), rh.dpToPx(32))
+                    visibility = View.GONE
+                    setOnClickListener { searchBox.setText("") }
+                }
+                searchBar.addView(searchIcon)
+                searchBar.addView(searchBox)
+                searchBar.addView(clearBtn)
 
-                    val listView = android.widget.ListView(ctx).apply {
-                        choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
-                        layoutParams = android.widget.LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            rh.dpToPx(280)
-                        )
+                val newBtn = android.widget.TextView(ctx).apply {
+                    text = "+ NEW"
+                    setTextColor(android.graphics.Color.WHITE)
+                    textSize = 13f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    gravity = android.view.Gravity.CENTER
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#1976D2"))
+                        cornerRadius = rh.dpToPx(8).toFloat()
                     }
-                    container.addView(searchBar)
-                    container.addView(listView)
+                    setPadding(rh.dpToPx(12), 0, rh.dpToPx(12), 0)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        rh.dpToPx(40)
+                    ).apply { marginStart = rh.dpToPx(8) }
+                    setOnClickListener {
+                        app.aaps.core.ui.dialogs.EditQuickWizardDialog()
+                            .show(childFragmentManager, "EditQuickWizardDialog")
+                    }
+                }
+                topRow.addView(searchBar)
+                topRow.addView(newBtn)
+
+                val listView = android.widget.ListView(ctx).apply {
+                    choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        rh.dpToPx(280)
+                    )
+                }
+                container.addView(topRow)
+                container.addView(listView)
 
                     var dialogRef: androidx.appcompat.app.AlertDialog? = null
                     fun updateDialogTitle() {
@@ -640,30 +664,47 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                     refreshFilteredList("")
 
-                    val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
-                        .setTitle("QuickWizard [Total: 0g]")
-                        .setView(container)
-                        .setPositiveButton("OK") { _, _ ->
-                            val selectedEntries = qwList.indices
-                                .filter { checkedItems[it] }
-                                .map { qwList[it] }
-                            if (selectedEntries.isEmpty()) return@setPositiveButton
-
-                            val totalCarbs = selectedEntries.sumOf {
-                                it.carbs() + (if (it.useEcarbs() == 0) it.carbs2() else 0)
-                            }
-                            val combinedNotes = selectedEntries
-                                .map { it.buttonText().trim() }
-                                .filter { it.isNotEmpty() }
-                                .joinToString(" + ")
-
-                            uiInteraction.runWizardDialog(childFragmentManager, totalCarbs, combinedNotes)
+                val qwChangeSub = rxBus
+                    .toObservable(EventQuickWizardChange::class.java)
+                    .observeOn(aapsSchedulers.main)
+                    .subscribe({
+                        val oldCheckedMap = qwList.indices
+                            .filter { checkedItems.getOrElse(it) { false } }
+                            .associate { qwList[it].buttonText() to true }
+                        qwList = quickWizard.list()
+                        checkedItems = BooleanArray(qwList.size) { idx ->
+                            oldCheckedMap[qwList[idx].buttonText()] == true
                         }
-                        .setNegativeButton("Cancel", null)
-                        .create()
-                    dialogRef = dialog
-                    dialog.show()
-                }
+                        refreshFilteredList(searchBox.text?.toString() ?: "")
+                        updateDialogTitle()
+                    }, fabricPrivacy::logException)
+
+                refreshFilteredList("")
+
+                val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
+                    .setTitle("QuickWizard [Total: 0g]")
+                    .setView(container)
+                    .setPositiveButton("OK") { _, _ ->
+                        val selectedEntries = qwList.indices
+                            .filter { checkedItems.getOrElse(it) { false } }
+                            .map { qwList[it] }
+                        if (selectedEntries.isEmpty()) return@setPositiveButton
+
+                        val totalCarbs = selectedEntries.sumOf {
+                            it.carbs() + (if (it.useEcarbs() == 0) it.carbs2() else 0)
+                        }
+                        val combinedNotes = selectedEntries
+                            .map { it.buttonText().trim() }
+                            .filter { it.isNotEmpty() }
+                            .joinToString(" + ")
+
+                        uiInteraction.runWizardDialog(childFragmentManager, totalCarbs, combinedNotes)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .setOnDismissListener { qwChangeSub.dispose() }
+                    .create()
+                dialogRef = dialog
+                dialog.show()
             }
         }
     }
