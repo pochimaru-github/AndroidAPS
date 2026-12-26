@@ -130,14 +130,14 @@
 ### ⑥ QuickWizard 編集＆一覧連携・HOME画面ボタン制御仕様（`MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt` / `OverviewFragment.kt`）
 * **QuickWizard 編集ダイアログ＆時間ピッカー（`MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt`）**：
   * **タップ全選択＆直入力保存**：`carbs`・`eCarbs`・`duration`・`time`・`correctionInput` の各 `EditText` でタップ時に全選択し、キーボードフォーカスを外さずに `OK` を押した場合も入力中の数値を直接読み取って保存する。
-  * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合は空欄にする。
-    *   **修正割合（`correctionInput`）範囲外即時リセット**：キーボード確定キー（`Done` / `Enter`）押下時、またはフォーカス喪失時に `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`ToastUtils.warnToast`）を表示する。
-*   **QuickWizard 一覧検索バー・タイトル表示＆計算画面連携（`OverviewFragment.kt`）**：
-    *   **検索バーUI統一**：Preference 画面と同一の角丸ダークカード検索バー（左端に虫眼鏡アイコン `ic_menu_search`、その右側にカーソル配置の `EditText`・英語ヒント `Search templates...`、入力時に右端 `✕` クリアボタン表示）を採用。
-    *   **2行改行表示**：eCarbs 有効項目を含む選択時はタイトルを `QuickWizard [Total: ○g\n(Carbs ○g + eCarbs ○g)]` の2行構成とし、画面幅による右端の見切れを防止。
-    *   **合算 Total 引き継ぎ**：`OK` 確定時は選択項目の通常 `carbs()` に加え、eCarbs 有効時（`useEcarbs() == 0`）の `carbs2()` も合算した合計値を `runWizardDialog`（Bolus wizard）へ引き継ぐ。
-*   **HOME画面 `CALIBRATION` ボタンの静的無効化（`OverviewFragment.kt`）**：
-    *   MDI 運用で不要な `CALIBRATION` ボタンは `isEnabled = false` / `isClickable = false` に加え、押下ステートから抽出した静止ドローアブルに `PorterDuffColorFilter`（暗転）と `#757575` の文字・アイコン色を適用することで、タブ切替時などの押し込みアニメーションを完全に停止し、他画面の無効ボタンと統一された外観を維持する。
+  * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合はキーボード確定時・フォーカス喪失時ともに即時空欄にする。
+  * **修正割合（`correctionInput`）範囲外即時リセット**：入力途中の `NumberPicker` 標準オレンジ枠・`OK` 非表示を正常時背景で抑止し、キーボード確定キー（`Done` / `Enter`）押下時、またはフォーカス喪失時に `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`ToastUtils.warnToast`）を表示する。
+* **QuickWizard 一覧検索バー・`Total` 欄・`+ NEW` ボタン＆計算画面連携（`OverviewFragment.kt`）**：
+  * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、一回りコンパクト化した `+ NEW` ボタン（高さ `32dp`・文字サイズ `11.5f`）を配置。
+  * **`Total` カード視認性拡大＆1行自動縮小**：一覧下部に角丸ダークカードの `Total` 欄（高さ `48dp`・左ラベル `Total` `16f`・右数値最大 `22sp`）を配置し、eCarbs 有効項目を含む選択時は合計値（水色・太字）と内訳 `(Carbs ○g + eCarbs ○g)`（ライトグレー・小さめ）を `SpannableString` で色分け表示したうえ、長い文字列でも2行に折り返さず1行のまま自動縮小（AutoSize）で収める。
+  * **合算 Total 引き継ぎ**：`OK` 確定時は選択項目の通常 `carbs()` に加え、eCarbs 有効時（`useEcarbs() == 0`）の `carbs2()` も合算した合計値を `runWizardDialog`（Bolus wizard）へ引き継ぐ。
+* **HOME画面 `CALIBRATION` ボタンの静的無効化（`OverviewFragment.kt`）**：
+  * MDI 運用で不要な `CALIBRATION` ボタンは `isEnabled = false` / `isClickable = false` に加え、押下ステートから抽出した静止ドローアブルに `PorterDuffColorFilter`（暗転）と `#757575` の文字・アイコン色を適用することで、タブ切替時などの押し込みアニメーションを完全に停止し、他画面の無効ボタンと統一された外観を維持する。
 
 ---
 
