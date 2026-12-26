@@ -69,11 +69,10 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         return binding.root
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         (arguments ?: savedInstanceState)?.let { bundle ->
             position = bundle.getInt("position", -1)
         }
-        val entry = if (position == -1) quickWizard.newEmptyItem() else quickWizard[position]
+        var entry = if (position == -1) quickWizard.newEmptyItem() else quickWizard[position]
         if (preferences.get(BooleanKey.WearControl)) {
             binding.devicePhoneCheckbox.visibility = View.VISIBLE
             binding.deviceWatchCheckbox.visibility = View.VISIBLE
@@ -211,6 +210,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 val spacer = View(requireContext()).apply {
                     layoutParams = android.widget.LinearLayout.LayoutParams(0, 0, 1f)
                 }
+                var duplicateBtnRef: View? = null
                 val deleteBtn = com.google.android.material.button.MaterialButton(
                     requireContext(),
                     null,
@@ -223,7 +223,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        marginEnd = (8 * resources.displayMetrics.density).toInt()
+                        marginEnd = (4 * resources.displayMetrics.density).toInt()
                     }
                     layoutParams = lp
                     setOnClickListener {
@@ -244,12 +244,43 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         )
                     }
                 }
+                val duplicateBtn = com.google.android.material.button.MaterialButton(
+                    requireContext(),
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle
+                ).apply {
+                    text = "DUPLICATE"
+                    setTextColor(binding.okcancel.cancel.currentTextColor)
+                    strokeWidth = 0
+                    val lp = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginEnd = (4 * resources.displayMetrics.density).toInt()
+                    }
+                    layoutParams = lp
+                    setOnClickListener {
+                        position = -1
+                        entry = quickWizard.newEmptyItem()
+                        val curName = binding.buttonEdit.text.toString().trim()
+                        val copyName = if (curName.isNotEmpty()) "$curName Copy" else "Copy"
+                        binding.buttonEdit.setText(copyName)
+                        binding.buttonEdit.requestFocus()
+                        binding.buttonEdit.post { binding.buttonEdit.selectAll() }
+                        deleteBtn.visibility = View.GONE
+                        duplicateBtnRef?.visibility = View.GONE
+                        ToastUtils.okToast(ctx, "Duplicated template")
+                    }
+                }
+                duplicateBtnRef = duplicateBtn
                 val okIdx = btnRow.indexOfChild(binding.okcancel.ok)
                 if (okIdx >= 0) {
                     btnRow.addView(spacer, okIdx)
-                    btnRow.addView(deleteBtn, okIdx + 1)
+                    btnRow.addView(duplicateBtn, okIdx + 1)
+                    btnRow.addView(deleteBtn, okIdx + 2)
                 } else {
                     btnRow.addView(spacer)
+                    btnRow.addView(duplicateBtn)
                     btnRow.addView(deleteBtn)
                 }
             }
