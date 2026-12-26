@@ -813,8 +813,50 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
                 childFragmentManager.registerFragmentLifecycleCallbacks(fmLifecycleCb, false)
 
+                val qwTitleRow = android.widget.LinearLayout(ctx).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(rh.dpToPx(24), rh.dpToPx(18), rh.dpToPx(18), rh.dpToPx(4))
+                    val titleTv = TextView(ctx).apply {
+                        text = "QuickWizard"
+                        textSize = 20f
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    val infoBtn = android.widget.LinearLayout(ctx).apply {
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6))
+                        contentDescription = "QuickWizard Help"
+                        isClickable = true
+                        isFocusable = true
+                        addView(
+                            android.widget.ImageView(ctx).apply {
+                                setImageDrawable(OverviewMenusImpl.createCrispInfoIconDrawable(titleTv.currentTextColor, rh.dpToPx(1.5f).toFloat()))
+                                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                            },
+                            android.widget.LinearLayout.LayoutParams(rh.dpToPx(20), rh.dpToPx(20))
+                        )
+                        setOnClickListener {
+                            val helpHtml = """
+                                <b>【QuickWizard 一覧の使い方】</b><br/><br/>
+                                ・<b>タップ（選択）</b>：チェックを入れた項目の糖質量（Carbs / eCarbs）が下部の <b>Total</b> に自動合算され、<b>OK</b> を押すとボーラス計算画面へ引き継がれます。<br/>
+                                ・<b>長押し（編集・複製・削除）</b>：登録済みテンプレートを長押しすると編集画面が開き、数値の変更・<b>DUPLICATE</b>（複製）・<b>DELETE</b>（削除）が行えます。<br/>
+                                ・<b>検索バー</b>：テンプレート名や糖質量で素早く絞り込めます。<br/>
+                                ・<b>+ NEW</b>：新しい食事テンプレートを新規登録します。
+                            """.trimIndent()
+                            androidx.appcompat.app.AlertDialog.Builder(ctx)
+                                .setTitle("QuickWizard ガイド")
+                                .setMessage(app.aaps.core.utils.HtmlHelper.fromHtml(helpHtml))
+                                .setPositiveButton("Close", null)
+                                .show()
+                        }
+                    }
+                    addView(titleTv)
+                    addView(infoBtn)
+                }
+
                 val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
-                    .setTitle("QuickWizard")
+                    .setCustomTitle(qwTitleRow)
                     .setView(container)
                     .setPositiveButton("OK") { _, _ ->
                         val selectedEntries = qwList.indices
