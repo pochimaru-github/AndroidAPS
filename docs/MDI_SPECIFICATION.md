@@ -121,6 +121,9 @@
 *   **メニュー遷移・画面ロック＆起動安定化仕様（`MainActivity.kt` / `HistoryBrowseActivity.kt` / `AndroidManifest.xml`）**：
     *   `Treatments` および `History Browser`（`nav_historybrowser`）は、有効な Profile が未設定（`profileFunction.getProfile() == null`）の期間は `onMenuOpened` にて自動的に無効化（タップ不可）され、SetupWizard 完了・Profile 有効化後に操作可能となる。
     * `History Browser` は `AndroidManifest.xml` へのフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` 正規登録に加え、`HistoryBrowseActivity.kt` 内の `currentWindowMetrics` 削除、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード（`getOrNull`）、`onResume` 時の即時 `updateGUI` 描画、天井赤線（`addRunningModes`）＆緑点二重描画（`addBucketedData`）削除、`24h` 選択時の `00:00〜24:00` 固定・時間幅切替時の時刻維持、および `GraphData.kt` での DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時インスリン種類＆内訳トースト一括表示、メイングラフの二重▲抑止を維持した条件分岐）・カスタマイズ TIR（`mdi_graph_prefs`）反映により、Profile 有効化後の正常起動と確実なデータ表示を担保している。
+
+---
+
 ### ⑥ QuickWizard 編集＆一覧連携・HOME画面ボタン制御仕様（`MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt` / `OverviewFragment.kt`）
 * **QuickWizard 編集ダイアログ＆時間ピッカー（`MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt`）**：
   * **タップ全選択＆直入力保存**：`carbs`・`eCarbs`・`duration`・`time`・`correctionInput` の各 `EditText` でタップ時に全選択し、キーボードフォーカスを外さずに `OK` を押した場合も入力中の数値を直接読み取って保存する。
