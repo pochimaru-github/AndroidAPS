@@ -299,18 +299,18 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 if (c is android.widget.EditText) {
                     c.setSelectAllOnFocus(true)
                     if (pickerView === binding.correctionInput) {
+                        val normalBg = c.background?.constantState?.newDrawable()?.mutate()
                         c.addTextChangedListener(object : TextWatcher {
                             override fun afterTextChanged(s: Editable?) {
                                 val raw = s?.toString()?.trim() ?: ""
+                                if (normalBg != null) {
+                                    c.background = normalBg.constantState?.newDrawable()?.mutate()
+                                }
+                                binding.okcancel.ok.visibility = View.VISIBLE
                                 if (raw.isEmpty() || raw == "-" || raw == ".") return
                                 val typed = SafeParse.stringToDouble(raw)
                                 if (typed in MIN_PERCENTAGE..MAX_PERCENTAGE) {
                                     binding.correctionInput.currentValue = typed
-                                    binding.okcancel.ok.visibility = View.VISIBLE
-                                } else {
-                                    // 入力途中はオレンジ枠にせず OK ボタンのみ維持し、確定時に判定する
-                                    c.background?.clearColorFilter()
-                                    binding.okcancel.ok.visibility = View.VISIBLE
                                 }
                             }
                             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -480,14 +480,14 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         val raw = v.text?.toString()?.trim() ?: ""
         if (pickerView === binding.correctionInput) {
             val typed = if (raw.isEmpty() || raw == "-" || raw == ".") 0.0 else SafeParse.stringToDouble(raw)
-            v.background?.clearColorFilter()
             if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
                 binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
                 binding.correctionInput.value = DEFAULT_PERCENTAGE
-                v.setText(DEFAULT_PERCENTAGE.toInt().toString())
+                val defaultStr = DEFAULT_PERCENTAGE.toInt().toString()
+                v.setText(defaultStr)
+                v.setSelection(defaultStr.length)
                 v.post {
-                    v.background?.clearColorFilter()
-                    v.setText(DEFAULT_PERCENTAGE.toInt().toString())
+                    v.setText(defaultStr)
                     binding.okcancel.ok.visibility = View.VISIBLE
                 }
                 val toastCtx = activity ?: context ?: ctx
@@ -495,7 +495,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             } else {
                 binding.correctionInput.currentValue = typed
                 binding.correctionInput.value = typed
-                v.setText(typed.toInt().toString())
+                val validStr = typed.toInt().toString()
+                v.setText(validStr)
+                v.setSelection(validStr.length)
                 binding.okcancel.ok.visibility = View.VISIBLE
             }
         } else if (pickerView === binding.time) {
@@ -505,12 +507,13 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 binding.time.value = 0.0
                 v.setText("")
                 v.post { v.setText("") }
-                ToastUtils.warnToast(context ?: ctx, app.aaps.core.ui.R.string.constraint_applied)
+                ToastUtils.warnToast(activity ?: context ?: ctx, app.aaps.core.ui.R.string.constraint_applied)
             } else {
                 binding.time.currentValue = typed
                 binding.time.value = typed
                 val display = if (typed == 0.0) "" else typed.toInt().toString()
                 v.setText(display)
+                if (display.isNotEmpty()) v.setSelection(display.length)
                 v.post { v.setText(display) }
             }
         } else if (pickerView is app.aaps.core.ui.elements.NumberPicker) {
