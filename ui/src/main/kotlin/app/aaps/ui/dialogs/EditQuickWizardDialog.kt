@@ -565,7 +565,6 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
                     if (pickerView === binding.correctionInput || pickerView === binding.time) {
                         c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                        c.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED)
                         val handleConfirm: (android.widget.EditText) -> Boolean = { editText ->
                             skipNextBlurCommit = true
                             commitPickerInput(editText, pickerView)
@@ -575,26 +574,18 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             true
                         }
                         c.setOnEditorActionListener { v, actionId, event ->
-                            val isConfirm = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                            val isEnterKey = event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+                            val isConfirmAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
-                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
-                                (event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER))
-                            if (isConfirm && v is android.widget.EditText) {
-                                handleConfirm(v)
-                            } else {
-                                false
-                            }
-                        }
-                        c.setOnKeyListener { v, keyCode, event ->
-                            if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
-                                v is android.widget.EditText
-                            ) {
-                                if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
+                            if ((isConfirmAction || isEnterKey) && v is android.widget.EditText) {
+                                if (event == null || event.action == android.view.KeyEvent.ACTION_UP || event.action == android.view.KeyEvent.ACTION_DOWN) {
                                     handleConfirm(v)
+                                } else {
+                                    true
                                 }
-                                true
                             } else {
                                 false
                             }
@@ -614,11 +605,22 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
         binding.correctionInput.value = entry.percentage().toDouble()
         binding.correctionInput.setOnValueChangedListener {
-            val cur = binding.correctionInput.value
-            if (cur > MAX_PERCENTAGE) {
-                binding.correctionInput.value = MAX_PERCENTAGE
-            } else if (cur < MIN_PERCENTAGE) {
-                binding.correctionInput.value = MIN_PERCENTAGE
+            var innerEt: android.widget.EditText? = null
+            fun findEt(vg: ViewGroup) {
+                for (i in 0 until vg.childCount) {
+                    val ch = vg.getChildAt(i)
+                    if (ch is android.widget.EditText) { innerEt = ch; return }
+                    else if (ch is ViewGroup) findEt(ch)
+                }
+            }
+            findEt(binding.correctionInput)
+            if (innerEt?.hasFocus() != true) {
+                val cur = binding.correctionInput.value
+                if (cur > MAX_PERCENTAGE) {
+                    binding.correctionInput.value = MAX_PERCENTAGE
+                } else if (cur < MIN_PERCENTAGE) {
+                    binding.correctionInput.value = MIN_PERCENTAGE
+                }
             }
         }
 
