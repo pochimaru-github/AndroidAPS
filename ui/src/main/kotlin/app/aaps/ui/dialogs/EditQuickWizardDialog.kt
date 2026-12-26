@@ -517,6 +517,18 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             }
         }
 
+        fun clearInputLayoutError(vg: ViewGroup) {
+            for (i in 0 until vg.childCount) {
+                val ch = vg.getChildAt(i)
+                if (ch is com.google.android.material.textfield.TextInputLayout) {
+                    ch.error = null
+                    ch.isErrorEnabled = false
+                } else if (ch is ViewGroup) {
+                    clearInputLayoutError(ch)
+                }
+            }
+        }
+
         fun applySelectAllOnTap(pickerView: ViewGroup) {
             for (i in 0 until pickerView.childCount) {
                 val c = pickerView.getChildAt(i)
