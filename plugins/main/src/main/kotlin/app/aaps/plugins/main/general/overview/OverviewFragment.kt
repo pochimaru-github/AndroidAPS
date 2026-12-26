@@ -185,7 +185,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val infoBtn = android.widget.LinearLayout(requireContext()).apply {
                     tag = "mdi_header_info_btn"
                     gravity = android.view.Gravity.CENTER
-                    setPadding(rh.dpToPx(8), rh.dpToPx(4), rh.dpToPx(8), rh.dpToPx(4))
+                    setPadding(rh.dpToPx(6), rh.dpToPx(2), rh.dpToPx(4), rh.dpToPx(2))
                     contentDescription = "Header Status Help"
                     isClickable = true
                     isFocusable = true
@@ -218,27 +218,27 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                        startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                        topMargin = rh.dpToPx(2)
-                        marginStart = rh.dpToPx(4)
+                        topToTop = binding.infoLayout.version.id
+                        bottomToBottom = binding.infoLayout.version.id
+                        endToStart = binding.infoLayout.version.id
+                        marginEnd = rh.dpToPx(4)
                     }
                     is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_START)
-                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
-                        topMargin = rh.dpToPx(2)
-                        marginStart = rh.dpToPx(4)
+                        addRule(android.widget.RelativeLayout.LEFT_OF, binding.infoLayout.version.id)
+                        addRule(android.widget.RelativeLayout.ALIGN_TOP, binding.infoLayout.version.id)
+                        addRule(android.widget.RelativeLayout.ALIGN_BOTTOM, binding.infoLayout.version.id)
+                        marginEnd = rh.dpToPx(4)
                     }
                     else -> android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        gravity = android.view.Gravity.START or android.view.Gravity.TOP
+                        gravity = android.view.Gravity.END or android.view.Gravity.TOP
                         topMargin = rh.dpToPx(2)
-                        marginStart = rh.dpToPx(4)
+                        marginEnd = rh.dpToPx(96)
                     }
                 }
                 rootHost.addView(infoBtn, lp)
