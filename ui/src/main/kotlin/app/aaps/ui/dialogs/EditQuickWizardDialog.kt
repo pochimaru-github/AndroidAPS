@@ -75,6 +75,84 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             position = bundle.getInt("position", -1)
         }
         var entry = if (position == -1) quickWizard.newEmptyItem() else quickWizard[position]
+
+        (view as? ViewGroup)?.let { rootVg ->
+            fun findTitleTextView(vg: ViewGroup): android.widget.TextView? {
+                for (i in 0 until vg.childCount) {
+                    val child = vg.getChildAt(i)
+                    if (child is android.widget.TextView && child.text?.toString()?.contains("QuickWizard", ignoreCase = true) == true) {
+                        return child
+                    }
+                    if (child is ViewGroup) {
+                        findTitleTextView(child)?.let { return it }
+                    }
+                }
+                return null
+            }
+            val titleTv = findTitleTextView(rootVg)
+            val headerRow = titleTv?.parent as? ViewGroup
+            if (titleTv != null && headerRow != null) {
+                val iconColor = titleTv.currentTextColor
+                val density = resources.displayMetrics.density
+                val iconSizePx = (20 * density).toInt()
+                val infoDrawable = object : android.graphics.drawable.Drawable() {
+                    private val strokePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = iconColor
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeWidth = 1.5f * density
+                    }
+                    private val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = iconColor
+                        style = android.graphics.Paint.Style.FILL
+                    }
+                    override fun draw(canvas: android.graphics.Canvas) {
+                        val b = bounds
+                        val cx = b.exactCenterX()
+                        val cy = b.exactCenterY()
+                        val r = (minOf(b.width(), b.height()) / 2f) - strokePaint.strokeWidth
+                        if (r <= 0f) return
+                        canvas.drawCircle(cx, cy, r, strokePaint)
+                        canvas.drawCircle(cx, cy - r * 0.42f, r * 0.13f, fillPaint)
+                        val bw = r * 0.22f
+                        canvas.drawRect(cx - bw / 2f, cy - r * 0.12f, cx + bw / 2f, cy + r * 0.52f, fillPaint)
+                    }
+                    override fun setAlpha(alpha: Int) { strokePaint.alpha = alpha; fillPaint.alpha = alpha }
+                    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { strokePaint.colorFilter = colorFilter; fillPaint.colorFilter = colorFilter }
+                    @Deprecated("Deprecated in Java")
+                    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+                }
+                val infoBtn = android.widget.LinearLayout(requireContext()).apply {
+                    gravity = android.view.Gravity.CENTER
+                    setPadding((8 * density).toInt(), (6 * density).toInt(), (12 * density).toInt(), (6 * density).toInt())
+                    contentDescription = "QuickWizard Settings Help"
+                    isClickable = true
+                    isFocusable = true
+                    addView(
+                        android.widget.ImageView(requireContext()).apply {
+                            setImageDrawable(infoDrawable)
+                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        },
+                        android.widget.LinearLayout.LayoutParams(iconSizePx, iconSizePx)
+                    )
+                    setOnClickListener {
+                        val helpHtml = """
+                            <b>【QuickWizard テンプレート編集ガイド】</b><br/><br/>
+                            ・<b>基本入力</b>：テンプレート名・糖質量（Carbs）・補正割合（Corr：10〜200%、範囲外確定時は100%へ自動補正）を設定できます。各入力欄はタップで全選択されます。<br/>
+                            ・<b>Add eCarbs（遅延糖質）</b>：脂質・タンパク質が多い食事向けに、遅れて吸収される糖質と開始オフセット（分単位表示固定）を設定できます。<br/>
+                            ・<b>DUPLICATE（複製）</b>：既存テンプレート編集時、現在の設定を引き継いだまま新規作成モード（末尾に Copy 付与）へ切り替えます。<br/>
+                            ・<b>DELETE（削除）</b>：既存テンプレート編集時、確認ダイアログを経てテンプレートを削除します。
+                        """.trimIndent()
+                        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                            .setTitle("テンプレート設定 ガイド")
+                            .setMessage(androidx.core.text.HtmlCompat.fromHtml(helpHtml, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY))
+                            .setPositiveButton("Close", null)
+                            .show()
+                    }
+                }
+                headerRow.addView(infoBtn)
+            }
+        }
+
         if (preferences.get(BooleanKey.WearControl)) {
             binding.devicePhoneCheckbox.visibility = View.VISIBLE
             binding.deviceWatchCheckbox.visibility = View.VISIBLE
