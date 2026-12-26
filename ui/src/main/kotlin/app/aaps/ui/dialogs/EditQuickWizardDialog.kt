@@ -191,6 +191,51 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         }
         binding.okcancel.cancel.setOnClickListener { dismiss() }
 
+        if (position in 0 until quickWizard.size()) {
+            val btnRow = binding.okcancel.cancel.parent as? ViewGroup
+            if (btnRow != null) {
+                val deleteBtn = com.google.android.material.button.MaterialButton(
+                    requireContext(),
+                    null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle
+                ).apply {
+                    text = getString(app.aaps.core.ui.R.string.delete)
+                    setTextColor(binding.okcancel.cancel.currentTextColor)
+                    strokeWidth = 0
+                    val lp = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginEnd = (8 * resources.displayMetrics.density).toInt()
+                    }
+                    layoutParams = lp
+                    setOnClickListener {
+                        val act = activity ?: return@setOnClickListener
+                        val targetName = entry.buttonText().ifEmpty { binding.buttonEdit.text.toString().trim() }
+                        app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
+                            act,
+                            getString(app.aaps.core.ui.R.string.delete),
+                            "Delete template \"$targetName\"?",
+                            {
+                                if (position in 0 until quickWizard.size()) {
+                                    quickWizard.remove(position)
+                                    rxBus.send(EventQuickWizardChange())
+                                    ToastUtils.okToast(ctx, "Deleted $targetName")
+                                }
+                                dismiss()
+                            }
+                        )
+                    }
+                }
+                val cancelIdx = btnRow.indexOfChild(binding.okcancel.cancel)
+                if (cancelIdx >= 0) {
+                    btnRow.addView(deleteBtn, cancelIdx)
+                } else {
+                    btnRow.addView(deleteBtn, 0)
+                }
+            }
+        }
+
         binding.from.setOnClickListener {
             val clockFormat = if (DateFormat.is24HourFormat(context)) TimeFormat.CLOCK_24H else TimeFormat.CLOCK_12H
             val timePicker = MaterialTimePicker.Builder()
