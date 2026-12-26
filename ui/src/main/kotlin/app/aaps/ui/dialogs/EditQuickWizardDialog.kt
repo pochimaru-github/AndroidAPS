@@ -699,6 +699,66 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
         processCob()
         processIOB()
+
+        binding.correctionInput.post {
+            fun rebindCorrectionEditText(vg: ViewGroup) {
+                for (i in 0 until vg.childCount) {
+                    val c = vg.getChildAt(i)
+                    if (c is android.widget.EditText) {
+                        var skipBlur = false
+                        c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                        c.setOnFocusChangeListener { v, hasFocus ->
+                            if (hasFocus && v is android.widget.EditText) {
+                                v.post { v.selectAll() }
+                            } else if (!hasFocus && v is android.widget.EditText) {
+                                if (skipBlur) {
+                                    skipBlur = false
+                                } else {
+                                    commitPickerInput(v, binding.correctionInput)
+                                }
+                            }
+                        }
+                        val confirmAction: (android.widget.EditText) -> Boolean = { et ->
+                            skipBlur = true
+                            commitPickerInput(et, binding.correctionInput)
+                            val imm = androidx.core.content.ContextCompat.getSystemService(et.context, android.view.inputmethod.InputMethodManager::class.java)
+                            imm?.hideSoftInputFromWindow(et.windowToken, 0)
+                            et.clearFocus()
+                            true
+                        }
+                        c.setOnEditorActionListener { v, actionId, event ->
+                            val isEnter = event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+                            val isImeDone = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
+                            if ((isImeDone || isEnter) && v is android.widget.EditText) {
+                                confirmAction(v)
+                            } else {
+                                false
+                            }
+                        }
+                        c.setOnKeyListener { v, keyCode, event ->
+                            if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
+                                v is android.widget.EditText
+                            ) {
+                                if (event.action == android.view.KeyEvent.ACTION_UP) {
+                                    confirmAction(v)
+                                }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        return
+                    } else if (c is ViewGroup) {
+                        rebindCorrectionEditText(c)
+                    }
+                }
+            }
+            rebindCorrectionEditText(binding.correctionInput)
+        }
     }
 
     override fun onClick(v: View?) {
