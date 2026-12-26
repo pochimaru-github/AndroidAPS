@@ -468,7 +468,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
         binding.correctionInput.setParams(
             savedInstanceState?.getDouble("percentage")
-                ?: DEFAULT_PERCENTAGE, 0.0, MAX_PERCENTAGE, 5.0, DecimalFormat("0"), false, null, null
+                ?: DEFAULT_PERCENTAGE, -9999.0, 9999.0, 5.0, DecimalFormat("0"), false, null, null
         )
 
         binding.time.displayMinutesOnly = true
@@ -565,13 +565,13 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
                     if (pickerView === binding.correctionInput || pickerView === binding.time) {
                         c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                        c.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED)
                         val handleConfirm: (android.widget.EditText) -> Boolean = { editText ->
                             skipNextBlurCommit = true
                             commitPickerInput(editText, pickerView)
                             val imm = androidx.core.content.ContextCompat.getSystemService(editText.context, android.view.inputmethod.InputMethodManager::class.java)
                             imm?.hideSoftInputFromWindow(editText.windowToken, 0)
-                            binding.root.isFocusableInTouchMode = true
-                            binding.root.requestFocus()
+                            editText.clearFocus()
                             true
                         }
                         c.setOnEditorActionListener { v, actionId, event ->
@@ -582,11 +582,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                                 (event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER))
                             if (isConfirm && v is android.widget.EditText) {
-                                if (event == null || event.action == android.view.KeyEvent.ACTION_UP || event.action == android.view.KeyEvent.ACTION_DOWN) {
-                                    handleConfirm(v)
-                                } else {
-                                    true
-                                }
+                                handleConfirm(v)
                             } else {
                                 false
                             }
@@ -595,7 +591,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
                                 v is android.widget.EditText
                             ) {
-                                if (event.action == android.view.KeyEvent.ACTION_UP) {
+                                if (event.action == android.view.KeyEvent.ACTION_DOWN) {
                                     handleConfirm(v)
                                 }
                                 true
@@ -617,6 +613,14 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         }
 
         binding.correctionInput.value = entry.percentage().toDouble()
+        binding.correctionInput.setOnValueChangedListener {
+            val cur = binding.correctionInput.value
+            if (cur > MAX_PERCENTAGE) {
+                binding.correctionInput.value = MAX_PERCENTAGE
+            } else if (cur < MIN_PERCENTAGE) {
+                binding.correctionInput.value = MIN_PERCENTAGE
+            }
+        }
 
         applySelectAllOnTap(binding.carbsInput)
         applySelectAllOnTap(binding.carbs2)
