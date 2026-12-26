@@ -2760,7 +2760,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 b.buttonsLayout.wizardButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowWizardButton)).toVisibility()
                 b.buttonsLayout.cgmButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCgmButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCalibrationButton)).toVisibility()
-                val applyStaticDisabledStyle: (TextView) -> Unit = { btn ->
+                val applyStaticDisabledStyle: (TextView, String) -> Unit = { btn, iconHex ->
                     btn.isEnabled = false
                     btn.isClickable = false
                     btn.alpha = 1.0f
@@ -2776,11 +2776,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     btn.setTextColor(android.graphics.Color.parseColor("#757575"))
                     androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
                         btn,
-                        android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#757575"))
+                        android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(iconHex))
                     )
                 }
-                applyStaticDisabledStyle(b.buttonsLayout.treatmentButton)
-                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton)
+                applyStaticDisabledStyle(b.buttonsLayout.treatmentButton, "#555555")
+                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton, "#757575")
             }
         }
     }
