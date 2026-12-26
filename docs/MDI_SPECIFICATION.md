@@ -5,7 +5,7 @@
 
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
-| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ）、QuickWizard一覧表示＆検索バー＆項目長押し編集起動＆編集後即時リロード |
+| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準・終了予定時刻 `→ HH:mm` 表示］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ）、QuickWizard一覧表示＆検索バー＆項目長押し編集起動＆編集後即時リロード |
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・グラフ表示項目の説明ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
@@ -41,7 +41,7 @@
   * **縮尺ロジック**：山なり形状関数 `calcLongActingShape`（`sin` 上昇 → `cos` 減衰）を維持し、有効単位数 `10.0U` までは単位数に比例して高さが変化、`10.0U` 超過時は `maxOf(10.0, maxEffectiveUnits)` で自動圧縮（オートスケール）。ヘッダーには現在合計レート（`U/h`）を表示。
 * **追加型インスリン（水色IOB曲線・白色活性カーブ）＆カーボ曲線（`drawGraphOnUi()` 内・515〜610行目付近）**
   * **描画ベースライン**：すべて **`baseMinY = 40.0 mg/dL`** を底辺として描画。
-  * **水色 IOB 予測曲線（`futurePoints`）**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール **`maxOf(8.0, baseIob, overviewData.maxIobValueFound)`**（`8.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。
+  * **水色 IOB 予測曲線（`futurePoints`）＆終了予定時刻表示**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール **`maxOf(8.0, baseIob, overviewData.maxIobValueFound)`**（`8.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。また、`updateIobCob()` にて IOB が `0.005U` 超のときは有効ボーラスの最長作用終了時刻を算出し、ヘッダー IOB 欄に `○.○○ → HH:mm` 形式で効き終わり予定時刻を併記する（`0.00U` 時は数値のみ表示）。
   * **白色インスリン活性カーブ（`activitySeries`）**：水色IOB曲線の実際のピーク値（`peakIobVal`）と最大活性値（`maxAct`）から動的に比率を算出する `val maxActScale = if (peakIobVal > 0.0 && maxAct > 0.0) maxAct * (maxIobScale / peakIobVal) else maxOf(0.001, maxAct)` を採用し、単一投与・Mix複数投与・単位数増減のいずれの条件でも水色 IOB 曲線の頂点とピーク高さを常に一致させる。
   * **カーボ消化カーブ**：`maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })` により `10g` 基準＋超過時オートスケールで描画。
 * **数値ラベル・▲マーカー描画＆画面回転対応（`drawGraphOnUi()` 内・715〜870行目付近 / `GraphData.kt`）**
