@@ -271,7 +271,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     }
                 }
                 resetCorrText(binding.correctionInput)
-                ToastUtils.warnToast(activity ?: context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+                ToastUtils.warnToast(activity ?: context ?: ctx, "Correction must be between 10% and 200% (reset to 100%)")
                 return@setOnClickListener
             }
             val percentage = rawPercentage
@@ -721,7 +721,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     binding.okcancel.ok.visibility = View.VISIBLE
                 }
                 val toastCtx = activity ?: context ?: ctx
-                ToastUtils.warnToast(toastCtx, R.string.overview_edit_quickwizard_percentage_too_high)
+                ToastUtils.warnToast(toastCtx, "Correction must be between 10% and 200% (reset to 100%)")
             } else {
                 binding.correctionInput.currentValue = typed
                 binding.correctionInput.value = typed
@@ -812,7 +812,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         if (pct > MAX_PERCENTAGE) {
             binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
             binding.correctionInput.value = DEFAULT_PERCENTAGE
-            ToastUtils.warnToast(ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+            ToastUtils.warnToast(ctx, "Correction must be between 10% and 200% (reset to 100%)")
         }
     }
 
