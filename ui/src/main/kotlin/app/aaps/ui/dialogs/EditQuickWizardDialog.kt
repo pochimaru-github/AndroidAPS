@@ -259,6 +259,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 ?: DEFAULT_PERCENTAGE, 0.0, MAX_PERCENTAGE, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, null
         )
 
+        binding.time.displayMinutesOnly = true
         binding.time.setParams(
             savedInstanceState?.getDouble("time")
                 ?: 0.0, -7 * 24 * 60.0, 12 * 60.0, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, null
