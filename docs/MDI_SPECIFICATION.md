@@ -21,7 +21,7 @@
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・代表時刻の基準時刻一致（`maxOf`）・単一スレッド直列送信・削除済みデータの送信完全遮断 |
 | `ui/src/.../dialogs/OKDialog.kt` | **共通確認ダイアログ統一**：`showConfirmation` のボタンリソースを OS 標準（`android.R.string.cancel`）から AAPS アプリ内リソース（`R.string.ok` / `R.string.cancel`）へ統一し、全画面の確認ダイアログを CARBS 画面と同じ `CANCEL` / `OK` に統一 |
 | `ui/src/.../widgets/MinutesNumberPicker.kt` | **時間（分）ピッカー拡張**：他画面互換のデフォルト（`displayMinutesOnly = false`）を維持しつつ、フラグ有効時にフォーカス喪失・確定・`+`/`-`操作時も `1h` 形式へ変換せず分単位整数（`DecimalFormat("0")`）で表示する `displayMinutesOnly` オプションを追加 |
-| `plugins/main/.../dialogs/EditQuickWizardDialog.kt` | **QuickWizard 編集ダイアログ改善**：全数値欄のタップ全選択・直入力反映、eCarbs `Time offset` の分単位整数フォーマット固定（`displayMinutesOnly = true` による確定・`+`/`-` 操作時の `1h` 変換防止）、修正割合（`10〜200%`）の確定時範囲外自動リセット（`100%`）＆警告トースト |
+| `plugins/main/.../dialogs/EditQuickWizardDialog.kt` | **QuickWizard 編集ダイアログ改善**：全数値欄およびテンプレート名欄のタップ全選択・直入力反映、既存テンプレート編集時の `DUPLICATE`（複製）および `DELETE`（確認ダイアログ付き安全削除）機能追加、eCarbs `Time offset` の分単位整数フォーマット固定（`displayMinutesOnly = true` による確定・`+`/`-` 操作時の `1h` 変換防止）、修正割合（`10〜200%`）の確定時範囲外自動リセット（`100%`）＆警告トースト |
 
 ---
 
@@ -129,7 +129,10 @@
 
 ### ⑥ QuickWizard 編集＆一覧連携・HOME画面ボタン制御仕様（`MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt` / `OverviewFragment.kt`）
 * **QuickWizard 編集ダイアログ＆時間ピッカー（`MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt`）**：
-  * **タップ全選択＆直入力保存**：`carbs`・`eCarbs`・`duration`・`time`・`correctionInput` の各 `EditText` でタップ時に全選択し、キーボードフォーカスを外さずに `OK` を押した場合も入力中の数値を直接読み取って保存する。
+  * **タップ全選択＆直入力保存**：`buttonEdit`（テンプレート名）・`carbs`・`eCarbs`・`duration`・`time`・`correctionInput` の各 `EditText` でタップ時に全選択し、キーボードフォーカスを外さずに `OK` を押した場合も入力中の数値を直接読み取って保存する。
+  * **既存テンプレート編集時の `DUPLICATE`（複製）＆ `DELETE`（安全削除）機能**：既存テンプレート編集時（`position in 0 until quickWizard.size()`）のみ下部ボタン欄（左端に `CANCEL`、右側に `DUPLICATE`・`DELETE`・`OK` を全大文字統一で配置）を表示する（新規作成時は非表示）。
+    * **`DUPLICATE`（複製）**：入力内容を保持したまま内部を新規作成モード（`position = -1`・`quickWizard.newEmptyItem()`）へ切り替え、テンプレート名末尾に ` Copy` を付与して全選択状態にし、緑色トースト（`Duplicated template`）を表示する。
+    * **`DELETE`（安全削除）**：AAPS 標準の確認ダイアログ（`OKDialog.showConfirmation`・タイトル `DELETE`・`CANCEL` / `OK`）を表示し、`OK` 確定時に `quickWizard.remove(position)` と緑色トースト（`Deleted ○○`）を実行して閉じる。
   * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合はキーボード確定時・フォーカス喪失時ともに即時空欄にする。
   * **修正割合（`correctionInput`）範囲外即時リセット**：入力途中の `NumberPicker` 標準オレンジ枠・`OK` 非表示を正常時背景で抑止し、キーボード確定キー（`Done` / `Enter`）押下時、またはフォーカス喪失時に `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`ToastUtils.warnToast`）を表示する。
 * **QuickWizard 一覧検索バー・`Total` 欄・`+ NEW` ボタン・項目長押し編集＆計算画面連携（`OverviewFragment.kt`）**：
@@ -137,7 +140,7 @@
   * **項目の通常タップと長押し編集の役割分離**：
     * **通常タップ（`setOnItemClickListener`）**：チェック状態の切り替えと `Total` 欄のリアルタイム再計算を行う。
     * **長押し（`setOnItemLongClickListener`）**：検索フィルタリング中であっても `visibleIndices[pos]` から元の正規インデックス（`origIdx`）を特定し、`position = origIdx` を渡して `EditQuickWizardDialog` を起動する（戻り値 `true` により通常タップの誤発火を防止）。
-    * **編集完了後の即時反映（`reloadTemplatesIfChanged`）**：ダイアログ閉鎖後のリスト監視において、件数の増減だけでなく各テンプレートの内容（名前・`carbs`・`carbs2`・`useEcarbs`・`percentage`）の変更も検知し、チェック状態を維持したまま一覧表示と `Total` 欄を即時再描画する。
+    * **編集・削除完了後の即時反映＆チェック状態維持（`reloadTemplatesIfChanged`）**：`FragmentLifecycleCallbacks` による `EditQuickWizardDialog` 閉鎖検知およびリスト監視において、`storage.toString()` 比較と `editingOrigIdx` 追跡により、件数増減や内容編集・削除後も元のチェック状態を維持したまま一覧絞り込みと `Total` 欄を即時再描画する。
   * **`Total` カード視認性拡大＆1行自動縮小**：一覧下部に角丸ダークカードの `Total` 欄（高さ `48dp`・左ラベル `Total` `16f`・右数値最大 `22sp`）を配置し、eCarbs 有効項目を含む選択時は合計値（水色・太字）と内訳 `(Carbs ○g + eCarbs ○g)`（ライトグレー・小さめ）を `SpannableString` で色分け表示したうえ、長い文字列でも2行に折り返さず1行のまま自動縮小（AutoSize）で収める。
   * **合算 Total 引き継ぎ**：`OK` 確定時は選択項目の通常 `carbs()` に加え、eCarbs 有効時（`useEcarbs() == 0`）の `carbs2()` も合算した合計値を `runWizardDialog`（Bolus wizard）へ引き継ぐ。
 * **HOME画面 `CALIBRATION` ボタンの静的無効化（`OverviewFragment.kt`）**：
