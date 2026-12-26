@@ -5,7 +5,7 @@
 
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
-| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ） |
+| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ）、QuickWizard一覧表示＆検索バー＆項目長押し編集起動＆編集後即時リロード |
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・グラフ表示項目の説明ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
@@ -132,8 +132,12 @@
   * **タップ全選択＆直入力保存**：`carbs`・`eCarbs`・`duration`・`time`・`correctionInput` の各 `EditText` でタップ時に全選択し、キーボードフォーカスを外さずに `OK` を押した場合も入力中の数値を直接読み取って保存する。
   * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合はキーボード確定時・フォーカス喪失時ともに即時空欄にする。
   * **修正割合（`correctionInput`）範囲外即時リセット**：入力途中の `NumberPicker` 標準オレンジ枠・`OK` 非表示を正常時背景で抑止し、キーボード確定キー（`Done` / `Enter`）押下時、またはフォーカス喪失時に `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`ToastUtils.warnToast`）を表示する。
-* **QuickWizard 一覧検索バー・`Total` 欄・`+ NEW` ボタン＆計算画面連携（`OverviewFragment.kt`）**：
+* **QuickWizard 一覧検索バー・`Total` 欄・`+ NEW` ボタン・項目長押し編集＆計算画面連携（`OverviewFragment.kt`）**：
   * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、一回りコンパクト化した `+ NEW` ボタン（高さ `32dp`・文字サイズ `11.5f`）を配置。
+  * **項目の通常タップと長押し編集の役割分離**：
+    * **通常タップ（`setOnItemClickListener`）**：チェック状態の切り替えと `Total` 欄のリアルタイム再計算を行う。
+    * **長押し（`setOnItemLongClickListener`）**：検索フィルタリング中であっても `visibleIndices[pos]` から元の正規インデックス（`origIdx`）を特定し、`position = origIdx` を渡して `EditQuickWizardDialog` を起動する（戻り値 `true` により通常タップの誤発火を防止）。
+    * **編集完了後の即時反映（`reloadTemplatesIfChanged`）**：ダイアログ閉鎖後のリスト監視において、件数の増減だけでなく各テンプレートの内容（名前・`carbs`・`carbs2`・`useEcarbs`・`percentage`）の変更も検知し、チェック状態を維持したまま一覧表示と `Total` 欄を即時再描画する。
   * **`Total` カード視認性拡大＆1行自動縮小**：一覧下部に角丸ダークカードの `Total` 欄（高さ `48dp`・左ラベル `Total` `16f`・右数値最大 `22sp`）を配置し、eCarbs 有効項目を含む選択時は合計値（水色・太字）と内訳 `(Carbs ○g + eCarbs ○g)`（ライトグレー・小さめ）を `SpannableString` で色分け表示したうえ、長い文字列でも2行に折り返さず1行のまま自動縮小（AutoSize）で収める。
   * **合算 Total 引き継ぎ**：`OK` 確定時は選択項目の通常 `carbs()` に加え、eCarbs 有効時（`useEcarbs() == 0`）の `carbs2()` も合算した合計値を `runWizardDialog`（Bolus wizard）へ引き継ぐ。
 * **HOME画面 `CALIBRATION` ボタンの静的無効化（`OverviewFragment.kt`）**：
