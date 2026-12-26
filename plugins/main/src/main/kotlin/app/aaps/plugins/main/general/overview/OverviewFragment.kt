@@ -184,7 +184,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val infoBtn = android.widget.LinearLayout(requireContext()).apply {
                     tag = "mdi_header_info_btn"
                     gravity = android.view.Gravity.CENTER
-                    setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
+                    setPadding(rh.dpToPx(4), 0, rh.dpToPx(6), rh.dpToPx(2))
                     contentDescription = "Header Status Help"
                     isClickable = true
                     isFocusable = true
@@ -202,8 +202,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             ・<b>注射器アイコン（IOB）</b>：現在体内に残っている追加型インスリン量（U）です。<b>「→ HH:mm」</b>は現在有効なインスリンがすべて効き終わる最長予定時刻を示します。<br/>
                             ・<b>麦アイコン（COB）</b>：現在体内に残っている未吸収の炭水化物量（g）です。<br/>
                             ・<b>横棒アイコン（U/h）</b>：現在有効な持効型インスリン（Lantus / Tresiba）の1時間あたり基礎レートです。<br/>
-                            ・<b>時計アイコン</b>：現在のプロファイル有効時間または一時目標（Temp Target）の残り時間を示します。<br/>
-                            ・<b>上下矢印アイコン</b>：現在のAPS動作モード（Open Loop 等）を示します。タップでモード切替ができます。
+                            ・<b>時計アイコン</b>：直近のボーラス・食事からの経過時間（またはリマインダー残り時間）を示します（一時目標の有効状態は上部の目標血糖値ボタンに表示されます）。<br/>
+                            ・<b>上下矢印アイコン</b>：現在のAPS動作モード（Open Loop 等）を示します（※MDI構成ではポンプ非接続のため固定表示です）。
                         """.trimIndent()
                         androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
                             .setTitle("ヘッダー表示ガイド")
@@ -217,6 +217,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
                     gravity = android.view.Gravity.START
+                    topMargin = -rh.dpToPx(4)
                 }
                 verParent.addView(infoBtn, 0, lp)
             }
