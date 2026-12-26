@@ -8,6 +8,8 @@ import java.text.DecimalFormat
 
 class MinutesNumberPicker(context: Context, attrs: AttributeSet? = null) : NumberPicker(context, attrs) {
 
+    var displayMinutesOnly = false
+
     fun setParams(initValue: Double, minValue: Double, maxValue: Double, step: Double, allowZero: Boolean, okButton: Button? = null) {
         super.setParams(initValue, minValue, maxValue, step, null, allowZero, okButton, null)
     }
@@ -15,7 +17,7 @@ class MinutesNumberPicker(context: Context, attrs: AttributeSet? = null) : Numbe
     override fun updateEditText() {
         if (currentValue == 0.0 && !allowZero) binding.editText.setText("")
         else {
-            if (focused) binding.editText.setText(DecimalFormat("0").format(currentValue))
+            if (focused || displayMinutesOnly) binding.editText.setText(DecimalFormat("0").format(currentValue))
             else {
                 val hours = (currentValue / 60).toInt()
                 val minutes = (currentValue - hours * 60).toInt()
