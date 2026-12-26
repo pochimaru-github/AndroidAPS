@@ -179,6 +179,54 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
         overview.setVersionView(binding.infoLayout.version)
 
+        (binding.infoLayout.version.parent as? ViewGroup)?.let { verParent ->
+            if (verParent.findViewWithTag<View>("mdi_header_info_btn") == null) {
+                val infoBtn = android.widget.LinearLayout(requireContext()).apply {
+                    tag = "mdi_header_info_btn"
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4))
+                    contentDescription = "Header Status Help"
+                    isClickable = true
+                    isFocusable = true
+                    addView(
+                        android.widget.ImageView(requireContext()).apply {
+                            setImageDrawable(OverviewMenusImpl.createCrispInfoIconDrawable(Color.WHITE, rh.dpToPx(1.5f).toFloat()))
+                            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                        },
+                        android.widget.LinearLayout.LayoutParams(rh.dpToPx(18), rh.dpToPx(18))
+                    )
+                    setOnClickListener {
+                        val ctxSafe = context ?: return@setOnClickListener
+                        val helpHtml = """
+                            <b>【メイン画面ヘッダー表示ガイド】</b><br/><br/>
+                            ・<b>注射器アイコン（IOB）</b>：現在体内に残っている追加型インスリン量（U）です。<b>「→ HH:mm」</b>は現在有効なインスリンがすべて効き終わる最長予定時刻を示します。<br/>
+                            ・<b>麦アイコン（COB）</b>：現在体内に残っている未吸収の炭水化物量（g）です。<br/>
+                            ・<b>横棒アイコン（U/h）</b>：現在有効な持効型インスリン（Lantus / Tresiba）の1時間あたり基礎レートです。<br/>
+                            ・<b>時計アイコン</b>：現在のプロファイル有効時間または一時目標（Temp Target）の残り時間を示します。<br/>
+                            ・<b>上下矢印アイコン</b>：現在のAPS動作モード（Open Loop 等）を示します。タップでモード切替ができます。
+                        """.trimIndent()
+                        androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
+                            .setTitle("ヘッダー表示ガイド")
+                            .setMessage(app.aaps.core.utils.HtmlHelper.fromHtml(helpHtml))
+                            .setPositiveButton("Close", null)
+                            .show()
+                    }
+                }
+                val verIdx = verParent.indexOfChild(binding.infoLayout.version)
+                val lp = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = android.view.Gravity.END
+                }
+                if (verIdx >= 0) {
+                    verParent.addView(infoBtn, verIdx + 1, lp)
+                } else {
+                    verParent.addView(infoBtn, lp)
+                }
+            }
+        }
+
         skinProvider.activeSkin().preProcessLandscapeOverviewLayout(binding, landscape, rh.gb(app.aaps.core.ui.R.bool.isTablet), smallHeight)
         binding.nsclientCard.visibility = config.AAPSCLIENT.toVisibility()
 
