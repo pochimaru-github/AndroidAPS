@@ -69,6 +69,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         return binding.root
     }
 
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
         (arguments ?: savedInstanceState)?.let { bundle ->
             position = bundle.getInt("position", -1)
         }
