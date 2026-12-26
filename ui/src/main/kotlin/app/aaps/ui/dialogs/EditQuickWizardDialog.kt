@@ -299,13 +299,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 if (c is android.widget.EditText) {
                     c.setSelectAllOnFocus(true)
                     if (pickerView === binding.correctionInput) {
-                        val normalBg = c.background?.constantState?.newDrawable()?.mutate()
                         c.addTextChangedListener(object : TextWatcher {
                             override fun afterTextChanged(s: Editable?) {
                                 val raw = s?.toString()?.trim() ?: ""
-                                if (normalBg != null) {
-                                    c.background = normalBg.constantState?.newDrawable()?.mutate()
-                                }
                                 binding.okcancel.ok.visibility = View.VISIBLE
                                 if (raw.isEmpty() || raw == "-" || raw == ".") return
                                 val typed = SafeParse.stringToDouble(raw)
@@ -347,7 +343,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             commitPickerInput(editText, pickerView)
                             val imm = androidx.core.content.ContextCompat.getSystemService(editText.context, android.view.inputmethod.InputMethodManager::class.java)
                             imm?.hideSoftInputFromWindow(editText.windowToken, 0)
-                            editText.clearFocus()
+                            binding.root.isFocusableInTouchMode = true
+                            binding.root.requestFocus()
                             true
                         }
                         c.setOnEditorActionListener { v, actionId, event ->
