@@ -206,6 +206,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         if (position in 0 until quickWizard.size()) {
             val btnRow = binding.okcancel.cancel.parent as? ViewGroup
             if (btnRow != null) {
+                val sidePad = (16 * resources.displayMetrics.density).toInt()
+                btnRow.setPadding(sidePad, btnRow.paddingTop, sidePad, btnRow.paddingBottom)
                 val spacer = View(requireContext()).apply {
                     layoutParams = android.widget.LinearLayout.LayoutParams(0, 0, 1f)
                 }
