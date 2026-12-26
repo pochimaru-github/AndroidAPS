@@ -91,7 +91,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             }
             val titleTv = findTitleTextView(rootVg)
             val headerRow = titleTv?.parent as? ViewGroup
-            if (titleTv != null && headerRow != null) {
+            if (titleTv != null && headerRow != null && headerRow.findViewWithTag<View>("qw_settings_info_btn") == null) {
                 val iconColor = titleTv.currentTextColor
                 val density = resources.displayMetrics.density
                 val iconSizePx = (20 * density).toInt()
@@ -122,8 +122,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
                 }
                 val infoBtn = android.widget.LinearLayout(requireContext()).apply {
+                    tag = "qw_settings_info_btn"
                     gravity = android.view.Gravity.CENTER
-                    setPadding((8 * density).toInt(), (6 * density).toInt(), (12 * density).toInt(), (6 * density).toInt())
+                    setPadding((8 * density).toInt(), (6 * density).toInt(), (16 * density).toInt(), (6 * density).toInt())
                     contentDescription = "QuickWizard Settings Help"
                     isClickable = true
                     isFocusable = true
@@ -149,7 +150,31 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             .show()
                     }
                 }
-                headerRow.addView(infoBtn)
+                val lp = when (headerRow) {
+                    is androidx.constraintlayout.widget.ConstraintLayout -> androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topToTop = titleTv.id
+                        bottomToBottom = titleTv.id
+                        endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                    }
+                    is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
+                        addRule(android.widget.RelativeLayout.CENTER_VERTICAL)
+                    }
+                    else -> android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
+                    }
+                }
+                headerRow.addView(infoBtn, lp)
+                infoBtn.bringToFront()
             }
         }
 
