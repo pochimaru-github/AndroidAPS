@@ -179,12 +179,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
         overview.setVersionView(binding.infoLayout.version)
 
-        (binding.infoLayout.version.parent as? ViewGroup)?.let { verParent ->
-            if (verParent.findViewWithTag<View>("mdi_header_info_btn") == null) {
+        val infoRoot = (binding.infoLayout.root as? ViewGroup) ?: (binding.infoLayout.version.parent as? ViewGroup)
+        infoRoot?.let { rootHost ->
+            if (rootHost.findViewWithTag<View>("mdi_header_info_btn") == null) {
                 val infoBtn = android.widget.LinearLayout(requireContext()).apply {
                     tag = "mdi_header_info_btn"
                     gravity = android.view.Gravity.CENTER
-                    setPadding(rh.dpToPx(4), 0, rh.dpToPx(6), rh.dpToPx(2))
+                    setPadding(rh.dpToPx(8), rh.dpToPx(4), rh.dpToPx(8), rh.dpToPx(4))
                     contentDescription = "Header Status Help"
                     isClickable = true
                     isFocusable = true
@@ -202,7 +203,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             ・<b>注射器アイコン（IOB）</b>：現在体内に残っている追加型インスリン量（U）です。<b>「→ HH:mm」</b>は現在有効なインスリンがすべて効き終わる最長予定時刻を示します。<br/>
                             ・<b>麦アイコン（COB）</b>：現在体内に残っている未吸収の炭水化物量（g）です。<br/>
                             ・<b>横棒アイコン（U/h）</b>：現在有効な持効型インスリン（Lantus / Tresiba）の1時間あたり基礎レートです。<br/>
-                            ・<b>時計アイコン</b>：直近のボーラス・食事からの経過時間（またはリマインダー残り時間）を示します（一時目標の有効状態は上部の目標血糖値ボタンに表示されます）。<br/>
+                            ・<b>時計アイコン</b>：直近のボーラス・食事からの経過時間（またはリマインダー残り時間）を示します。<br/>
                             ・<b>上下矢印アイコン</b>：現在のAPS動作モード（Open Loop 等）を示します（※MDI構成ではポンプ非接続のため固定表示です）。
                         """.trimIndent()
                         androidx.appcompat.app.AlertDialog.Builder(ctxSafe)
@@ -212,14 +213,35 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             .show()
                     }
                 }
-                val lp = android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    gravity = android.view.Gravity.START
-                    topMargin = -rh.dpToPx(4)
+                val lp = when (rootHost) {
+                    is androidx.constraintlayout.widget.ConstraintLayout -> androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topToTop = binding.infoLayout.version.id
+                        bottomToBottom = binding.infoLayout.version.id
+                        startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                        marginStart = rh.dpToPx(4)
+                    }
+                    is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_START)
+                        addRule(android.widget.RelativeLayout.ALIGN_TOP, binding.infoLayout.version.id)
+                        marginStart = rh.dpToPx(4)
+                    }
+                    else -> android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        gravity = android.view.Gravity.START or android.view.Gravity.TOP
+                        marginStart = rh.dpToPx(4)
+                        topMargin = rh.dpToPx(2)
+                    }
                 }
-                verParent.addView(infoBtn, 0, lp)
+                rootHost.addView(infoBtn, lp)
+                infoBtn.bringToFront()
             }
         }
 
@@ -2761,7 +2783,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 b.buttonsLayout.wizardButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowWizardButton)).toVisibility()
                 b.buttonsLayout.cgmButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCgmButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCalibrationButton)).toVisibility()
-                val applyStaticDisabledStyle: (TextView, String) -> Unit = { btn, iconHex ->
+                val applyStaticDisabledStyle: (TextView, Boolean) -> Unit = { btn, darkenIcon ->
                     btn.isEnabled = false
                     btn.isClickable = false
                     btn.alpha = 1.0f
@@ -2777,11 +2799,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     btn.setTextColor(android.graphics.Color.parseColor("#757575"))
                     androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
                         btn,
-                        android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(iconHex))
+                        android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#757575"))
                     )
+                    if (darkenIcon) {
+                        val drawables = btn.compoundDrawablesRelative
+                        val mutated = drawables.map { d ->
+                            d?.constantState?.newDrawable()?.mutate()?.apply {
+                                colorFilter = android.graphics.PorterDuffColorFilter(
+                                    android.graphics.Color.argb(110, 0, 0, 0),
+                                    android.graphics.PorterDuff.Mode.SRC_ATOP
+                                )
+                            }
+                        }
+                        btn.setCompoundDrawablesRelativeWithIntrinsicBounds(mutated[0], mutated[1], mutated[2], mutated[3])
+                    }
                 }
-                applyStaticDisabledStyle(b.buttonsLayout.treatmentButton, "#555555")
-                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton, "#757575")
+                applyStaticDisabledStyle(b.buttonsLayout.treatmentButton, true)
+                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton, false)
             }
         }
     }
