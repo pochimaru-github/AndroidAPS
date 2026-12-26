@@ -603,6 +603,28 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             }
         }
 
+        dialog?.setOnKeyListener { _, keyCode, event ->
+            if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
+                event.action == android.view.KeyEvent.ACTION_UP
+            ) {
+                val focused = dialog?.currentFocus
+                if (focused is android.widget.EditText) {
+                    var p: android.view.ViewParent? = focused.parent
+                    while (p != null) {
+                        if (p === binding.correctionInput || p === binding.time) {
+                            commitPickerInput(focused, p as ViewGroup)
+                            val imm = androidx.core.content.ContextCompat.getSystemService(focused.context, android.view.inputmethod.InputMethodManager::class.java)
+                            imm?.hideSoftInputFromWindow(focused.windowToken, 0)
+                            focused.clearFocus()
+                            return@setOnKeyListener true
+                        }
+                        p = p.parent
+                    }
+                }
+            }
+            false
+        }
+
         binding.correctionInput.value = entry.percentage().toDouble()
         binding.correctionInput.setOnValueChangedListener {
             var innerEt: android.widget.EditText? = null
@@ -720,12 +742,17 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
                 binding.correctionInput.value = DEFAULT_PERCENTAGE
                 val defaultStr = DEFAULT_PERCENTAGE.toInt().toString()
-                v.setText(defaultStr)
-                v.setSelection(defaultStr.length)
-                v.post {
-                    v.setText(defaultStr)
+                fun forceSetCorr100() {
+                    binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
+                    if (v.text?.toString() != defaultStr) {
+                        v.setText(defaultStr)
+                    }
+                    v.setSelection(defaultStr.length)
                     binding.okcancel.ok.visibility = View.VISIBLE
                 }
+                forceSetCorr100()
+                v.post { forceSetCorr100() }
+                v.postDelayed({ forceSetCorr100() }, 60L)
                 val toastCtx = activity ?: context ?: ctx
                 ToastUtils.warnToast(toastCtx, "Correction must be between 10% and 200% (reset to 100%)")
             } else {
