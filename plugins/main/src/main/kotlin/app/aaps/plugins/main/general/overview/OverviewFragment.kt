@@ -179,13 +179,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
         overview.setVersionView(binding.infoLayout.version)
 
-        val headerOverlayParent = (binding.infoLayout.root as? ViewGroup) ?: (binding.infoLayout.version.parent as? ViewGroup)
-        headerOverlayParent?.let { overlayHost ->
-            if (overlayHost.findViewWithTag<View>("mdi_header_info_btn") == null) {
+        (binding.infoLayout.version.parent as? ViewGroup)?.let { verParent ->
+            if (verParent.findViewWithTag<View>("mdi_header_info_btn") == null) {
                 val infoBtn = android.widget.LinearLayout(requireContext()).apply {
                     tag = "mdi_header_info_btn"
                     gravity = android.view.Gravity.CENTER
-                    setPadding(rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6))
+                    setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
                     contentDescription = "Header Status Help"
                     isClickable = true
                     isFocusable = true
@@ -213,36 +212,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             .show()
                     }
                 }
-                val lp = when (overlayHost) {
-                    is androidx.constraintlayout.widget.ConstraintLayout -> androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topToTop = binding.infoLayout.version.id
-                        bottomToBottom = binding.infoLayout.version.id
-                        endToStart = binding.infoLayout.version.id
-                        marginEnd = rh.dpToPx(2)
-                    }
-                    is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
-                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
-                        topMargin = rh.dpToPx(28)
-                        marginEnd = rh.dpToPx(6)
-                    }
-                    else -> android.widget.FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        gravity = android.view.Gravity.END or android.view.Gravity.TOP
-                        topMargin = rh.dpToPx(28)
-                        marginEnd = rh.dpToPx(6)
-                    }
+                val lp = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = android.view.Gravity.START
                 }
-                overlayHost.addView(infoBtn, lp)
-                infoBtn.bringToFront()
+                verParent.addView(infoBtn, 0, lp)
             }
         }
 
@@ -643,33 +619,33 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(Color.parseColor("#263238"))
-                        setStroke(rh.dpToPx(1), Color.parseColor("#546E7A"))
+                        setColor(Color.argb(65, 41, 182, 246))
+                        setStroke(rh.dpToPx(1), Color.parseColor("#29B6F6"))
                         cornerRadius = rh.dpToPx(6).toFloat()
                     }
-                    setPadding(rh.dpToPx(9), 0, rh.dpToPx(9), 0)
+                    setPadding(rh.dpToPx(10), 0, rh.dpToPx(10), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        rh.dpToPx(32)
+                        rh.dpToPx(64),
+                        rh.dpToPx(34)
                     ).apply { marginStart = rh.dpToPx(6) }
                 }
                 sortBtnRef = sortBtn
 
                 val newBtn = TextView(ctx).apply {
                     text = "+ NEW"
-                    setTextColor(android.graphics.Color.WHITE)
+                    setTextColor(Color.WHITE)
                     textSize = 11.5f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(android.graphics.Color.argb(65, 41, 182, 246))
-                        setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
+                        setColor(Color.argb(65, 41, 182, 246))
+                        setStroke(rh.dpToPx(1), Color.parseColor("#29B6F6"))
                         cornerRadius = rh.dpToPx(6).toFloat()
                     }
                     setPadding(rh.dpToPx(10), 0, rh.dpToPx(10), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        rh.dpToPx(32)
+                        rh.dpToPx(64),
+                        rh.dpToPx(34)
                     ).apply { marginStart = rh.dpToPx(6) }
                     setOnClickListener {
                         try {
@@ -909,6 +885,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         sortBtnRef?.text = "DONE"
                         sortBtnRef?.background = android.graphics.drawable.GradientDrawable().apply {
                             setColor(Color.parseColor("#29B6F6"))
+                            setStroke(rh.dpToPx(1), Color.parseColor("#29B6F6"))
                             cornerRadius = rh.dpToPx(6).toFloat()
                         }
                         sortBtnRef?.setTextColor(Color.BLACK)
@@ -917,8 +894,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         searchBox.hint = "Search templates..."
                         sortBtnRef?.text = "SORT"
                         sortBtnRef?.background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(Color.parseColor("#263238"))
-                            setStroke(rh.dpToPx(1), Color.parseColor("#546E7A"))
+                            setColor(Color.argb(65, 41, 182, 246))
+                            setStroke(rh.dpToPx(1), Color.parseColor("#29B6F6"))
                             cornerRadius = rh.dpToPx(6).toFloat()
                         }
                         sortBtnRef?.setTextColor(Color.WHITE)
