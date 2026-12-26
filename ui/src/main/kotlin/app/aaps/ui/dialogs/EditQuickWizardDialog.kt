@@ -505,15 +505,30 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             }
         }
 
+        fun clearInputLayoutError(vg: ViewGroup) {
+            for (i in 0 until vg.childCount) {
+                val ch = vg.getChildAt(i)
+                if (ch is com.google.android.material.textfield.TextInputLayout) {
+                    ch.error = null
+                    ch.isErrorEnabled = false
+                } else if (ch is ViewGroup) {
+                    clearInputLayoutError(ch)
+                }
+            }
+        }
+
         fun applySelectAllOnTap(pickerView: ViewGroup) {
             for (i in 0 until pickerView.childCount) {
                 val c = pickerView.getChildAt(i)
                 if (c is android.widget.EditText) {
                     c.setSelectAllOnFocus(true)
+                    var skipNextBlurCommit = false
                     if (pickerView === binding.correctionInput) {
+                        clearInputLayoutError(binding.correctionInput)
                         c.addTextChangedListener(object : TextWatcher {
                             override fun afterTextChanged(s: Editable?) {
                                 val raw = s?.toString()?.trim() ?: ""
+                                clearInputLayoutError(binding.correctionInput)
                                 binding.okcancel.ok.visibility = View.VISIBLE
                                 if (raw.isEmpty() || raw == "-" || raw == ".") return
                                 val typed = SafeParse.stringToDouble(raw)
@@ -540,8 +555,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         if (hasFocus && v is android.widget.EditText) {
                             v.post { v.selectAll() }
                         } else if (!hasFocus && v is android.widget.EditText) {
-                            if (v.getTag(R.id.time) == true) {
-                                v.setTag(R.id.time, false)
+                            if (skipNextBlurCommit) {
+                                skipNextBlurCommit = false
                             } else {
                                 commitPickerInput(v, pickerView)
                             }
@@ -551,7 +566,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     if (pickerView === binding.correctionInput || pickerView === binding.time) {
                         c.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                         val handleConfirm: (android.widget.EditText) -> Boolean = { editText ->
-                            editText.setTag(R.id.time, true)
+                            skipNextBlurCommit = true
                             commitPickerInput(editText, pickerView)
                             val imm = androidx.core.content.ContextCompat.getSystemService(editText.context, android.view.inputmethod.InputMethodManager::class.java)
                             imm?.hideSoftInputFromWindow(editText.windowToken, 0)
@@ -565,19 +580,25 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
-                                (event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) && event.action == android.view.KeyEvent.ACTION_DOWN)
+                                (event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER))
                             if (isConfirm && v is android.widget.EditText) {
-                                handleConfirm(v)
+                                if (event == null || event.action == android.view.KeyEvent.ACTION_UP || event.action == android.view.KeyEvent.ACTION_DOWN) {
+                                    handleConfirm(v)
+                                } else {
+                                    true
+                                }
                             } else {
                                 false
                             }
                         }
                         c.setOnKeyListener { v, keyCode, event ->
                             if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
-                                event.action == android.view.KeyEvent.ACTION_DOWN &&
                                 v is android.widget.EditText
                             ) {
-                                handleConfirm(v)
+                                if (event.action == android.view.KeyEvent.ACTION_UP) {
+                                    handleConfirm(v)
+                                }
+                                true
                             } else {
                                 false
                             }
