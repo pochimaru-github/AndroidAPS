@@ -568,18 +568,18 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val newBtn = android.widget.TextView(ctx).apply {
                     text = "+ NEW"
                     setTextColor(android.graphics.Color.WHITE)
-                    textSize = 13.5f
+                    textSize = 11.5f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
                     background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(android.graphics.Color.argb(65, 41, 182, 246))
                         setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
-                        cornerRadius = rh.dpToPx(8).toFloat()
+                        cornerRadius = rh.dpToPx(6).toFloat()
                     }
-                    setPadding(rh.dpToPx(14), 0, rh.dpToPx(14), 0)
+                    setPadding(rh.dpToPx(10), 0, rh.dpToPx(10), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                        rh.dpToPx(40)
+                        rh.dpToPx(32)
                     ).apply { marginStart = rh.dpToPx(8) }
                     setOnClickListener {
                         try {
@@ -616,12 +616,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     setPadding(rh.dpToPx(14), 0, rh.dpToPx(14), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        rh.dpToPx(42)
+                        rh.dpToPx(48)
                     ).apply { topMargin = rh.dpToPx(12) }
                 }
                 val totalLabelTv = TextView(ctx).apply {
                     text = "Total"
-                    textSize = 14f
+                    textSize = 16f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor("#B0BEC5"))
                     layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -631,7 +631,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
                 val totalSummaryTv = TextView(ctx).apply {
                     text = "0g"
-                    textSize = 17f
+                    textSize = 22f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     setTextColor(Color.parseColor("#29B6F6"))
                     gravity = android.view.Gravity.END or android.view.Gravity.CENTER_VERTICAL
@@ -646,11 +646,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
                 androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
                     totalSummaryTv,
-                    11,
-                    17,
+                    12,
+                    22,
                     1,
                     android.util.TypedValue.COMPLEX_UNIT_SP
                 )
+
                 totalCard.addView(totalLabelTv)
                 totalCard.addView(totalSummaryTv)
 
