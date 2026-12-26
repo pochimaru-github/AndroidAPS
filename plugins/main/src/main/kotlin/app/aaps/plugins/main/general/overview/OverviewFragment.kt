@@ -842,7 +842,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             val row = android.widget.LinearLayout(ctx).apply {
                                 orientation = android.widget.LinearLayout.HORIZONTAL
                                 gravity = android.view.Gravity.CENTER_VERTICAL
-                                minHeight = rh.dpToPx(40)
+                                minimumHeight = rh.dpToPx(40)
                             }
                             (baseView as? android.widget.CheckedTextView)?.apply {
                                 checkMarkDrawable = null
