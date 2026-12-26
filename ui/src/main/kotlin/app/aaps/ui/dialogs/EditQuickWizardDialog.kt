@@ -304,8 +304,12 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                                 val raw = s?.toString()?.trim() ?: ""
                                 if (raw.isEmpty() || raw == "-" || raw == ".") return
                                 val typed = SafeParse.stringToDouble(raw)
-                                if (typed in 1.0..MAX_PERCENTAGE) {
+                                if (typed in MIN_PERCENTAGE..MAX_PERCENTAGE) {
                                     binding.correctionInput.currentValue = typed
+                                    binding.okcancel.ok.visibility = View.VISIBLE
+                                } else {
+                                    // 入力途中はオレンジ枠にせず OK ボタンのみ維持し、確定時に判定する
+                                    c.background?.clearColorFilter()
                                     binding.okcancel.ok.visibility = View.VISIBLE
                                 }
                             }
@@ -476,15 +480,18 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         val raw = v.text?.toString()?.trim() ?: ""
         if (pickerView === binding.correctionInput) {
             val typed = if (raw.isEmpty() || raw == "-" || raw == ".") 0.0 else SafeParse.stringToDouble(raw)
+            v.background?.clearColorFilter()
             if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
                 binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
                 binding.correctionInput.value = DEFAULT_PERCENTAGE
                 v.setText(DEFAULT_PERCENTAGE.toInt().toString())
                 v.post {
+                    v.background?.clearColorFilter()
                     v.setText(DEFAULT_PERCENTAGE.toInt().toString())
                     binding.okcancel.ok.visibility = View.VISIBLE
                 }
-                ToastUtils.warnToast(context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
+                val toastCtx = activity ?: context ?: ctx
+                ToastUtils.warnToast(toastCtx, R.string.overview_edit_quickwizard_percentage_too_high)
             } else {
                 binding.correctionInput.currentValue = typed
                 binding.correctionInput.value = typed
