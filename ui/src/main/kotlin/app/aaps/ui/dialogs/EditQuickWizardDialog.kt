@@ -595,14 +595,14 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             }
         }
 
+        binding.correctionInput.value = entry.percentage().toDouble()
+
         applySelectAllOnTap(binding.carbsInput)
         applySelectAllOnTap(binding.carbs2)
         applySelectAllOnTap(binding.carbTimeInput)
         applySelectAllOnTap(binding.correctionInput)
         applySelectAllOnTap(binding.time)
         applySelectAllOnTap(binding.duration)
-
-        binding.correctionInput.value = entry.percentage().toDouble()
 
         toSeconds = entry.validTo()
         binding.to.text = dateUtil.timeString(dateUtil.secondsOfTheDayToMillisecondsOfHoursAndMinutes(toSeconds))
