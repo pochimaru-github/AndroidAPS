@@ -103,6 +103,18 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             return true
         }
 
+        binding.buttonEdit.setSelectAllOnFocus(true)
+        binding.buttonEdit.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus && v is android.widget.EditText) {
+                v.post { v.selectAll() }
+            }
+        }
+        binding.buttonEdit.setOnClickListener { v ->
+            if (v is android.widget.EditText) {
+                v.selectAll()
+            }
+        }
+
         binding.buttonEdit.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
@@ -194,6 +206,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         if (position in 0 until quickWizard.size()) {
             val btnRow = binding.okcancel.cancel.parent as? ViewGroup
             if (btnRow != null) {
+                val spacer = View(requireContext()).apply {
+                    layoutParams = android.widget.LinearLayout.LayoutParams(0, 0, 1f)
+                }
                 val deleteBtn = com.google.android.material.button.MaterialButton(
                     requireContext(),
                     null,
@@ -214,7 +229,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         val targetName = entry.buttonText().ifEmpty { binding.buttonEdit.text.toString().trim() }
                         app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
                             act,
-                            "Delete",
+                            "DELETE",
                             "Delete template \"$targetName\"?",
                             Runnable {
                                 if (position in 0 until quickWizard.size()) {
@@ -227,11 +242,13 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         )
                     }
                 }
-                val cancelIdx = btnRow.indexOfChild(binding.okcancel.cancel)
-                if (cancelIdx >= 0) {
-                    btnRow.addView(deleteBtn, cancelIdx)
+                val okIdx = btnRow.indexOfChild(binding.okcancel.ok)
+                if (okIdx >= 0) {
+                    btnRow.addView(spacer, okIdx)
+                    btnRow.addView(deleteBtn, okIdx + 1)
                 } else {
-                    btnRow.addView(deleteBtn, 0)
+                    btnRow.addView(spacer)
+                    btnRow.addView(deleteBtn)
                 }
             }
         }
