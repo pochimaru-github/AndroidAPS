@@ -218,9 +218,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
-                        topToTop = binding.infoLayout.version.id
-                        bottomToBottom = binding.infoLayout.version.id
+                        topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
                         startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                        topMargin = rh.dpToPx(2)
                         marginStart = rh.dpToPx(4)
                     }
                     is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
@@ -228,7 +228,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
                         addRule(android.widget.RelativeLayout.ALIGN_PARENT_START)
-                        addRule(android.widget.RelativeLayout.ALIGN_TOP, binding.infoLayout.version.id)
+                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
+                        topMargin = rh.dpToPx(2)
                         marginStart = rh.dpToPx(4)
                     }
                     else -> android.widget.FrameLayout.LayoutParams(
@@ -236,8 +237,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
                         gravity = android.view.Gravity.START or android.view.Gravity.TOP
-                        marginStart = rh.dpToPx(4)
                         topMargin = rh.dpToPx(2)
+                        marginStart = rh.dpToPx(4)
                     }
                 }
                 rootHost.addView(infoBtn, lp)
