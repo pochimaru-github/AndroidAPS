@@ -508,7 +508,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             b.buttonsLayout.wizardButton.id -> uiInteraction.runWizardDialog(childFragmentManager)
             b.buttonsLayout.quickWizardButton.id -> {
                 val ctx = context ?: return
-                var qwList = quickWizard.list()
+                var qwList = quickWizard.list().toList()
                 var checkedItems = BooleanArray(qwList.size)
                 val visibleIndices = ArrayList<Int>(qwList.indices.toList())
 
@@ -771,24 +771,26 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 })
 
-                fun reloadTemplatesIfChanged() {
-                    val latestList = quickWizard.list()
-                    val isChanged = latestList.size != qwList.size || latestList.indices.any { idx ->
+                fun reloadTemplatesIfChanged(force: Boolean = false) {
+                    val latestList = quickWizard.list().toList()
+                    val isChanged = force || latestList.size != qwList.size || latestList.indices.any { idx ->
                         val oldE = qwList[idx]
                         val newE = latestList[idx]
-                        oldE.buttonText() != newE.buttonText() ||
+                        oldE !== newE ||
+                            oldE.buttonText() != newE.buttonText() ||
                             oldE.carbs() != newE.carbs() ||
                             oldE.carbs2() != newE.carbs2() ||
                             oldE.useEcarbs() != newE.useEcarbs() ||
                             oldE.percentage() != newE.percentage()
                     }
                     if (isChanged) {
-                        val oldCheckedIndices = qwList.indices
+                        val oldCheckedEntries = qwList.indices
                             .filter { checkedItems.getOrElse(it) { false } }
+                            .map { qwList[it] }
                             .toSet()
                         qwList = latestList
                         checkedItems = BooleanArray(qwList.size) { idx ->
-                            idx in oldCheckedIndices
+                            qwList[idx] in oldCheckedEntries
                         }
                         refreshFilteredList(searchBox.text?.toString() ?: "")
                         updateDialogTitle()
@@ -796,6 +798,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 }
 
                 refreshFilteredList("")
+
+                val qwChangeDisposable = rxBus
+                    .toObservable(app.aaps.ui.events.EventQuickWizardChange::class.java)
+                    .observeOn(aapsSchedulers.main)
+                    .subscribe({
+                        reloadTemplatesIfChanged(force = true)
+                    }, fabricPrivacy::logException)
 
                 val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
                     .setTitle("QuickWizard")
@@ -826,6 +835,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                     .setNegativeButton("Cancel", null)
                     .create()
+                dialog.setOnDismissListener {
+                    qwChangeDisposable.dispose()
+                }
                 dialog.show()
                 dialog.window?.decorView?.viewTreeObserver?.addOnWindowFocusChangeListener { hasFocus ->
                     if (hasFocus) {
