@@ -2760,10 +2760,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 b.buttonsLayout.wizardButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowWizardButton)).toVisibility()
                 b.buttonsLayout.cgmButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCgmButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCalibrationButton)).toVisibility()
-                b.buttonsLayout.calibrationButton.apply {
-                    isEnabled = false
-                    isClickable = false
-                    alpha = 1.0f
+                val applyStaticDisabledStyle: (TextView) -> Unit = { btn ->
+                    btn.isEnabled = false
+                    btn.isClickable = false
+                    btn.alpha = 1.0f
                     val rawBg = b.buttonsLayout.insulinButton.background?.constantState?.newDrawable()?.mutate()
                     rawBg?.state = intArrayOf(android.R.attr.state_pressed, android.R.attr.state_enabled)
                     val staticBg = rawBg?.current?.constantState?.newDrawable()?.mutate() ?: rawBg
@@ -2771,14 +2771,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         android.graphics.Color.argb(110, 0, 0, 0),
                         android.graphics.PorterDuff.Mode.SRC_ATOP
                     )
-                    background = staticBg
-                    backgroundTintList = null
-                    setTextColor(android.graphics.Color.parseColor("#757575"))
+                    btn.background = staticBg
+                    btn.backgroundTintList = null
+                    btn.setTextColor(android.graphics.Color.parseColor("#757575"))
                     androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
-                        this,
+                        btn,
                         android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#757575"))
                     )
                 }
+                applyStaticDisabledStyle(b.buttonsLayout.treatmentButton)
+                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton)
             }
         }
     }
