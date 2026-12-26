@@ -259,7 +259,19 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             val carbTime = getPickerValue(binding.carbTimeInput, binding.carbTimeInput.value).toInt()
             val rawPercentage = getPickerValue(binding.correctionInput, binding.correctionInput.value)
             if (rawPercentage < MIN_PERCENTAGE || rawPercentage > MAX_PERCENTAGE) {
-                ToastUtils.warnToast(context, R.string.overview_edit_quickwizard_percentage_too_high)
+                binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
+                binding.correctionInput.value = DEFAULT_PERCENTAGE
+                fun resetCorrText(vg: ViewGroup) {
+                    for (i in 0 until vg.childCount) {
+                        val ch = vg.getChildAt(i)
+                        if (ch is android.widget.EditText) {
+                            ch.setText(DEFAULT_PERCENTAGE.toInt().toString())
+                            return
+                        } else if (ch is ViewGroup) resetCorrText(ch)
+                    }
+                }
+                resetCorrText(binding.correctionInput)
+                ToastUtils.warnToast(activity ?: context ?: ctx, R.string.overview_edit_quickwizard_percentage_too_high)
                 return@setOnClickListener
             }
             val percentage = rawPercentage
