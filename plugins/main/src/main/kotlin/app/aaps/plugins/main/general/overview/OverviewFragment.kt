@@ -744,6 +744,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     updateDialogTitle()
                 }
 
+                listView.setOnItemLongClickListener { _, _, pos, _ ->
+                    val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemLongClickListener true
+                    val targetEntry = qwList.getOrNull(origIdx) ?: return@setOnItemLongClickListener true
+                    try {
+                        val dlgClass = Class.forName("app.aaps.ui.dialogs.EditQuickWizardDialog")
+                        val dlg = dlgClass.getDeclaredConstructor().newInstance() as androidx.fragment.app.DialogFragment
+                        dlg.arguments = (dlg.arguments ?: Bundle()).apply {
+                            putInt("position", origIdx)
+                            putInt("index", origIdx)
+                            putString("entry", targetEntry.json().toString())
+                        }
+                        dlg.show(childFragmentManager, "EditQuickWizardDialog")
+                    } catch (e: Exception) {
+                        fabricPrivacy.logException(e)
+                    }
+                    true
+                }
+
                 searchBox.addTextChangedListener(object : android.text.TextWatcher {
                     override fun afterTextChanged(s: android.text.Editable?) {
                         val q = s?.toString() ?: ""
@@ -756,13 +774,22 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 fun reloadTemplatesIfChanged() {
                     val latestList = quickWizard.list()
-                    if (latestList.size != qwList.size) {
-                        val oldCheckedMap = qwList.indices
+                    val isChanged = latestList.size != qwList.size || latestList.indices.any { idx ->
+                        val oldE = qwList[idx]
+                        val newE = latestList[idx]
+                        oldE.buttonText() != newE.buttonText() ||
+                            oldE.carbs() != newE.carbs() ||
+                            oldE.carbs2() != newE.carbs2() ||
+                            oldE.useEcarbs() != newE.useEcarbs() ||
+                            oldE.percentage() != newE.percentage()
+                    }
+                    if (isChanged) {
+                        val oldCheckedIndices = qwList.indices
                             .filter { checkedItems.getOrElse(it) { false } }
-                            .associate { qwList[it].buttonText() to true }
+                            .toSet()
                         qwList = latestList
                         checkedItems = BooleanArray(qwList.size) { idx ->
-                            oldCheckedMap[qwList[idx].buttonText()] == true
+                            idx in oldCheckedIndices
                         }
                         refreshFilteredList(searchBox.text?.toString() ?: "")
                         updateDialogTitle()
