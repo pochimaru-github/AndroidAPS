@@ -613,7 +613,30 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 searchBar.addView(searchBox)
                 searchBar.addView(clearBtn)
 
-                val newBtn = android.widget.TextView(ctx).apply {
+                var isSortMode = false
+                var sortBtnRef: TextView? = null
+                var refreshListRef: ((String) -> Unit)? = null
+
+                val sortBtn = TextView(ctx).apply {
+                    text = "SORT"
+                    setTextColor(Color.WHITE)
+                    textSize = 11.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    gravity = android.view.Gravity.CENTER
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.parseColor("#263238"))
+                        setStroke(rh.dpToPx(1), Color.parseColor("#546E7A"))
+                        cornerRadius = rh.dpToPx(6).toFloat()
+                    }
+                    setPadding(rh.dpToPx(9), 0, rh.dpToPx(9), 0)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        rh.dpToPx(32)
+                    ).apply { marginStart = rh.dpToPx(6) }
+                }
+                sortBtnRef = sortBtn
+
+                val newBtn = TextView(ctx).apply {
                     text = "+ NEW"
                     setTextColor(android.graphics.Color.WHITE)
                     textSize = 11.5f
@@ -628,7 +651,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         rh.dpToPx(32)
-                    ).apply { marginStart = rh.dpToPx(8) }
+                    ).apply { marginStart = rh.dpToPx(6) }
                     setOnClickListener {
                         try {
                             val dlg = Class.forName("app.aaps.ui.dialogs.EditQuickWizardDialog")
@@ -641,6 +664,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                 }
                 topRow.addView(searchBar)
+                topRow.addView(sortBtn)
                 topRow.addView(newBtn)
 
                 val listView = android.widget.ListView(ctx).apply {
@@ -764,27 +788,127 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             displayLabels.add(label)
                         }
                     }
+                    fun performMove(fromIdx: Int, toIdx: Int, toastMsg: String? = null) {
+                        if (fromIdx !in qwList.indices || toIdx !in qwList.indices || fromIdx == toIdx) return
+                        val checkedKeys = qwList.indices
+                            .filter { checkedItems.getOrElse(it) { false } }
+                            .map { qwList[it].storage.toString() }
+                            .toSet()
+                        quickWizard.move(fromIdx, toIdx)
+                        qwList = quickWizard.list().toList()
+                        checkedItems = BooleanArray(qwList.size) { idx ->
+                            qwList[idx].storage.toString() in checkedKeys
+                        }
+                        refreshFilteredList(if (isSortMode) "" else (searchBox.text?.toString() ?: ""))
+                        if (toastMsg != null) {
+                            ToastUtils.okToast(ctx, toastMsg)
+                        }
+                    }
+
                     listView.adapter = object : android.widget.ArrayAdapter<String>(
                         ctx,
                         android.R.layout.simple_list_item_multiple_choice,
                         displayLabels
                     ) {
                         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                            val v = super.getView(position, convertView, parent)
-                            (v as? android.widget.CheckedTextView)?.apply {
+                            val baseView = super.getView(position, null, parent)
+                            (baseView as? android.widget.CheckedTextView)?.apply {
                                 textSize = 14f
-                                minHeight = rh.dpToPx(36)
+                                minHeight = rh.dpToPx(38)
                                 setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
                             }
-                            return v
+                            if (!isSortMode) return baseView
+
+                            val origIdx = visibleIndices.getOrNull(position) ?: return baseView
+                            val row = android.widget.LinearLayout(ctx).apply {
+                                orientation = android.widget.LinearLayout.HORIZONTAL
+                                gravity = android.view.Gravity.CENTER_VERTICAL
+                                minHeight = rh.dpToPx(40)
+                            }
+                            (baseView as? android.widget.CheckedTextView)?.apply {
+                                checkMarkDrawable = null
+                                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                            }
+                            row.addView(baseView)
+
+                            fun makeMoveBtn(label: String, enabled: Boolean): TextView = TextView(ctx).apply {
+                                text = label
+                                textSize = 15f
+                                setTypeface(null, android.graphics.Typeface.BOLD)
+                                gravity = android.view.Gravity.CENTER
+                                setTextColor(if (enabled) Color.parseColor("#29B6F6") else Color.parseColor("#455A64"))
+                                background = android.graphics.drawable.GradientDrawable().apply {
+                                    setColor(Color.parseColor("#1E242B"))
+                                    setStroke(rh.dpToPx(1), if (enabled) Color.parseColor("#38444D") else Color.parseColor("#263238"))
+                                    cornerRadius = rh.dpToPx(6).toFloat()
+                                }
+                                layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(36), rh.dpToPx(32)).apply {
+                                    marginStart = rh.dpToPx(6)
+                                }
+                                isEnabled = enabled
+                            }
+
+                            val canUp = origIdx > 0
+                            val upBtn = makeMoveBtn("↑", canUp).apply {
+                                if (canUp) {
+                                    setOnClickListener { performMove(origIdx, origIdx - 1) }
+                                    setOnLongClickListener {
+                                        val name = qwList[origIdx].buttonText().ifBlank { "Item" }
+                                        performMove(origIdx, 0, "Moved \"$name\" to top")
+                                        true
+                                    }
+                                }
+                            }
+                            val canDown = origIdx < qwList.lastIndex
+                            val downBtn = makeMoveBtn("↓", canDown).apply {
+                                if (canDown) {
+                                    setOnClickListener { performMove(origIdx, origIdx + 1) }
+                                    setOnLongClickListener {
+                                        val name = qwList[origIdx].buttonText().ifBlank { "Item" }
+                                        performMove(origIdx, qwList.lastIndex, "Moved \"$name\" to bottom")
+                                        true
+                                    }
+                                }
+                            }
+                            row.addView(upBtn)
+                            row.addView(downBtn)
+                            return row
                         }
                     }
                     for (pos in visibleIndices.indices) {
                         listView.setItemChecked(pos, checkedItems.getOrElse(visibleIndices[pos]) { false })
                     }
                 }
+                refreshListRef = { q -> refreshFilteredList(q) }
+
+                sortBtnRef?.setOnClickListener {
+                    isSortMode = !isSortMode
+                    if (isSortMode) {
+                        searchBox.setText("")
+                        searchBox.isEnabled = false
+                        searchBox.hint = "Sorting mode..."
+                        sortBtnRef?.text = "DONE"
+                        sortBtnRef?.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(Color.parseColor("#29B6F6"))
+                            cornerRadius = rh.dpToPx(6).toFloat()
+                        }
+                        sortBtnRef?.setTextColor(Color.BLACK)
+                    } else {
+                        searchBox.isEnabled = true
+                        searchBox.hint = "Search templates..."
+                        sortBtnRef?.text = "SORT"
+                        sortBtnRef?.background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(Color.parseColor("#263238"))
+                            setStroke(rh.dpToPx(1), Color.parseColor("#546E7A"))
+                            cornerRadius = rh.dpToPx(6).toFloat()
+                        }
+                        sortBtnRef?.setTextColor(Color.WHITE)
+                    }
+                    refreshListRef?.invoke(if (isSortMode) "" else (searchBox.text?.toString() ?: ""))
+                }
 
                 listView.setOnItemClickListener { _, _, pos, _ ->
+                    if (isSortMode) return@setOnItemClickListener
                     val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemClickListener
                     if (origIdx in checkedItems.indices) {
                         checkedItems[origIdx] = listView.isItemChecked(pos)
@@ -889,6 +1013,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 <b>【QuickWizard 一覧の使い方】</b><br/><br/>
                                 ・<b>タップ（選択）</b>：チェックを入れた項目の糖質量（Carbs / eCarbs）が下部の <b>Total</b> に自動合算され、<b>OK</b> を押すとボーラス計算画面へ引き継がれます。<br/>
                                 ・<b>長押し（編集・複製・削除）</b>：登録済みテンプレートを長押しすると編集画面が開き、数値の変更・<b>DUPLICATE</b>（複製）・<b>DELETE</b>（削除）が行えます。<br/>
+                                ・<b>SORT（並び替え）</b>：上部の <b>SORT</b> を押すと並び替えモードになり、各行の <b>↑</b> / <b>↓</b> ボタンで順序を変更できます（<b>短押し</b>で1つ移動、<b>長押し</b>で先頭・末尾へ一発移動。完了時は <b>DONE</b> を押します）。<br/>
                                 ・<b>検索バー</b>：テンプレート名や糖質量で素早く絞り込めます。<br/>
                                 ・<b>+ NEW</b>：新しい食事テンプレートを新規登録します。
                             """.trimIndent()
