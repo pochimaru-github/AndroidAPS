@@ -641,7 +641,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         1f
                     ).apply {
-                        marginStart = (8 * density).toInt()
+                        marginStart = rh.dpToPx(8)
                     }
                 }
                 androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
