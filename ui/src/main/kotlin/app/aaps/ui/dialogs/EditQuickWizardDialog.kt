@@ -199,7 +199,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     null,
                     com.google.android.material.R.attr.materialButtonOutlinedStyle
                 ).apply {
-                    text = getString(app.aaps.core.ui.R.string.delete)
+                    text = "DELETE"
                     setTextColor(binding.okcancel.cancel.currentTextColor)
                     strokeWidth = 0
                     val lp = android.widget.LinearLayout.LayoutParams(
@@ -214,9 +214,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         val targetName = entry.buttonText().ifEmpty { binding.buttonEdit.text.toString().trim() }
                         app.aaps.core.ui.dialogs.OKDialog.showConfirmation(
                             act,
-                            getString(app.aaps.core.ui.R.string.delete),
+                            "Delete",
                             "Delete template \"$targetName\"?",
-                            {
+                            Runnable {
                                 if (position in 0 until quickWizard.size()) {
                                     quickWizard.remove(position)
                                     rxBus.send(EventQuickWizardChange())
