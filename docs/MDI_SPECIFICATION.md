@@ -155,7 +155,7 @@
 1. **確認ダイアログの統一仕様（全画面共通・AAPS標準準拠）**：
    - すべての確認ダイアログ（CALCULATE 画面・INSULIN 画面・メイン画面の▲詳細＆1段階削除確認・Treatments 削除確認・Profile Switch 等）は、CARBS 画面と完全に統一感を持たせるため、**必ず AAPS 標準の `OKDialog.showConfirmation(...)`（上部に青い✓アイコン帯あり・`OKDialog.kt` 統一により `CANCEL` / `OK` 表記）** を使用する。独自デザインの確認ダイアログは作成しない。
    - 確認ダイアログ内の時刻表示は、1行空け（`<br/><br/>`）の薄めグレー文字で **`Logged at : HH:mm`** に統一する。
-   - 全欄 `0.0U`（未入力）確定時は確認ダイアログを出さず、CALCULATE・INSULIN 両画面ともダイアログを閉じずにオレンジ警告トースト（`ToastUtils.warnToast(ctx, "No dose or carbs entered")`）を表示して入力画面に留まる。
+   - 全欄未入力（インスリン `0.0U` かつカーボ `0g`）確定時は確認ダイアログを出さず、CALCULATE・INSULIN 両画面ともダイアログを閉じずにオレンジ警告トースト（`ToastUtils.warnToast(ctx, "No dose or carbs entered")`）を表示して入力画面に留まる（CALCULATE 画面では、インスリン `0.0U` であってもカーボが `1g` 以上入力されていればカーボ単独登録が可能）。
    - 画面回転（`onSaveInstanceState` / `onViewCreated` / `onConfigurationChanged`）時もダイアログ状態（`SavedTreatmentDialog`）を保存・復元して消えないように維持する。
 2. **UI表記とヘルプの言語・アイコン統一ルール（全画面共通）**：
    - **ヘルプボタンとダイアログ**：ヘルプ起動アイコンは全画面で共通ベクター描画（`OverviewMenusImpl.createCrispInfoIconDrawable`）による丸囲み `i` アイコンに統一する。ヘルプダイアログ（`WizardDialog`・`InsulinDialog`・`OverviewFragment`・`OverviewMenusImpl`・統計ダッシュボード等）の説明文のみ日本語で記載し、画面上の UI 文言（英語化したボタン・ラベル・プリセット名等）を引用する箇所は実際の英語表記と正確に一致させる。ヘルプダイアログの閉じるボタンはすべて **`Close`** に統一する。
