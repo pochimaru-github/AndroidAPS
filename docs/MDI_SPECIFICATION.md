@@ -41,7 +41,7 @@
   * **縮尺ロジック**：山なり形状関数 `calcLongActingShape`（`sin` 上昇 → `cos` 減衰）を維持し、有効単位数 `10.0U` までは単位数に比例して高さが変化、`10.0U` 超過時は `maxOf(10.0, maxEffectiveUnits)` で自動圧縮（オートスケール）。ヘッダーには現在合計レート（`U/h`）を表示。
 * **追加型インスリン（水色IOB曲線・白色活性カーブ）＆カーボ曲線（`drawGraphOnUi()` 内・515〜610行目付近）**
   * **描画ベースライン**：すべて **`baseMinY = 40.0 mg/dL`** を底辺として描画。
-  * **水色 IOB 予測曲線（`futurePoints`）＆終了予定時刻・ヘッダー `[i]` ヘルプ表示**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール **`maxOf(8.0, baseIob, overviewData.maxIobValueFound)`**（`8.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。また、`updateIobCob()` にて IOB が `0.005U` 超のときは有効ボーラスの最長作用終了時刻を算出し、ヘッダー IOB 欄に `○.○○ → HH:mm` 形式で効き終わり予定時刻を併記する（`0.00U` 時は数値のみ表示）。ヘッダー右上バージョン表記直下には共通丸囲み `i` ヘルプボタン（`mdi_header_info_btn`）を配置し、IOB（`→ HH:mm`）・COB・基礎レート・時計・上下矢印アイコンの意味を日本語ガイド（閉じるボタン `Close`）で表示する。
+  * **水色 IOB 予測曲線（`futurePoints`）＆終了予定時刻・ヘッダー `[i]` ヘルプ表示**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール **`maxOf(8.0, baseIob, overviewData.maxIobValueFound)`**（`8.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。また、`updateIobCob()` にて IOB が `0.005U` 超のときは有効ボーラスの最長作用終了時刻を算出し、ヘッダー IOB 欄に `○.○○ → HH:mm` 形式で効き終わり予定時刻を併記する（`0.00U` 時は数値のみ表示）。ヘッダー左上には共通丸囲み `i` ヘルプボタン（`mdi_header_info_btn`）を配置し、IOB（`→ HH:mm`）・COB・基礎レート・時計・上下矢印アイコンの意味を日本語ガイド（閉じるボタン `Close`）で表示する。
   * **白色インスリン活性カーブ（`activitySeries`）**：水色IOB曲線の実際のピーク値（`peakIobVal`）と最大活性値（`maxAct`）から動的に比率を算出する `val maxActScale = if (peakIobVal > 0.0 && maxAct > 0.0) maxAct * (maxIobScale / peakIobVal) else maxOf(0.001, maxAct)` を採用し、単一投与・Mix複数投与・単位数増減のいずれの条件でも水色 IOB 曲線の頂点とピーク高さを常に一致させる。
   * **カーボ消化カーブ**：`maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })` により `10g` 基準＋超過時オートスケールで描画。
 * **数値ラベル・▲マーカー描画＆画面回転対応（`drawGraphOnUi()` 内・715〜870行目付近 / `GraphData.kt`）**
@@ -135,10 +135,10 @@
     * **`DUPLICATE`（複製）**：入力内容を保持したまま内部を新規作成モード（`position = -1`・`quickWizard.newEmptyItem()`）へ切り替え、テンプレート名末尾に ` Copy` を付与して全選択状態にし、緑色トースト（`Duplicated template`）を表示する。
     * **`DELETE`（安全削除）**：AAPS 標準の確認ダイアログ（`OKDialog.showConfirmation`・タイトル `DELETE`・`CANCEL` / `OK`）を表示し、`OK` 確定時に `quickWizard.remove(position)` と緑色トースト（`Deleted ○○`）を実行して閉じる。
   * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合はキーボード確定時・フォーカス喪失時ともに即時空欄にする。
-  * **修正割合（`correctionInput`）範囲外即時リセット**：入力途中の `NumberPicker` 標準オレンジ枠・`OK` 非表示を正常時背景で抑止し、キーボード確定キー（`Done` / `Enter`）押下時、またはフォーカス喪失時に `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`ToastUtils.warnToast`）を表示する。
+  * **修正割合（`correctionInput`）範囲外即時リセット**：`setParams` の `okBtn` を `null` 指定して親クラス側の干渉を遮断し、キーボード確定キー（`Done` / `Enter`）押下時・フォーカス喪失時・ダイアログ `OK` 押下時のいずれにおいても `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`ToastUtils.warnToast`）を表示する。
 * **QuickWizard 一覧検索バー・並び替え・`Total` 欄・`+ NEW` ボタン・項目長押し編集＆計算画面連携（`OverviewFragment.kt`）**：
   * **ダイアログタイトル `[i]` ヘルプガイド**：`AlertDialog` のカスタムタイトル右端に共通丸囲み `i` アイコン（`OverviewMenusImpl.createCrispInfoIconDrawable`・`20dp`）を配置し、選択合算・長押し編集/複製/削除・`SORT` 並び替え・検索・`+ NEW` の日本語ガイド（閉じるボタン `Close`）を表示する。
-  * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、`SORT` / `DONE` 切替ボタンおよび一回りコンパクト化した `+ NEW` ボタン（高さ `32dp`・文字サイズ `11.5f`）を配置。
+  * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、幅・高さ・半透明水色枠デザインを統一した `SORT` / `DONE` 切替ボタンと `+ NEW` ボタン（幅 `64dp`・高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
   * **`SORT` 並び替え機能（短押し1つ移動＆長押し先頭/末尾ワープ）**：`SORT` タップで並び替えモード（`DONE` 水色強調・検索バー一時無効化）へ切り替わり、各行右端の `↑` / `↓` ボタンで `quickWizard.move(fromIdx, toIdx)` による順序変更＆永続保存を行う。**短押し**で1つ上下移動、**長押し**で最上部（`0`）・最下部（`lastIndex`）へ一発移動（緑色トースト通知）でき、`storage.toString()` 照合により元のチェック状態も維持する。
   * **項目の通常タップと長押し編集の役割分離**：
     * **通常タップ（`setOnItemClickListener`）**：チェック状態の切り替えと `Total` 欄のリアルタイム再計算を行う。
