@@ -744,9 +744,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     updateDialogTitle()
                 }
 
+                var editingOrigIdx = -1
+
                 listView.setOnItemLongClickListener { _, _, pos, _ ->
                     val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemLongClickListener true
                     if (origIdx !in qwList.indices) return@setOnItemLongClickListener true
+                    editingOrigIdx = origIdx
                     try {
                         val dlgClass = Class.forName("app.aaps.ui.dialogs.EditQuickWizardDialog")
                         val dlg = dlgClass.getDeclaredConstructor().newInstance() as androidx.fragment.app.DialogFragment
@@ -776,21 +779,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val isChanged = force || latestList.size != qwList.size || latestList.indices.any { idx ->
                         val oldE = qwList[idx]
                         val newE = latestList[idx]
-                        oldE !== newE ||
-                            oldE.buttonText() != newE.buttonText() ||
-                            oldE.carbs() != newE.carbs() ||
-                            oldE.carbs2() != newE.carbs2() ||
-                            oldE.useEcarbs() != newE.useEcarbs() ||
-                            oldE.percentage() != newE.percentage()
+                        oldE.storage.toString() != newE.storage.toString()
                     }
                     if (isChanged) {
-                        val oldCheckedEntries = qwList.indices
+                        val checkedKeys = qwList.indices
                             .filter { checkedItems.getOrElse(it) { false } }
-                            .map { qwList[it] }
-                            .toSet()
+                            .map { qwList[it].storage.toString() }
+                            .toMutableSet()
+                        if (latestList.size == qwList.size && editingOrigIdx in qwList.indices) {
+                            val wasEditingChecked = checkedItems.getOrElse(editingOrigIdx) { false }
+                            if (wasEditingChecked) {
+                                checkedKeys.add(latestList[editingOrigIdx].storage.toString())
+                            }
+                        }
+                        editingOrigIdx = -1
                         qwList = latestList
                         checkedItems = BooleanArray(qwList.size) { idx ->
-                            qwList[idx] in oldCheckedEntries
+                            qwList[idx].storage.toString() in checkedKeys
                         }
                         refreshFilteredList(searchBox.text?.toString() ?: "")
                         updateDialogTitle()
