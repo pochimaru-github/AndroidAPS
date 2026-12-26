@@ -267,7 +267,7 @@ class OverviewMenusImpl @Inject constructor(
                             "・<b>Sensitivity</b>：インスリン感受性（ISF）の変化推移<br/>" +
                             "・<b>Heart rate / Steps</b>：心拍数・歩数データ（連携時）"
                         androidx.appcompat.app.AlertDialog.Builder(v.context)
-                            .setTitle("グラフ表示項目の説明")
+                            .setTitle("グラフ表示項目ガイド")
                             .setMessage(HtmlHelper.fromHtml(helpHtml))
                             .setPositiveButton("Close", null)
                             .show()
