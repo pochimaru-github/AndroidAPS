@@ -179,12 +179,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
         overview.setVersionView(binding.infoLayout.version)
 
-        (binding.infoLayout.version.parent as? ViewGroup)?.let { verParent ->
-            if (verParent.findViewWithTag<View>("mdi_header_info_btn") == null) {
+        val headerOverlayParent = (binding.infoLayout.root as? ViewGroup) ?: (binding.infoLayout.version.parent as? ViewGroup)
+        headerOverlayParent?.let { overlayHost ->
+            if (overlayHost.findViewWithTag<View>("mdi_header_info_btn") == null) {
                 val infoBtn = android.widget.LinearLayout(requireContext()).apply {
                     tag = "mdi_header_info_btn"
                     gravity = android.view.Gravity.CENTER
-                    setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(4), rh.dpToPx(4))
+                    setPadding(rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6))
                     contentDescription = "Header Status Help"
                     isClickable = true
                     isFocusable = true
@@ -212,18 +213,36 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             .show()
                     }
                 }
-                val verIdx = verParent.indexOfChild(binding.infoLayout.version)
-                val lp = android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    gravity = android.view.Gravity.END
+                val lp = when (overlayHost) {
+                    is androidx.constraintlayout.widget.ConstraintLayout -> androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        topToTop = binding.infoLayout.version.id
+                        bottomToBottom = binding.infoLayout.version.id
+                        endToStart = binding.infoLayout.version.id
+                        marginEnd = rh.dpToPx(2)
+                    }
+                    is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
+                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_TOP)
+                        topMargin = rh.dpToPx(28)
+                        marginEnd = rh.dpToPx(6)
+                    }
+                    else -> android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        gravity = android.view.Gravity.END or android.view.Gravity.TOP
+                        topMargin = rh.dpToPx(28)
+                        marginEnd = rh.dpToPx(6)
+                    }
                 }
-                if (verIdx >= 0) {
-                    verParent.addView(infoBtn, verIdx + 1, lp)
-                } else {
-                    verParent.addView(infoBtn, lp)
-                }
+                overlayHost.addView(infoBtn, lp)
+                infoBtn.bringToFront()
             }
         }
 
