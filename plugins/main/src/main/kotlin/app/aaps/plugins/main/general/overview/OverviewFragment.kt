@@ -746,14 +746,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 listView.setOnItemLongClickListener { _, _, pos, _ ->
                     val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemLongClickListener true
-                    val targetEntry = qwList.getOrNull(origIdx) ?: return@setOnItemLongClickListener true
+                    if (origIdx !in qwList.indices) return@setOnItemLongClickListener true
                     try {
                         val dlgClass = Class.forName("app.aaps.ui.dialogs.EditQuickWizardDialog")
                         val dlg = dlgClass.getDeclaredConstructor().newInstance() as androidx.fragment.app.DialogFragment
                         dlg.arguments = (dlg.arguments ?: Bundle()).apply {
                             putInt("position", origIdx)
                             putInt("index", origIdx)
-                            putString("entry", targetEntry.json().toString())
                         }
                         dlg.show(childFragmentManager, "EditQuickWizardDialog")
                     } catch (e: Exception) {
