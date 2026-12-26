@@ -581,11 +581,19 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
                                 actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
                             if ((isConfirmAction || isEnterKey) && v is android.widget.EditText) {
-                                if (event == null || event.action == android.view.KeyEvent.ACTION_UP || event.action == android.view.KeyEvent.ACTION_DOWN) {
+                                handleConfirm(v)
+                            } else {
+                                false
+                            }
+                        }
+                        c.setOnKeyListener { v, keyCode, event ->
+                            if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
+                                v is android.widget.EditText
+                            ) {
+                                if (event.action == android.view.KeyEvent.ACTION_UP) {
                                     handleConfirm(v)
-                                } else {
-                                    true
                                 }
+                                true
                             } else {
                                 false
                             }
@@ -601,28 +609,6 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     applySelectAllOnTap(c)
                 }
             }
-        }
-
-        dialog?.setOnKeyListener { _, keyCode, event ->
-            if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
-                event.action == android.view.KeyEvent.ACTION_UP
-            ) {
-                val focused = dialog?.currentFocus
-                if (focused is android.widget.EditText) {
-                    var p: android.view.ViewParent? = focused.parent
-                    while (p != null) {
-                        if (p === binding.correctionInput || p === binding.time) {
-                            commitPickerInput(focused, p as ViewGroup)
-                            val imm = androidx.core.content.ContextCompat.getSystemService(focused.context, android.view.inputmethod.InputMethodManager::class.java)
-                            imm?.hideSoftInputFromWindow(focused.windowToken, 0)
-                            focused.clearFocus()
-                            return@setOnKeyListener true
-                        }
-                        p = p.parent
-                    }
-                }
-            }
-            false
         }
 
         binding.correctionInput.value = entry.percentage().toDouble()
@@ -739,20 +725,27 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         if (pickerView === binding.correctionInput) {
             val typed = if (raw.isEmpty() || raw == "-" || raw == ".") 0.0 else SafeParse.stringToDouble(raw)
             if (typed > MAX_PERCENTAGE || typed < MIN_PERCENTAGE) {
+                val defaultStr = DEFAULT_PERCENTAGE.toInt().toString()
+                fun applyReset100All(vg: ViewGroup) {
+                    for (i in 0 until vg.childCount) {
+                        val ch = vg.getChildAt(i)
+                        if (ch is android.widget.EditText) {
+                            ch.setText(defaultStr)
+                            ch.setSelection(defaultStr.length)
+                        } else if (ch is ViewGroup) {
+                            applyReset100All(ch)
+                        }
+                    }
+                }
                 binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
                 binding.correctionInput.value = DEFAULT_PERCENTAGE
-                val defaultStr = DEFAULT_PERCENTAGE.toInt().toString()
-                fun forceSetCorr100() {
+                applyReset100All(binding.correctionInput)
+                binding.correctionInput.post {
                     binding.correctionInput.currentValue = DEFAULT_PERCENTAGE
-                    if (v.text?.toString() != defaultStr) {
-                        v.setText(defaultStr)
-                    }
-                    v.setSelection(defaultStr.length)
+                    binding.correctionInput.value = DEFAULT_PERCENTAGE
+                    applyReset100All(binding.correctionInput)
                     binding.okcancel.ok.visibility = View.VISIBLE
                 }
-                forceSetCorr100()
-                v.post { forceSetCorr100() }
-                v.postDelayed({ forceSetCorr100() }, 60L)
                 val toastCtx = activity ?: context ?: ctx
                 ToastUtils.warnToast(toastCtx, "Correction must be between 10% and 200% (reset to 100%)")
             } else {
