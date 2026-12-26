@@ -799,12 +799,14 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 refreshFilteredList("")
 
-                val qwChangeDisposable = rxBus
-                    .toObservable(app.aaps.ui.events.EventQuickWizardChange::class.java)
-                    .observeOn(aapsSchedulers.main)
-                    .subscribe({
-                        reloadTemplatesIfChanged(force = true)
-                    }, fabricPrivacy::logException)
+                val fmLifecycleCb = object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+                    override fun onFragmentDestroyed(fm: androidx.fragment.app.FragmentManager, f: androidx.fragment.app.Fragment) {
+                        if (f.javaClass.simpleName == "EditQuickWizardDialog") {
+                            reloadTemplatesIfChanged(force = true)
+                        }
+                    }
+                }
+                childFragmentManager.registerFragmentLifecycleCallbacks(fmLifecycleCb, false)
 
                 val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
                     .setTitle("QuickWizard")
@@ -836,7 +838,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     .setNegativeButton("Cancel", null)
                     .create()
                 dialog.setOnDismissListener {
-                    qwChangeDisposable.dispose()
+                    childFragmentManager.unregisterFragmentLifecycleCallbacks(fmLifecycleCb)
                 }
                 dialog.show()
                 dialog.window?.decorView?.viewTreeObserver?.addOnWindowFocusChangeListener { hasFocus ->
