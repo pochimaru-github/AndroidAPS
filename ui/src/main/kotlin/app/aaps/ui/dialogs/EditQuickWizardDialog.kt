@@ -468,7 +468,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
 
         binding.correctionInput.setParams(
             savedInstanceState?.getDouble("percentage")
-                ?: DEFAULT_PERCENTAGE, 0.0, MAX_PERCENTAGE, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, null
+                ?: DEFAULT_PERCENTAGE, 0.0, MAX_PERCENTAGE, 5.0, DecimalFormat("0"), false, null, null
         )
 
         binding.time.displayMinutesOnly = true
