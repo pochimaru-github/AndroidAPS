@@ -2490,11 +2490,35 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
     private fun updateIobCob() {
         val iob = iobCobCalculator.calculateIobFromBolus()
+        val nowMs = dateUtil.now()
+        var iobEndTs = 0L
+        if (iob.iob > 0.005) {
+            try {
+                val res: Any? = persistenceLayer.getBolusesFromTimeToTime(nowMs - 8 * 3600_000L, nowMs, true)
+                val activeBoluses = when (res) {
+                    is List<*> -> res.filterIsInstance<app.aaps.core.data.model.BS>()
+                    is io.reactivex.rxjava3.core.Single<*> -> (res.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
+                    else -> emptyList()
+                }
+                for (b in activeBoluses) {
+                    if (b.amount > 0.0) {
+                        val endMs = b.timestamp + (b.icfg?.insulinEndTime ?: (5 * 3600_000L))
+                        if (endMs > nowMs && endMs > iobEndTs) {
+                            iobEndTs = endMs
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        val iobText = if (iob.iob > 0.005 && iobEndTs > nowMs) {
+            "${decimalFormatter.to2Decimal(iob.iob)} → ${dateUtil.timeString(iobEndTs)}"
+        } else {
+            decimalFormatter.to2Decimal(iob.iob)
+        }
         val cobInfo = iobCobCalculator.getCobInfo("OverviewFragment")
         var cobVal = cobInfo.displayCob ?: 0.0
         if (cobVal <= 0.0) {
             try {
-                val nowMs = dateUtil.now()
                 val carbsList = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowMs - 4 * 3600_000L, nowMs + 60 * 60_000L, true)
                 var fallbackCob = 0.0
                 for (item in carbsList) {
@@ -2511,7 +2535,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val finalCobVal = cobVal
         runOnUiThread {
             _binding?.let { b ->
-                b.infoLayout.iob.text = decimalFormatter.to2Decimal(iob.iob)
+                b.infoLayout.iob.text = iobText
                 b.infoLayout.cob.text = decimalFormatter.to1Decimal(finalCobVal)
             }
         }
