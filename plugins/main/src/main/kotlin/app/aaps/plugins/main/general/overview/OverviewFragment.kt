@@ -216,7 +216,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 rootHost.post {
                     if (!isAdded || _binding == null || infoBtn.parent != null) return@post
                     val vView = binding.infoLayout.version
-                    val bView = binding.infoLayout.apsMode
+                    val bView = binding.infoLayout.sensitivityIcon
                     val d40View = binding.infoLayout.longAvgDelta
                     val vLoc = IntArray(2)
                     val bLoc = IntArray(2)
@@ -231,7 +231,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val iconTop = bLoc[1] - rLoc[1]
                     val btnH = rh.dpToPx(22)
                     val targetTop = if (iconTop > versionBottom + btnH) {
-                        (iconTop - btnH + rh.dpToPx(16)).coerceAtLeast(versionBottom + rh.dpToPx(4))
+                        (iconTop - btnH - rh.dpToPx(6)).coerceAtLeast(versionBottom + rh.dpToPx(4))
                     } else {
                         versionBottom + rh.dpToPx(4)
                     }
@@ -240,7 +240,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val versionRight = vLoc[0] + vView.width
                     val d40Right = d40Loc[0] + d40View.width
                     val targetX = (versionRight + d40Right) / 2
-                    val dynamicEndMargin = (rootRight - targetX).coerceAtLeast(rh.dpToPx(8))
+                    val btnHalfW = rh.dpToPx(11)
+                    val dynamicEndMargin = (rootRight - targetX - btnHalfW).coerceAtLeast(rh.dpToPx(8))
 
                     val overlay = android.widget.FrameLayout(requireContext()).apply {
                         layoutParams = ViewGroup.LayoutParams(
