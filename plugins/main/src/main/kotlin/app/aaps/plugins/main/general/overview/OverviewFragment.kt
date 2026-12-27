@@ -235,8 +235,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                     val rootRight = rLoc[0] + rootHost.width
                     val versionRight = vLoc[0] + vView.width
-                    val iconLeft = bLoc[0]
-                    val targetX = (versionRight + iconLeft) / 2
+                    val iconRight = bLoc[0] + bView.width
+                    val targetX = (versionRight + iconRight) / 2
                     val baseEndMargin = rootRight - targetX
                     val dynamicEndMargin = (baseEndMargin - rh.dpToPx(0)).coerceAtLeast(rh.dpToPx(8))
 
