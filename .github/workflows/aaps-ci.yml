@@ -28,17 +28,19 @@ jobs:
         run: |
           find . -type f -path "*/src/main/res/drawable*/*.xml" -exec sed -i -E 's/"\?([^"]+)"/"#FFFFFF"/g' {} +
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.email "github-actions[bot]@https://github.com"
           git commit -am "chore: temporary replace vector drawable attributes for build" || true
 
       - name: Build with Gradle
         run: |
           ./gradlew clean --no-daemon
           ./gradlew :core:nssdk:compileDebugKotlin --no-daemon
-          ./gradlew assembleFullDebug --stacktrace --info --no-build-cache --no-daemon --no-parallel -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=2g"
+          ./gradlew :app:assembleFullDebug :wear:assembleFullDebug --stacktrace --info --no-build-cache --no-daemon --no-parallel -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=2g"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: AAPS-FullDebug-APK
-          path: app/build/outputs/apk/**/*.apk
+          path: |
+            app/build/outputs/apk/**/*.apk
+            wear/build/outputs/apk/**/*.apk
