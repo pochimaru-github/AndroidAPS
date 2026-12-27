@@ -234,8 +234,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
 
                     val rootRight = rLoc[0] + rootHost.width
-                    val iconRight = bLoc[0] + bView.width
-                    val dynamicEndMargin = (rootRight - iconRight - rh.dpToPx(44)).coerceAtLeast(rh.dpToPx(16))
+                    val iconLeft = bLoc[0]
+                    val dynamicEndMargin = ((rootRight - iconLeft) / 2).coerceAtLeast(rh.dpToPx(8))
 
                     val overlay = android.widget.FrameLayout(requireContext()).apply {
                         layoutParams = ViewGroup.LayoutParams(
