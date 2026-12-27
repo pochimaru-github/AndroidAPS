@@ -265,6 +265,10 @@ class ActionsFragment : DaggerFragment() {
             cannulaOrPatch.setCompoundDrawablesWithIntrinsicBounds(imageResource, 0, 0, 0)
             batteryLayout.visibility = (!isPatchPump || pump.pumpDescription.useHardwareLink).toVisibility()
 
+            (insulinAge.parent as? View)?.alpha = 0.35f
+            (cannulaAge.parent as? View)?.alpha = 0.35f
+            batteryLayout.alpha = 0.35f
+
             if (!config.AAPSCLIENT) {
                 statusLightHandler.updateStatusLights(
                     cannulaAge, cannulaUsage, insulinAge,
@@ -280,6 +284,7 @@ class ActionsFragment : DaggerFragment() {
             }
         }
         for (disabledBtn in listOf(
+            b.setTempBasal,
             b.extendedBolus,
             b.fill,
             b.pumpBatteryChange,
