@@ -234,10 +234,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         versionBottom + rh.dpToPx(2)
                     }
                 
-                    // 横位置（X座標）：↑↓アイコン（sensitivityIcon）の右端より少し右に配置
+                    // 横位置（X座標）：↑↓アイコン（sensitivityIcon）の右端より右に配置
                     val rootRight = rLoc[0] + rootHost.width
                     val iconRight = bLoc[0] + bView.width
-                    val targetX = iconRight + rh.dpToPx(6) // ← この数値（6dp）を増やすとさらに右へ移動
+                    val targetX = iconRight + rh.dpToPx(13) // 6 → 13 に変更して気持ち右へ移動
                     val btnHalfW = rh.dpToPx(11)
                     val dynamicEndMargin = (rootRight - targetX - btnHalfW).coerceAtLeast(rh.dpToPx(4))
                 
