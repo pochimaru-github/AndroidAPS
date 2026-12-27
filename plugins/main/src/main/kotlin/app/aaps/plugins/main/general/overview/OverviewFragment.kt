@@ -1614,9 +1614,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             } catch (_: Exception) {
                                 emptyList()
                             }
-                            val slopePerMin = if (recentBgs.size >= 2) {
-                                val dtMins = ((recentBgs[0].timestamp - recentBgs[1].timestamp) / 60_000.0).coerceAtLeast(1.0)
-                                ((recentBgs[0].value - recentBgs[1].value) / dtMins).coerceIn(
+                            val sortedRecentBgs = recentBgs.sortedByDescending { it.timestamp }
+                            val slopePerMin = if (sortedRecentBgs.size >= 2) {
+                                val dtMins = ((sortedRecentBgs[0].timestamp - sortedRecentBgs[1].timestamp) / 60_000.0).coerceAtLeast(1.0)
+                                ((sortedRecentBgs[0].value - sortedRecentBgs[1].value) / dtMins).coerceIn(
                                     if (isMgdl) -4.0 else -4.0 * Constants.MGDL_TO_MMOLL,
                                     if (isMgdl) 4.0 else 4.0 * Constants.MGDL_TO_MMOLL
                                 )
@@ -3032,11 +3033,21 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     ((3.0 * vLowP) + (2.4 * lowP) + (1.6 * vHighP) + (0.8 * highP)).toInt().coerceIn(0, 100)
                 } else 0
                 val sortedAsc = readings.sortedBy { it.timestamp }
+                val effectiveEndMs = minOf(endMs, dateUtil.now())
                 var streakMins = 0
+                var prevTs = effectiveEndMs
                 for (i in sortedAsc.indices.reversed()) {
                     val r = sortedAsc[i]
+                    if (r.timestamp > effectiveEndMs) continue
+                    val gapMins = (prevTs - r.timestamp) / 60_000L
+                    if (gapMins > 20L) break
                     val mg = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
-                    if (mg in tirLowMgdl..tirHighMgdl) streakMins = ((endMs - r.timestamp) / 60_000L).toInt().coerceAtLeast(0) else break
+                    if (mg in tirLowMgdl..tirHighMgdl) {
+                        streakMins = ((effectiveEndMs - r.timestamp) / 60_000L).toInt().coerceAtLeast(0)
+                        prevTs = r.timestamp
+                    } else {
+                        break
+                    }
                 }
                 val streakStr = when {
                     streakMins >= 1440 -> "${streakMins / 1440}d ${(streakMins % 1440) / 60}h"
