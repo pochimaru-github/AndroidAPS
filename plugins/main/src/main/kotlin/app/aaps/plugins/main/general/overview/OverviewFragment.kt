@@ -214,6 +214,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                 }
                 val versionId = binding.infoLayout.version.id
+                val versionId = binding.infoLayout.version.id
                 val lp = when (rootHost) {
                     is androidx.constraintlayout.widget.ConstraintLayout -> androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -221,12 +222,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     ).apply {
                         if (versionId != View.NO_ID) {
                             topToBottom = versionId
+                            topMargin = rh.dpToPx(4)
                         } else {
                             topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                            topMargin = rh.dpToPx(22)
+                            topMargin = rh.dpToPx(34)
                         }
                         endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                        marginEnd = rh.dpToPx(4)
+                        marginEnd = rh.dpToPx(8)
                     }
                     is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -234,19 +236,20 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     ).apply {
                         if (versionId != View.NO_ID) {
                             addRule(android.widget.RelativeLayout.BELOW, versionId)
+                            topMargin = rh.dpToPx(4)
                         } else {
-                            topMargin = rh.dpToPx(22)
+                            topMargin = rh.dpToPx(34)
                         }
                         addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
-                        marginEnd = rh.dpToPx(4)
+                        marginEnd = rh.dpToPx(8)
                     }
                     else -> android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
                         gravity = android.view.Gravity.END or android.view.Gravity.TOP
-                        topMargin = rh.dpToPx(22)
-                        marginEnd = rh.dpToPx(4)
+                        topMargin = rh.dpToPx(34)
+                        marginEnd = rh.dpToPx(8)
                     }
                 }
                 rootHost.addView(infoBtn, lp)
