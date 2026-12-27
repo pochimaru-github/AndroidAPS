@@ -1,4 +1,4 @@
-# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/27最終確定版）
+# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/28最終確定版）
 
 ## 1. 全体コンセプトとファイルマップ
 本カスタマイズは、インスリンポンプではなく**ペン型注入器による複数回注射（MDI：Multiple Daily Injections）**を運用するユーザー向けに、AndroidAPS（AAPS）のUI・薬理計算・グラフ表示・Nightscout / xDrip+ 同期を最適化したものです。
@@ -6,6 +6,7 @@
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
 | `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準・終了予定時刻 `→ HH:mm` 表示］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ）、QuickWizard一覧表示＆検索バー＆並び替え（`SORT`）＆項目長押し編集起動＆編集後即時リロード、HOME画面 `TREATMENT`・`CALIBRATION` ボタン静的グレーアウト |
+| `plugins/main/.../actions/ActionsFragment.kt` | **ACT（Actions）画面のMDI最適化**：ポンプ専用ボタン（`TEMPBASAL`［`b.setTempBasal`］・`EXTENDED BOLUS`・`PRIME/FILL`・`PUMP BATTERY CHANGE`）および不要Careportalボタン（`BG CHECK`・`ANNOUNCEMENT`・`QUESTION`）のタップ無効化＆グレーアウト（`alpha = 0.35f`）、ステータス欄のうちポンプ専用3行（`Insulin`・`Cannula`・`Pump battery`）のグレーアウト表示（`Sensor` のみ通常表示維持） |
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・`グラフ表示項目ガイド` ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
@@ -151,7 +152,26 @@
 
 ---
 
+### ⑦ ACT（Actions）画面の不要項目グレーアウト仕様（`ActionsFragment.kt`）
+MDI（ペン打ち）運用において使用しないポンプ専用機能や不要なCareportal項目について、機能の存在や画面レイアウト構造を維持したまま視認上の優先度を下げて誤操作を防ぐため、`ActionsFragment.kt` の `updateGui()` 後半にて統一的なグレーアウト（`alpha = 0.35f`）を適用しています。
+
+* **有効（通常表示・操作可能）として残す項目**：
+  * **Actions**：`PROFILE SWITCH`（体調・運動時のインスリン割合%切替）
+  * **ステータス欄**：`Sensor`（CGMセンサーの装着経過日数・バッテリー残量）
+  * **Careportal / Tools**：`CGM SENSOR INSERT`（センサー装着記録）、`NOTE`（メモ）、`EXERCISE`（運動記録）、`SITE ROTATION`（注射部位ローテーション管理）
+* **タップ無効化＋グレーアウト（`isEnabled = false` / `alpha = 0.35f`）対象ボタン**：
+  * `b.setTempBasal`（`TEMPBASAL`：一時基礎。HOMEタブの `Temp.Target` とは独立しており無効化による計算・操作への影響なし）
+  * `b.extendedBolus`（`EXTENDED BOLUS`：延長ボーラス）
+  * `b.fill`（`PRIME/FILL`：ポンププライミング）
+  * `b.pumpBatteryChange`（`PUMP BATTERY CHANGE`：ポンプ電池交換）
+  * `b.bgCheck`（`BG CHECK`）、`b.announcement`（`ANNOUNCEMENT`）、`b.question`（`QUESTION`）
+* **ステータス欄のグレーアウト（`alpha = 0.35f`）対象行**：
+  * `insulinAge.parent`（`Insulin`：仮想ポンプリザーバー残量）、`cannulaAge.parent`（`Cannula`：カニューレ経過）、`batteryLayout`（`Pump battery`：ポンプ電池残量）の3行は非表示（`View.GONE`）にせず、他ボタンと同じ `alpha = 0.35f` で目立たなく表示する。
+
+---
+
 ## 3. 全画面共通UIルール＆今後の改変時の注意事項
+
 1. **確認ダイアログの統一仕様（全画面共通・AAPS標準準拠）**：
    - すべての確認ダイアログ（CALCULATE 画面・INSULIN 画面・メイン画面の▲詳細＆1段階削除確認・Treatments 削除確認・Profile Switch 等）は、CARBS 画面と完全に統一感を持たせるため、**必ず AAPS 標準の `OKDialog.showConfirmation(...)`（上部に青い✓アイコン帯あり・`OKDialog.kt` 統一により `CANCEL` / `OK` 表記）** を使用する。独自デザインの確認ダイアログは作成しない。
    - 確認ダイアログ内の時刻表示は、1行空け（`<br/><br/>`）の薄めグレー文字で **`Logged at : HH:mm`** に統一する。
