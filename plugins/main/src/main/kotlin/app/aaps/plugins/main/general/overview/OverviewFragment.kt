@@ -213,47 +213,46 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             .show()
                     }
                 }
-                val versionId = binding.infoLayout.version.id
-                val versionId = binding.infoLayout.version.id
-                val lp = when (rootHost) {
-                    is androidx.constraintlayout.widget.ConstraintLayout -> androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        if (versionId != View.NO_ID) {
-                            topToBottom = versionId
-                            topMargin = rh.dpToPx(4)
-                        } else {
-                            topToTop = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                            topMargin = rh.dpToPx(34)
-                        }
-                        endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
-                        marginEnd = rh.dpToPx(8)
+                rootHost.post {
+                    if (!isAdded || _binding == null || infoBtn.parent != null) return@post
+                    val vView = binding.infoLayout.version
+                    val bView = binding.infoLayout.apsMode
+                    val vLoc = IntArray(2)
+                    val bLoc = IntArray(2)
+                    val rLoc = IntArray(2)
+                    vView.getLocationInWindow(vLoc)
+                    bView.getLocationInWindow(bLoc)
+                    rootHost.getLocationInWindow(rLoc)
+
+                    val versionBottom = (vLoc[1] - rLoc[1]) + vView.height
+                    val iconTop = bLoc[1] - rLoc[1]
+                    val btnH = rh.dpToPx(22)
+                    val targetTop = if (iconTop > versionBottom + btnH) {
+                        (iconTop - btnH - rh.dpToPx(4)).coerceAtLeast(versionBottom + rh.dpToPx(4))
+                    } else {
+                        versionBottom + rh.dpToPx(4)
                     }
-                    is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        if (versionId != View.NO_ID) {
-                            addRule(android.widget.RelativeLayout.BELOW, versionId)
-                            topMargin = rh.dpToPx(4)
-                        } else {
-                            topMargin = rh.dpToPx(34)
-                        }
-                        addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
-                        marginEnd = rh.dpToPx(8)
+
+                    val overlay = android.widget.FrameLayout(requireContext()).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        isClickable = false
+                        isFocusable = false
                     }
-                    else -> android.widget.FrameLayout.LayoutParams(
+                    val lp = android.widget.FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply {
                         gravity = android.view.Gravity.END or android.view.Gravity.TOP
-                        topMargin = rh.dpToPx(34)
+                        topMargin = targetTop.coerceAtLeast(0)
                         marginEnd = rh.dpToPx(8)
                     }
+                    overlay.addView(infoBtn, lp)
+                    rootHost.addView(overlay)
+                    overlay.bringToFront()
                 }
-                rootHost.addView(infoBtn, lp)
-                infoBtn.bringToFront()
             }
         }
 
