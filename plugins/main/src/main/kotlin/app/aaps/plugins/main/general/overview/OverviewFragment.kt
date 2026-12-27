@@ -213,55 +213,55 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             .show()
                     }
                 }
-rootHost.post {
-    if (!isAdded || _binding == null || infoBtn.parent != null) return@post
-    val vView = binding.infoLayout.version
-    val bView = binding.infoLayout.sensitivityIcon
-    val vLoc = IntArray(2)
-    val bLoc = IntArray(2)
-    val rLoc = IntArray(2)
-    vView.getLocationInWindow(vLoc)
-    bView.getLocationInWindow(bLoc)
-    rootHost.getLocationInWindow(rLoc)
-
-    // 縦位置（Y座標）：↑↓アイコンのすぐ上（バージョン表記とは重ならない位置）
-    val versionBottom = (vLoc[1] - rLoc[1]) + vView.height
-    val iconTop = bLoc[1] - rLoc[1]
-    val btnH = rh.dpToPx(22)
-    val targetTop = if (iconTop > versionBottom + btnH) {
-        (iconTop - btnH - rh.dpToPx(4)).coerceAtLeast(versionBottom + rh.dpToPx(2))
-    } else {
-        versionBottom + rh.dpToPx(2)
-    }
-
-    // 横位置（X座標）：↑↓アイコン（sensitivityIcon）の右端より少し右に配置
-    val rootRight = rLoc[0] + rootHost.width
-    val iconRight = bLoc[0] + bView.width
-    val targetX = iconRight + rh.dpToPx(6) // ← この数値（6dp）を増やすとさらに右へ移動
-    val btnHalfW = rh.dpToPx(11)
-    val dynamicEndMargin = (rootRight - targetX - btnHalfW).coerceAtLeast(rh.dpToPx(4))
-
-    val overlay = android.widget.FrameLayout(requireContext()).apply {
-        layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        isClickable = false
-        isFocusable = false
-    }
-    val lp = android.widget.FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply {
-        gravity = android.view.Gravity.END or android.view.Gravity.TOP
-        topMargin = targetTop.coerceAtLeast(0)
-        marginEnd = dynamicEndMargin
-    }
-
-    overlay.addView(infoBtn, lp)
-    rootHost.addView(overlay)
-    overlay.bringToFront()
-}
+                rootHost.post {
+                    if (!isAdded || _binding == null || infoBtn.parent != null) return@post
+                    val vView = binding.infoLayout.version
+                    val bView = binding.infoLayout.sensitivityIcon
+                    val vLoc = IntArray(2)
+                    val bLoc = IntArray(2)
+                    val rLoc = IntArray(2)
+                    vView.getLocationInWindow(vLoc)
+                    bView.getLocationInWindow(bLoc)
+                    rootHost.getLocationInWindow(rLoc)
+                
+                    // 縦位置（Y座標）：↑↓アイコンのすぐ上（バージョン表記とは重ならない位置）
+                    val versionBottom = (vLoc[1] - rLoc[1]) + vView.height
+                    val iconTop = bLoc[1] - rLoc[1]
+                    val btnH = rh.dpToPx(22)
+                    val targetTop = if (iconTop > versionBottom + btnH) {
+                        (iconTop - btnH - rh.dpToPx(4)).coerceAtLeast(versionBottom + rh.dpToPx(2))
+                    } else {
+                        versionBottom + rh.dpToPx(2)
+                    }
+                
+                    // 横位置（X座標）：↑↓アイコン（sensitivityIcon）の右端より少し右に配置
+                    val rootRight = rLoc[0] + rootHost.width
+                    val iconRight = bLoc[0] + bView.width
+                    val targetX = iconRight + rh.dpToPx(6) // ← この数値（6dp）を増やすとさらに右へ移動
+                    val btnHalfW = rh.dpToPx(11)
+                    val dynamicEndMargin = (rootRight - targetX - btnHalfW).coerceAtLeast(rh.dpToPx(4))
+                
+                    val overlay = android.widget.FrameLayout(requireContext()).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        isClickable = false
+                        isFocusable = false
+                    }
+                    val lp = android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        gravity = android.view.Gravity.END or android.view.Gravity.TOP
+                        topMargin = targetTop.coerceAtLeast(0)
+                        marginEnd = dynamicEndMargin
+                    }
+                
+                    overlay.addView(infoBtn, lp)
+                    rootHost.addView(overlay)
+                    overlay.bringToFront()
+                }
             }
         }
 
