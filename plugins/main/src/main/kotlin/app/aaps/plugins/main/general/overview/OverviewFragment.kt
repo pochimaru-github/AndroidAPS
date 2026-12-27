@@ -217,29 +217,25 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (!isAdded || _binding == null || infoBtn.parent != null) return@post
                     val vView = binding.infoLayout.version
                     val bView = binding.infoLayout.sensitivityIcon
-                    val d40View = binding.infoLayout.longAvgDelta
                     val vLoc = IntArray(2)
                     val bLoc = IntArray(2)
                     val rLoc = IntArray(2)
-                    val d40Loc = IntArray(2)
                     vView.getLocationInWindow(vLoc)
                     bView.getLocationInWindow(bLoc)
                     rootHost.getLocationInWindow(rLoc)
-                    d40View.getLocationInWindow(d40Loc)
 
                     val versionBottom = (vLoc[1] - rLoc[1]) + vView.height
                     val iconTop = bLoc[1] - rLoc[1]
                     val btnH = rh.dpToPx(22)
                     val targetTop = if (iconTop > versionBottom + btnH) {
-                        (iconTop - btnH - rh.dpToPx(6)).coerceAtLeast(versionBottom + rh.dpToPx(4))
+                        (iconTop - btnH - rh.dpToPx(4)).coerceAtLeast(versionBottom + rh.dpToPx(4))
                     } else {
                         versionBottom + rh.dpToPx(4)
                     }
 
                     val rootRight = rLoc[0] + rootHost.width
-                    val versionRight = vLoc[0] + vView.width
-                    val d40Right = d40Loc[0] + d40View.width
-                    val targetX = (versionRight + d40Right) / 2
+                    val iconRight = bLoc[0] + bView.width
+                    val targetX = iconRight + rh.dpToPx(6)
                     val btnHalfW = rh.dpToPx(11)
                     val dynamicEndMargin = (rootRight - targetX - btnHalfW).coerceAtLeast(rh.dpToPx(8))
 
