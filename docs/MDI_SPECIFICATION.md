@@ -1,4 +1,4 @@
-# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/24最終確定版）
+# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/27最終確定版）
 
 ## 1. 全体コンセプトとファイルマップ
 本カスタマイズは、インスリンポンプではなく**ペン型注入器による複数回注射（MDI：Multiple Daily Injections）**を運用するユーザー向けに、AndroidAPS（AAPS）のUI・薬理計算・グラフ表示・Nightscout / xDrip+ 同期を最適化したものです。
@@ -41,7 +41,7 @@
   * **縮尺ロジック**：山なり形状関数 `calcLongActingShape`（`sin` 上昇 → `cos` 減衰）を維持し、有効単位数 `10.0U` までは単位数に比例して高さが変化、`10.0U` 超過時は `maxOf(10.0, maxEffectiveUnits)` で自動圧縮（オートスケール）。ヘッダーには現在合計レート（`U/h`）を表示。
 * **追加型インスリン（水色IOB曲線・白色活性カーブ）＆カーボ曲線（`drawGraphOnUi()` 内・515〜610行目付近）**
   * **描画ベースライン**：すべて **`baseMinY = 40.0 mg/dL`** を底辺として描画。
-  * **水色 IOB 予測曲線（`futurePoints`）＆終了予定時刻・ヘッダー `[i]` ヘルプ表示**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール **`maxOf(8.0, baseIob, overviewData.maxIobValueFound)`**（`8.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。また、`updateIobCob()` にて IOB が `0.005U` 超のときは有効ボーラスの最長作用終了時刻を算出し、ヘッダー IOB 欄に `○.○○ → HH:mm` 形式で効き終わり予定時刻を併記する（`0.00U` 時は数値のみ表示）。ヘッダー右上のバージョン表記左隣には共通丸囲み `i` ヘルプボタン（`mdi_header_info_btn`）を配置し、IOB（`→ HH:mm`）・COB・基礎レート・時計・上下矢印アイコンの意味を日本語ガイド（閉じるボタン `Close`）で表示する。
+  * **水色 IOB 予測曲線（`futurePoints`）＆終了予定時刻・ヘッダー `[i]` ヘルプ表示**：登録時刻（現在時刻 -1分〜）から未来方向へ水色線＋半透明塗りつぶしで描画。基準スケール **`maxOf(8.0, baseIob, overviewData.maxIobValueFound)`**（`8.0U` までは比例、超過時は自動圧縮）。IOB が `0.00U` のときは `40` の線上に帯を出さない（`any { it.y > baseMinY + 0.1 }`）。また、`updateIobCob()` にて IOB が `0.005U` 超のときは有効ボーラスの最長作用終了時刻を算出し、ヘッダー IOB 欄に `○.○○ → HH:mm` 形式で効き終わり予定時刻を併記する（`0.00U` 時は数値のみ表示）。ヘッダー右上（`↑↓` アイコン `sensitivityIcon` の右端から `13dp` 右・アイコン列すぐ上の空き領域、`versionBottom` と重ならない位置）には共通丸囲み `i` ヘルプボタン（`mdi_header_info_btn`）を `FrameLayout` オーバーレイで動的配置し、IOB（`→ HH:mm`）・COB・基礎レート・時計・上下矢印アイコンの意味を日本語ガイド（閉じるボタン `Close`）で表示する。
   * **白色インスリン活性カーブ（`activitySeries`）**：水色IOB曲線の実際のピーク値（`peakIobVal`）と最大活性値（`maxAct`）から動的に比率を算出する `val maxActScale = if (peakIobVal > 0.0 && maxAct > 0.0) maxAct * (maxIobScale / peakIobVal) else maxOf(0.001, maxAct)` を採用し、単一投与・Mix複数投与・単位数増減のいずれの条件でも水色 IOB 曲線の頂点とピーク高さを常に一致させる。
   * **カーボ消化カーブ**：`maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })` により `10g` 基準＋超過時オートスケールで描画。
 * **数値ラベル・▲マーカー描画＆画面回転対応（`drawGraphOnUi()` 内・715〜870行目付近 / `GraphData.kt`）**
