@@ -228,7 +228,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val iconTop = bLoc[1] - rLoc[1]
                     val btnH = rh.dpToPx(22)
                     val targetTop = if (iconTop > versionBottom + btnH) {
-                        (iconTop - btnH - rh.dpToPx(4)).coerceAtLeast(versionBottom + rh.dpToPx(4))
+                        (iconTop - btnH + rh.dpToPx(4)).coerceAtLeast(versionBottom + rh.dpToPx(4))
                     } else {
                         versionBottom + rh.dpToPx(4)
                     }
