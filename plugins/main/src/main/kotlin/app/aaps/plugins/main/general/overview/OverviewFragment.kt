@@ -2693,7 +2693,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             } catch (_: Exception) {
                 emptyList()
             }
-            val readings = if (dbReadings.isNotEmpty()) dbReadings else overviewData.bgReadingsArray
+            val readings = (if (dbReadings.isNotEmpty()) dbReadings else overviewData.bgReadingsArray)
+                .sortedByDescending { it.timestamp }
 
             if (readings.size >= 2) {
                 deltaVal = readings[0].value - readings[1].value
