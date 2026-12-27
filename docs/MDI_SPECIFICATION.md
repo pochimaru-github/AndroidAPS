@@ -147,8 +147,8 @@
     * **編集・削除完了後の即時反映＆チェック状態維持（`reloadTemplatesIfChanged`）**：`FragmentLifecycleCallbacks` による `EditQuickWizardDialog` 閉鎖検知およびリスト監視において、`storage.toString()` 比較と `editingOrigIdx` 追跡により、件数増減や内容編集・削除後も元のチェック状態を維持したまま一覧絞り込みと `Total` 欄を即時再描画する。
   * **`Total` カード視認性拡大＆1行自動縮小**：一覧下部に角丸ダークカードの `Total` 欄（高さ `48dp`・左ラベル `Total` `16f`・右数値最大 `22sp`）を配置し、eCarbs 有効項目を含む選択時は合計値（水色・太字）と内訳 `(Carbs ○g + eCarbs ○g)`（ライトグレー・小さめ）を `SpannableString` で色分け表示したうえ、長い文字列でも2行に折り返さず1行のまま自動縮小（AutoSize）で収める。
   * **合算 Total 引き継ぎ**：`OK` 確定時は選択項目の通常 `carbs()` に加え、eCarbs 有効時（`useEcarbs() == 0`）の `carbs2()` も合算した合計値を `runWizardDialog`（Bolus wizard）へ引き継ぐ。
-* **HOME画面 `TREATMENT`・`CALIBRATION` ボタンの静的無効化（`OverviewFragment.kt`）**：
-  * MDI 運用で不要な `TREATMENT` および `CALIBRATION` ボタンは共通ヘルパー（`applyStaticDisabledStyle`）により `isEnabled = false` / `isClickable = false` とし、押下ステートから抽出した静止ドローアブルに `PorterDuffColorFilter`（暗転）と `#757575` の文字・アイコン色を適用することで、タブ切替時などの押し込みアニメーションを完全に停止し、誤タップ防止と統一された無効外観を維持する。
+* **HOME画面下部アクションバー `TREATMENT`・`CALIBRATION` ボタンの静的無効化（`OverviewFragment.kt`）**：
+  * HOME画面最下部のアクションボタン列（全7ボタン：`TREATMENT` / `INSULIN` / `CARBS` / `CALCULATE` / `CALIBRATION` / `CGM` / `QUICKWIZARD`）のうち、MDI 運用で不要な `TREATMENT` および `CALIBRATION` の2ボタンを共通ヘルパー（`applyStaticDisabledStyle`）により `isEnabled = false` / `isClickable = false` とし、押下ステートから抽出した静止ドローアブルに `PorterDuffColorFilter`（暗転）と `#757575` の文字・アイコン色を適用することで、タブ切替時などの押し込みアニメーションを完全に停止し、誤タップ防止と統一された無効外観を維持する。
 
 ---
 
