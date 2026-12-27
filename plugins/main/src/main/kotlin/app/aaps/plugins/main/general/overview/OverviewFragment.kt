@@ -1390,7 +1390,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 if (activeCarbs.isNotEmpty()) {
                     val startCobTs = maxOf(overviewData.fromTime, activeCarbs.minOf { it.ts })
                     val endCobTs = minOf(displayEndTime, activeCarbs.maxOf { it.ts + it.durMs })
-                    val maxCarbScale = maxOf(10.0, activeCarbs.sumOf { it.amt })
+                    val maxCarbScale = maxOf(60.0, activeCarbs.sumOf { it.amt })
                     var tCob = startCobTs
                     while (tCob <= endCobTs) {
                         var remAtT = 0.0
