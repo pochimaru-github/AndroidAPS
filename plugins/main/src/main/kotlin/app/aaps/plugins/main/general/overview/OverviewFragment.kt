@@ -1050,11 +1050,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setOnClickListener {
                             val helpHtml = """
                                 <b>【QuickWizard 一覧の使い方】</b><br/><br/>
-                                ・<b>+ NEW（追加）</b>：新しい食事テンプレートを新規登録します。
+                                ・<b>+ NEW（追加）</b>：新しい食事テンプレートを新規登録します。<br/>
                                 ・<b>SORT（並び替え）</b>：並び替えモードになり、各行の <b>↑</b> / <b>↓</b> ボタンで順序を変更できます（<b>短押し</b>で1つ移動、<b>長押し</b>で先頭・末尾へ一発移動。完了時は <b>DONE</b> を押します）。<br/>
                                 ・<b>検索バー</b>：テンプレート名や糖質量で素早く絞り込めます。<br/><br/>
                                 ・<b>タップ（選択）</b>：チェックを入れた項目の糖質量（Carbs / eCarbs）が下部の <b>Total</b> に自動合算され、<b>OK</b> を押すとボーラス計算画面へ引き継がれます。<br/>
-                                ・<b>長押し（編集・複製・削除）</b>：登録済みテンプレートを長押しすると編集画面が開き、数値の変更・<b>DUPLICATE</b>（複製）・<b>DELETE</b>（削除）が行えます。<br/>
+                                ・<b>長押し（編集・複製・削除）</b>：登録済みテンプレートを長押しすると編集画面が開き、数値の変更・<b>DUPLICATE</b>（複製）・<b>DELETE</b>（削除）が行えます。
                             """.trimIndent()
                             androidx.appcompat.app.AlertDialog.Builder(ctx)
                                 .setTitle("QuickWizard ガイド")
