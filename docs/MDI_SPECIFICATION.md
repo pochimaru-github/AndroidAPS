@@ -11,7 +11,7 @@
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・`グラフ表示項目ガイド` ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
 | `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
-| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：5行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / Time）・過去18時間遡り入力・入力順1分ずらし登録 |
+| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：7行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン]** / **Note[任意]** / Time）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
@@ -86,18 +86,21 @@
 ---
 
 ### ③ INSULIN 画面仕様（`InsulinDialog.kt`）
-* **5行コンパクトUI**：
+* **7行コンパクトUI（過去の食事＋インスリン一括登録対応）**：
   1. `Ultra-Rapid`（0.5U 刻み入力・`.5`/`.0`自動整形・長押し `0.0U` リセット＋緑色トースト `Reset Ultra-Rapid to 0.0U`）
   2. `Rapid`（同上）
   3. `Regular`（同上）
   4. `Basal`（持効型 0.5U 刻み入力・製剤名タップで **`Lantus` ⇔ `Tresiba`** 切替）
-  5. `Time (HH:MM)`（過去 18 時間遡り入力）
+  5. `Carbs`（`5.0g` 刻み入力・整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで個別倍率対応の QuickWizard 一覧ダイアログを起動し、選択した合計糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
+  6. `Note`（任意メモ入力欄：`Optional note`・`QW` からの自動入力および手入力編集に対応）
+  7. `Time (HH:MM)`（過去 18 時間遡り入力）
 * **時刻入力の自動整形と日またぎ判定**：
   * 4桁数字（例：`1234`）入力で自動的に `12:34` にコロン挿入。
   * 現在時刻より後の時刻（例：現在 `00:15` に `23:50` を入力）は自動的に「前日」として解釈。未来時刻は赤色エラートースト（`ToastUtils.errorToast`）でブロック。
 * **保存形式**：
-  * ボーラス類は入力順（`inputOrderList`）に従って指定時刻から `-1分, -2分, -3分` ずらしで保存（複数時は `#mix_` タグ付与）。
-  * 持効型は `TherapyEvent`（`Type.NOTE`、`note = "Lantus: 10.0U"` または `"Tresiba: 10.0U"`）として保存。
+  * ボーラス類は入力順（`inputOrderList`）に従って指定時刻から `-1分, -2分, -3分` ずらしで保存（複数時は `#mix_` タグ付与、`Note` 入力時は末尾に ` - ノート内容` を付与）。
+  * 持効型は `TherapyEvent`（`Type.NOTE`、`note = "Lantus: 10.0U"` または `"Tresiba: 10.0U"`、`Note` 入力時は末尾付与）として保存。
+  * `Carbs`（`1g` 以上入力時）は `commandQueue.bolus` 経由で指定時刻そのまま（`carbsTimestamp = displayTs`、`notes = noteRaw`）で保存し、インスリン保存処理と直列実行してグラフ・履歴へ即時反映する。
 
 ---
 
