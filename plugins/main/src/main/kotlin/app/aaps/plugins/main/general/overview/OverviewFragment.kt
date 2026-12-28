@@ -1353,15 +1353,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 ToastUtils.okToast(ctx, "Restored $restoredCount item(s)")
                             }
                         }
-                        .setNeutralButton("Delete", null)
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton("Delete", null)
+                        .setNeutralButton("Cancel", null)
                         .create()
                     histDlg.setCanceledOnTouchOutside(false)
                     histDlg.show()
                     val btnAccent = rh.gac(ctx, android.R.attr.colorAccent)
                     histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(btnAccent)
-                    histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(btnAccent)
-                    histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.apply {
+                    histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.setTextColor(btnAccent)
+                    histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.apply {
                         setTextColor(btnAccent)
                         setOnClickListener {
                             val delIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
@@ -2295,12 +2295,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val timeStrB = dateUtil.timeString(b.timestamp)
                                 val lblB = b.icfg?.insulinLabel?.takeIf { it.isNotBlank() }
                                     ?: (b.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").replace("(MDI)", "").trim().ifBlank { "Bolus" }
-                                val extraNoteB = (b.notes ?: "")
-                                    .replace(Regex("""^(Ultra-Rapid|Rapid|Regular)\s*\(MDI\)""", RegexOption.IGNORE_CASE), "")
-                                    .replace(Regex("""#mix_\d+"""), "")
-                                    .trim()
-                                val noteHtmlLineB = if (extraNoteB.isNotEmpty()) {
-                                    "<br/><font color='#B0BEC5'>${android.text.TextUtils.htmlEncode(extraNoteB)}</font>"
+                                val siteNameB = Regex("""\[Site:\s*([^\]]+)\]""").find(b.notes ?: "")?.groupValues?.getOrNull(1)?.trim() ?: ""
+                                val noteHtmlLineB = if (siteNameB.isNotEmpty()) {
+                                    "<br/><font color='#B0BEC5'>Site: ${android.text.TextUtils.htmlEncode(siteNameB)}</font>"
                                 } else ""
                                 val amtStrB = "${decimalFormatter.to2Decimal(b.amount)} U"
                                 val detailB = "$timeStrB  $lblB: ${decimalFormatter.to2Decimal(b.amount)}U"
@@ -2375,9 +2372,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val amtStrC = "${cAmt.toInt()} g"
                                 val detailC = "$timeStrC  Carbs: ${cAmt.toInt()}g"
                                 val carbsHex = String.format("#%06X", 0xFFFFFF and rh.gac(requireContext(), app.aaps.core.ui.R.attr.carbsColor))
-                                val htmlC = "Carbs : <font color='$carbsHex'>$amtStrC</font><br/><br/><font color='#B0BEC5'>Logged at : $timeStrC</font>"
                                 hitBoxC.setOnClickListener {
-                                    showUniformTreatmentDialog(SavedTreatmentDialog(1, false, -1L, cTs, cAmt, htmlC, detailC))
+                                    handler.post {
+                                        val carbNoteStr = try {
+                                            persistenceLayer.getCarbsFromTimeToTimeExpanded(cTs - 60_000L, cTs + 60_000L, true)
+                                                .firstOrNull { kotlin.math.abs(it.timestamp - cTs) <= 1000L && kotlin.math.abs(it.amount - cAmt) < 0.1 }
+                                                ?.notes?.trim() ?: ""
+                                        } catch (_: Exception) {
+                                            ""
+                                        }
+                                        val noteHtmlLineC = if (carbNoteStr.isNotEmpty()) {
+                                            "<br/><font color='#B0BEC5'>${android.text.TextUtils.htmlEncode(carbNoteStr)}</font>"
+                                        } else ""
+                                        val htmlC = "Carbs : <font color='$carbsHex'>$amtStrC</font>$noteHtmlLineC<br/><br/><font color='#B0BEC5'>Logged at : $timeStrC</font>"
+                                        runOnUiThread {
+                                            showUniformTreatmentDialog(SavedTreatmentDialog(1, false, -1L, cTs, cAmt, htmlC, detailC))
+                                        }
+                                    }
                                 }
                                 treatOverlay.addView(hitBoxC, lpHitC)
                             }
