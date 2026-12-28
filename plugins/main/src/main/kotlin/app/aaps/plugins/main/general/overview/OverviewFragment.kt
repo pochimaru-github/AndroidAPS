@@ -1277,12 +1277,51 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ToastUtils.warnToast(ctx, "No valid history items found")
                         return@setOnClickListener
                     }
+                    val validSigs = ArrayList<String>()
+                    for (i in 0 until histArr.length()) {
+                        val entry = histArr.optJSONObject(i) ?: continue
+                        if (entry.optJSONArray("items") != null) {
+                            validSigs.add(entry.optString("sig", ""))
+                        }
+                    }
                     val selectedHistFlags = BooleanArray(displayRows.size)
+                    val histListView = android.widget.ListView(ctx).apply {
+                        choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+                        divider = android.graphics.drawable.ColorDrawable(Color.parseColor("#2A323D"))
+                        dividerHeight = rh.dpToPx(1)
+                        setPadding(rh.dpToPx(12), rh.dpToPx(6), rh.dpToPx(12), rh.dpToPx(6))
+                    }
+                    fun rebuildHistAdapter() {
+                        histListView.adapter = object : android.widget.ArrayAdapter<String>(
+                            ctx,
+                            android.R.layout.simple_list_item_multiple_choice,
+                            displayRows
+                        ) {
+                            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                                val v = super.getView(position, convertView, parent)
+                                (v as? android.widget.CheckedTextView)?.apply {
+                                    textSize = 14f
+                                    setTextColor(Color.WHITE)
+                                    minHeight = rh.dpToPx(40)
+                                    setPadding(rh.dpToPx(8), rh.dpToPx(4), rh.dpToPx(8), rh.dpToPx(4))
+                                }
+                                return v
+                            }
+                        }
+                        for (idx in selectedHistFlags.indices) {
+                            histListView.setItemChecked(idx, selectedHistFlags[idx])
+                        }
+                    }
+                    rebuildHistAdapter()
+                    histListView.setOnItemClickListener { _, _, pos, _ ->
+                        if (pos in selectedHistFlags.indices) {
+                            selectedHistFlags[pos] = histListView.isItemChecked(pos)
+                        }
+                    }
+
                     val histDlg = androidx.appcompat.app.AlertDialog.Builder(ctx)
                         .setTitle("Selection History")
-                        .setMultiChoiceItems(displayRows.toTypedArray(), selectedHistFlags) { _, which, isChecked ->
-                            selectedHistFlags[which] = isChecked
-                        }
+                        .setView(histListView)
                         .setPositiveButton("OK") { _, _ ->
                             val chosenIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
                             if (chosenIndices.isEmpty()) return@setPositiveButton
@@ -1314,11 +1353,34 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 ToastUtils.okToast(ctx, "Restored $restoredCount item(s)")
                             }
                         }
+                        .setNeutralButton("Delete", null)
                         .setNegativeButton("Cancel", null)
                         .create()
                     histDlg.setCanceledOnTouchOutside(false)
                     histDlg.show()
-                }
+                    histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.apply {
+                        setTextColor(Color.parseColor("#FF9800"))
+                        setOnClickListener {
+                            val delIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
+                            if (delIndices.isEmpty()) {
+                                ToastUtils.warnToast(ctx, "Select history items to delete")
+                                return@setOnClickListener
+                            }
+                            val delSigs = delIndices.mapNotNull { validSigs.getOrNull(it) }.toSet()
+                            val curArr = loadQwHistory()
+                            val keptArr = org.json.JSONArray()
+                            for (i in 0 until curArr.length()) {
+                                val entry = curArr.optJSONObject(i) ?: continue
+                                if (entry.optString("sig", "") !in delSigs) {
+                                    keptArr.put(entry)
+                                }
+                            }
+                            historyPrefs.edit().putString("qw_selection_history_v2", keptArr.toString()).apply()
+                            updateHistoryBtnStyle()
+                            ToastUtils.okToast(ctx, "Deleted ${delIndices.size} history item(s)")
+                            histDlg.dismiss()
+                        }
+                    }
 
                 listView.setOnItemClickListener { _, _, pos, _ ->
                     if (isSortMode) return@setOnItemClickListener
@@ -1644,7 +1706,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                   val isLantus = noteStr.startsWith("Lantus:", ignoreCase = true)
                   val isTresiba = noteStr.startsWith("Tresiba:", ignoreCase = true)
                   if (isLantus || isTresiba) {
-                      val numStr = noteStr.substringAfter(":").replace("U", "", ignoreCase = true).trim()
+                      val afterColon = noteStr.substringAfter(":").trim()
+                      val numStr = Regex("""[0-9]+(\.[0-9]+)?""").find(afterColon)?.value ?: ""
                       val units = numStr.toDoubleOrNull() ?: 0.0
                       if (units > 0.0) {
                           if (isTresiba) {
@@ -2228,10 +2291,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val timeStrB = dateUtil.timeString(b.timestamp)
                                 val lblB = b.icfg?.insulinLabel?.takeIf { it.isNotBlank() }
                                     ?: (b.notes ?: "Bolus").replace(Regex("""#mix_\d+"""), "").replace("(MDI)", "").trim().ifBlank { "Bolus" }
+                                val extraNoteB = (b.notes ?: "")
+                                    .replace(Regex("""^(Ultra-Rapid|Rapid|Regular)\s*\(MDI\)""", RegexOption.IGNORE_CASE), "")
+                                    .replace(Regex("""#mix_\d+"""), "")
+                                    .trim()
+                                val noteHtmlLineB = if (extraNoteB.isNotEmpty()) {
+                                    "<br/><font color='#B0BEC5'>${android.text.TextUtils.htmlEncode(extraNoteB)}</font>"
+                                } else ""
                                 val amtStrB = "${decimalFormatter.to2Decimal(b.amount)} U"
                                 val detailB = "$timeStrB  $lblB: ${decimalFormatter.to2Decimal(b.amount)}U"
                                 val bolusHex = String.format("#%06X", 0xFFFFFF and rh.gac(requireContext(), app.aaps.core.ui.R.attr.bolusColor))
-                                val htmlB = "$lblB : <font color='$bolusHex'>$amtStrB</font><br/><br/><font color='#B0BEC5'>Logged at : $timeStrB</font>"
+                                val htmlB = "$lblB : <font color='$bolusHex'>$amtStrB</font>$noteHtmlLineB<br/><br/><font color='#B0BEC5'>Logged at : $timeStrB</font>"
                                 hitBoxB.setOnClickListener {
                                     showUniformTreatmentDialog(SavedTreatmentDialog(1, true, b.id, b.timestamp, b.amount, htmlB, detailB))
                                 }
@@ -3480,7 +3550,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     val noteStr = ev.note ?: continue
                                     if (noteStr.startsWith("Lantus:", true) || noteStr.startsWith("Tresiba:", true)) {
                                         val name = noteStr.substringBefore(":").trim()
-                                        val u = noteStr.substringAfter(":").replace("U", "", true).trim().toDoubleOrNull() ?: 0.0
+                                        val afterColon = noteStr.substringAfter(":").trim()
+                                        val u = Regex("""[0-9]+(\.[0-9]+)?""").find(afterColon)?.value?.toDoubleOrNull() ?: 0.0
                                         if (u > 0.0) longActingStats.add(Triple(ev.timestamp, name, u))
                                     }
                                 }
