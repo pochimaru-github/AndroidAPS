@@ -608,9 +608,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 addView(noteLabel, LinearLayout.LayoutParams(labelWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
                 addView(
                     noteEt,
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginEnd = pad10
-                    }
+                    LinearLayout.LayoutParams(rh.dpToPx(175), ViewGroup.LayoutParams.WRAP_CONTENT)
                 )
             }
             rowsParent.addView(noteRow, insertIdx + 3)
