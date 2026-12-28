@@ -673,10 +673,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 searchBar.addView(searchBox)
                 searchBar.addView(clearBtn)
 
+                fun qwStableKey(idx: Int): String {
+                    val e = qwList[idx]
+                    return "${e.buttonText().trim()}|${e.carbs()}|${e.useEcarbs()}|${e.carbs2()}"
+                }
+
                 val historyPrefs = ctx.getSharedPreferences("mdi_qw_history_prefs", android.content.Context.MODE_PRIVATE)
                 fun loadQwHistory(): org.json.JSONArray {
                     return try {
-                        org.json.JSONArray(historyPrefs.getString("qw_selection_history_v1", "[]") ?: "[]")
+                        org.json.JSONArray(historyPrefs.getString("qw_selection_history_v2", "[]") ?: "[]")
                     } catch (_: Exception) {
                         org.json.JSONArray()
                     }
@@ -684,43 +689,49 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 fun saveQwHistoryEntry(indices: List<Int>) {
                     if (indices.isEmpty()) return
                     val itemsArr = org.json.JSONArray()
-                    for (idx in indices) {
+                    val sigParts = ArrayList<String>()
+                    for (idx in indices.sorted()) {
+                        val key = qwStableKey(idx)
+                        val mult = kotlin.math.round(itemMultipliers.getOrElse(idx) { 1.0 } * 100.0) / 100.0
                         val obj = org.json.JSONObject().apply {
-                            put("storage", qwList[idx].storage.toString())
-                            put("mult", itemMultipliers.getOrElse(idx) { 1.0 })
+                            put("key", key)
+                            put("mult", mult)
                         }
                         itemsArr.put(obj)
+                        sigParts.add("$key@${String.format(java.util.Locale.US, "%.2f", mult)}")
                     }
-                    val newSignature = itemsArr.toString()
+                    val newSignature = sigParts.joinToString(";;")
                     val oldArr = loadQwHistory()
                     val merged = org.json.JSONArray()
                     merged.put(org.json.JSONObject().apply {
                         put("ts", System.currentTimeMillis())
+                        put("sig", newSignature)
                         put("items", itemsArr)
                     })
                     for (i in 0 until oldArr.length()) {
                         if (merged.length() >= 10) break
                         val entry = oldArr.optJSONObject(i) ?: continue
-                        val prevItems = entry.optJSONArray("items")?.toString() ?: ""
-                        if (prevItems != newSignature) {
+                        val prevSig = entry.optString("sig", "")
+                        if (prevSig != newSignature) {
                             merged.put(entry)
                         }
                     }
-                    historyPrefs.edit().putString("qw_selection_history_v1", merged.toString()).apply()
+                    historyPrefs.edit().putString("qw_selection_history_v2", merged.toString()).apply()
                 }
 
                 var isSortMode = false
                 var sortBtnRef: TextView? = null
                 var refreshListRef: ((String) -> Unit)? = null
+                val actionBtnWidthPx = rh.dpToPx(54)
 
                 val historyBtn = TextView(ctx).apply {
                     text = "HIST"
                     textSize = 11.5f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
-                    setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
+                    setPadding(rh.dpToPx(4), 0, rh.dpToPx(4), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        actionBtnWidthPx,
                         rh.dpToPx(34)
                     ).apply { marginStart = rh.dpToPx(5) }
                 }
@@ -747,9 +758,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setStroke(rh.dpToPx(1), Color.parseColor("#29B6F6"))
                         cornerRadius = rh.dpToPx(6).toFloat()
                     }
-                    setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
+                    setPadding(rh.dpToPx(4), 0, rh.dpToPx(4), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        actionBtnWidthPx,
                         rh.dpToPx(34)
                     ).apply { marginStart = rh.dpToPx(5) }
                 }
@@ -766,9 +777,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setStroke(rh.dpToPx(1), Color.parseColor("#29B6F6"))
                         cornerRadius = rh.dpToPx(6).toFloat()
                     }
-                    setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
+                    setPadding(rh.dpToPx(4), 0, rh.dpToPx(4), 0)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        actionBtnWidthPx,
                         rh.dpToPx(34)
                     ).apply { marginStart = rh.dpToPx(5) }
                     setOnClickListener {
@@ -1233,7 +1244,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ToastUtils.infoToast(ctx, "No selection history")
                         return@setOnClickListener
                     }
-                    val storageIndexMap = qwList.indices.associateBy { qwList[it].storage.toString() }
+                    val keyIndexMap = qwList.indices.associateBy { qwStableKey(it) }
                     val displayRows = ArrayList<String>()
                     val validEntries = ArrayList<org.json.JSONArray>()
                     for (i in 0 until histArr.length()) {
@@ -1243,9 +1254,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         var sumG = 0
                         for (j in 0 until items.length()) {
                             val obj = items.optJSONObject(j) ?: continue
-                            val stKey = obj.optString("storage", "")
+                            val stKey = obj.optString("key", "")
                             val mult = obj.optDouble("mult", 1.0)
-                            val idx = storageIndexMap[stKey]
+                            val idx = keyIndexMap[stKey]
                             if (idx != null) {
                                 val name = qwList[idx].buttonText().ifBlank { "(Unnamed)" }
                                 val c = kotlin.math.floor(qwList[idx].carbs() * mult + 0.5).toInt()
@@ -1253,7 +1264,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 sumG += (c + ec)
                                 parts.add(if (kotlin.math.abs(mult - 1.0) > 0.001) "$name(${formatMult(mult)})" else name)
                             } else {
-                                parts.add("(Deleted)")
+                                val fallbackName = stKey.substringBefore("|").ifBlank { "(Deleted)" }
+                                parts.add("$fallbackName(Deleted)")
                             }
                         }
                         if (parts.isNotEmpty()) {
@@ -1265,25 +1277,33 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         ToastUtils.warnToast(ctx, "No valid history items found")
                         return@setOnClickListener
                     }
+                    val selectedHistFlags = BooleanArray(displayRows.size)
                     val histDlg = androidx.appcompat.app.AlertDialog.Builder(ctx)
                         .setTitle("Selection History")
-                        .setItems(displayRows.toTypedArray()) { _, which ->
-                            val chosenItems = validEntries[which]
+                        .setMultiChoiceItems(displayRows.toTypedArray(), selectedHistFlags) { _, which, isChecked ->
+                            selectedHistFlags[which] = isChecked
+                        }
+                        .setPositiveButton("OK") { _, _ ->
+                            val chosenIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
+                            if (chosenIndices.isEmpty()) return@setPositiveButton
                             checkedItems = BooleanArray(qwList.size)
                             itemMultipliers = DoubleArray(qwList.size) { 1.0 }
                             var restoredCount = 0
                             var missingCount = 0
-                            for (j in 0 until chosenItems.length()) {
-                                val obj = chosenItems.optJSONObject(j) ?: continue
-                                val stKey = obj.optString("storage", "")
-                                val mult = obj.optDouble("mult", 1.0).coerceIn(0.1, 10.0)
-                                val idx = storageIndexMap[stKey]
-                                if (idx != null) {
-                                    checkedItems[idx] = true
-                                    itemMultipliers[idx] = mult
-                                    restoredCount++
-                                } else {
-                                    missingCount++
+                            for (hIdx in chosenIndices.asReversed()) {
+                                val chosenItems = validEntries.getOrNull(hIdx) ?: continue
+                                for (j in 0 until chosenItems.length()) {
+                                    val obj = chosenItems.optJSONObject(j) ?: continue
+                                    val stKey = obj.optString("key", "")
+                                    val mult = obj.optDouble("mult", 1.0).coerceIn(0.1, 10.0)
+                                    val idx = keyIndexMap[stKey]
+                                    if (idx != null) {
+                                        if (!checkedItems[idx]) restoredCount++
+                                        checkedItems[idx] = true
+                                        itemMultipliers[idx] = mult
+                                    } else {
+                                        missingCount++
+                                    }
                                 }
                             }
                             refreshFilteredList(searchBox.text?.toString() ?: "")
@@ -1413,10 +1433,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setOnClickListener {
                             val helpHtml = """
                                 <b>【QuickWizard 一覧の使い方】</b><br/><br/>
-                                ・<b>HIST（直近履歴復元）</b>：直近10件までの選択セット（複数メニュー＋個別倍率）をワンタップで一括復元できます（復元後の追加・解除・倍率微調整も可能）。<br/>
-                                ・<b>+NEW（追加）</b>：新しい食事テンプレートを新規登録します。<br/>
+                                ・<b>検索バー</b>：テンプレート名や糖質量で素早く絞り込めます。<br/>
+                                ・<b>HIST（直近履歴復元）</b>：直近10件までの選択セット（複数メニュー＋個別倍率）から選択して <b>OK</b> で一括復元できます（復元後の追加・解除・倍率微調整も可能）。<br/>
                                 ・<b>SORT（並び替え）</b>：並び替えモードになり、各行の <b>↑</b> / <b>↓</b> ボタンで順序を変更できます（<b>短押し</b>で1つ移動、<b>長押し</b>で先頭・末尾へ一発移動。完了時は <b>DONE</b> を押します）。<br/>
-                                ・<b>検索バー</b>：テンプレート名や糖質量で素早く絞り込めます。<br/><br/>
+                                ・<b>+NEW（追加）</b>：新しい食事テンプレートを新規登録します。<br/><br/>
                                 ・<b>タップ（選択）＆ 個別倍率（- / ×1.0 / +）</b>：項目をタップしてチェックを入れると右側に倍率ボタンが表示されます。<b>- / +</b> で0.25刻みの調整、中央の <b>×1.0</b> タップで任意の倍率（0.1〜10.0）を直接入力でき、各項目ごとに比例計算された糖質量が下部の <b>Total</b> に自動合算されます。<br/>
                                 ・<b>長押し（編集・複製・削除）</b>：登録済みテンプレートを長押しすると編集画面が開き、数値の変更・<b>DUPLICATE</b>（複製）・<b>DELETE</b>（削除）が行えます。
                             """.trimIndent()
