@@ -5,13 +5,13 @@
 
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
-| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準・終了予定時刻 `→ HH:mm` 表示］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ）、QuickWizard一覧表示＆検索バー＆並び替え（`SORT`）＆**項目別個別倍率指定（`-`/`+` 0.25刻み＆直接入力比例計算）**＆項目長押し編集起動＆編集後即時リロード、HOME画面 `TREATMENT`・`CALIBRATION` ボタン静的グレーアウト |
+| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準・終了予定時刻 `→ HH:mm` 表示］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ）、QuickWizard一覧表示＆検索バー＆**直近履歴復元（`HIST`）**＆並び替え（`SORT`）＆**項目別個別倍率指定（`-`/`+` 0.25刻み＆直接入力比例計算）**＆項目長押し編集起動＆編集後即時リロード、HOME画面 `TREATMENT`・`CALIBRATION` ボタン静的グレーアウト |
 | `plugins/main/.../actions/ActionsFragment.kt` | **ACT（Actions）画面のMDI最適化**：ポンプ専用ボタン（`TEMPBASAL`［`b.setTempBasal`］・`EXTENDED BOLUS`・`PRIME/FILL`・`PUMP BATTERY CHANGE`）および不要Careportalボタン（`BG CHECK`・`ANNOUNCEMENT`・`QUESTION`）のタップ無効化＆グレーアウト（`alpha = 0.35f`）、ステータス欄のうちポンプ専用3行（`Insulin`・`Cannula`・`Pump battery`）のグレーアウト表示（`Sensor` のみ通常表示維持） |
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・`グラフ表示項目ガイド` ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
 | `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
-| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：7行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン]** / **Note[任意]** / Time）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
+| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：7行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン・`HISTORY`履歴復元対応]** / **Note[任意]** / Time）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
@@ -91,7 +91,7 @@
   2. `Rapid`（同上）
   3. `Regular`（同上）
   4. `Basal`（持効型 0.5U 刻み入力・製剤名タップで **`Lantus` ⇔ `Tresiba`** 切替）
-  5. `Carbs`（`5.0g` 刻み入力・`NumberPicker` 内部 `ViewGroup` 再帰引き継ぎによる整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・`SafeParse.stringToDouble` ベースの確実な数値取得と最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで個別倍率対応の QuickWizard 一覧ダイアログを起動し、選択した合計糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
+  5. `Carbs`（`5.0g` 刻み入力・`NumberPicker` 内部 `ViewGroup` 再帰引き継ぎによる整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・`SafeParse.stringToDouble` ベースの確実な数値取得と最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで個別倍率および直近10件選択履歴復元 `HISTORY` 対応の QuickWizard 一覧ダイアログを起動し、選択した合計糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
   6. `Note`（任意メモ入力欄：`Optional note`・横幅 `175dp` 固定により上段の `U` / `g` / `(i)` アイコン右端ラインと統一・長文入力時の `maxLines = 3` 複数行自動折り返し・`QW` からの自動入力および手入力編集に対応）
   7. `Time (HH:MM)`（過去 18 時間遡り入力）
 * **時刻入力の自動整形と日またぎ判定**：
@@ -141,8 +141,11 @@
   * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合はキーボード確定時・フォーカス喪失時ともに即時空欄にする。
   * **修正割合（`correctionInput`）範囲外即時リセット**：`setParams` の `okBtn` を `null` 指定し、`TextInputLayout` のエラー表示（オレンジ枠）を `clearInputLayoutError` で抑止したうえで、キーボード確定キー（`Done` / `Enter`）押下時・フォーカス喪失時・ダイアログ `OK` 押下時のいずれにおいても `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`Correction must be between 10% and 200% (reset to 100%)`）を表示する。
 * **QuickWizard 一覧検索バー・並び替え・`Total` 欄・`+ NEW` ボタン・項目長押し編集＆計算画面連携（`OverviewFragment.kt`）**：
-  * **ダイアログタイトル `[i]` ヘルプガイド**：`AlertDialog` のカスタムタイトル右端に共通丸囲み `i` アイコン（`OverviewMenusImpl.createCrispInfoIconDrawable`・`20dp`）を配置し、選択合算・長押し編集/複製/削除・`SORT` 並び替え・検索・`+ NEW` の日本語ガイド（閉じるボタン `Close`）を表示する。
-  * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、幅・高さ・半透明水色枠デザインを統一した `SORT` / `DONE` 切替ボタンと `+ NEW` ボタン（幅 `64dp`・高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
+  * **ダイアログタイトル `[i]` ヘルプガイド**：`AlertDialog` のカスタムタイトル右端に共通丸囲み `i` アイコン（`OverviewMenusImpl.createCrispInfoIconDrawable`・`20dp`）を配置し、`HIST`（直近履歴復元）・選択合算・長押し編集/複製/削除・`SORT` 並び替え・検索・`+NEW` の日本語ガイド（閉じるボタン `Close`）を表示する。
+  * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、半透明水色枠デザインを統一した `HIST`（履歴0件時・`SORT` 中はグレー無効化）・`SORT` / `DONE`・`+NEW` ボタン（高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
+  * **直近履歴からのワンタップ復元機能（`HIST` / `INSULIN` 側 `HISTORY` 共通連携）**：
+    * HOME 画面 QuickWizard および `INSULIN` 画面 `QW` ピッカーの双方で `OK` 確定した選択セット（各テンプレートの `storage.toString()` と個別倍率 `mult` の組み合わせ）を共通 `SharedPreferences`（`mdi_qw_history_prefs` / キー `qw_selection_history_v1`）に**最大10件**（同一セット重複排除・最新優先）で自動保存する。
+    * `HIST`（`HISTORY`）タップで `Selection History` ダイアログ（`メニューA(×1.5) + メニューB  [合計g]` 形式・画面外タップ無効化）を表示し、任意の履歴行をタップすると現在も存在するテンプレートのチェック状態と個別倍率を一覧上に一括復元・`Total` 即時再計算する（復元後の追加・解除・倍率微調整も可能。元テンプレートが削除済みの項目を含む場合は `(Deleted)` 表示および警告トースト `Restored ○ item(s) (○ deleted)` で通知して残存項目のみ安全復元する）。
   * **`SORT` 並び替え機能（短押し1つ移動＆長押し先頭/末尾ワープ）**：`SORT` タップで並び替えモード（`DONE` 水色強調・検索バー一時無効化）へ切り替わり、各行右端の `↑` / `↓` ボタンで `quickWizard.move(fromIdx, toIdx)` による順序変更＆永続保存を行う。**短押し**で1つ上下移動、**長押し**で最上部（`0`）・最下部（`lastIndex`）へ一発移動（緑色トースト通知）でき、`storage.toString()` 照合により元のチェック状態も維持する。
   * **項目の通常タップ・個別倍率指定（比例計算）と長押し編集の役割分離**：
     * **画面外タップ誤閉鎖防止**：QuickWizard 一覧ダイアログおよび倍率直接入力ダイアログはいずれも `setCanceledOnTouchOutside(false)` を設定し、操作中の画面外誤タップによるダイアログ消失（入力内容リセット）を防止する。
