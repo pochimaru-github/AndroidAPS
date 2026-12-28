@@ -1355,6 +1355,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         }
                         .setNeutralButton("Delete", null)
                         .setNegativeButton("Cancel", null)
+                        .create()
                     histDlg.setCanceledOnTouchOutside(false)
                     histDlg.show()
                     val btnAccent = rh.gac(ctx, android.R.attr.colorAccent)
