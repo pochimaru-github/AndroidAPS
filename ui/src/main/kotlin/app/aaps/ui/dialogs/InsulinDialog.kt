@@ -773,10 +773,15 @@ class InsulinDialog : DialogFragmentWithDate() {
         searchBar.addView(searchBox)
         searchBar.addView(clearBtn)
 
+        fun qwStableKey(idx: Int): String {
+            val e = qwList[idx]
+            return "${e.buttonText().trim()}|${e.carbs()}|${e.useEcarbs()}|${e.carbs2()}"
+        }
+
         val historyPrefs = act.getSharedPreferences("mdi_qw_history_prefs", Context.MODE_PRIVATE)
         fun loadQwHistory(): org.json.JSONArray {
             return try {
-                org.json.JSONArray(historyPrefs.getString("qw_selection_history_v1", "[]") ?: "[]")
+                org.json.JSONArray(historyPrefs.getString("qw_selection_history_v2", "[]") ?: "[]")
             } catch (_: Exception) {
                 org.json.JSONArray()
             }
@@ -784,29 +789,34 @@ class InsulinDialog : DialogFragmentWithDate() {
         fun saveQwHistoryEntry(indices: List<Int>) {
             if (indices.isEmpty()) return
             val itemsArr = org.json.JSONArray()
-            for (idx in indices) {
+            val sigParts = ArrayList<String>()
+            for (idx in indices.sorted()) {
+                val key = qwStableKey(idx)
+                val mult = kotlin.math.round(itemMultipliers.getOrElse(idx) { 1.0 } * 100.0) / 100.0
                 val obj = org.json.JSONObject().apply {
-                    put("storage", qwList[idx].storage.toString())
-                    put("mult", itemMultipliers.getOrElse(idx) { 1.0 })
+                    put("key", key)
+                    put("mult", mult)
                 }
                 itemsArr.put(obj)
+                sigParts.add("$key@${String.format(java.util.Locale.US, "%.2f", mult)}")
             }
-            val newSignature = itemsArr.toString()
+            val newSignature = sigParts.joinToString(";;")
             val oldArr = loadQwHistory()
             val merged = org.json.JSONArray()
             merged.put(org.json.JSONObject().apply {
                 put("ts", System.currentTimeMillis())
+                put("sig", newSignature)
                 put("items", itemsArr)
             })
             for (i in 0 until oldArr.length()) {
                 if (merged.length() >= 10) break
                 val entry = oldArr.optJSONObject(i) ?: continue
-                val prevItems = entry.optJSONArray("items")?.toString() ?: ""
-                if (prevItems != newSignature) {
+                val prevSig = entry.optString("sig", "")
+                if (prevSig != newSignature) {
                     merged.put(entry)
                 }
             }
-            historyPrefs.edit().putString("qw_selection_history_v1", merged.toString()).apply()
+            historyPrefs.edit().putString("qw_selection_history_v2", merged.toString()).apply()
         }
 
         val topRow = LinearLayout(act).apply {
@@ -1114,7 +1124,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 ToastUtils.infoToast(ctx, "No selection history")
                 return@setOnClickListener
             }
-            val storageIndexMap = qwList.indices.associateBy { qwList[it].storage.toString() }
+            val keyIndexMap = qwList.indices.associateBy { qwStableKey(it) }
             val displayRows = ArrayList<String>()
             val validEntries = ArrayList<org.json.JSONArray>()
             for (i in 0 until histArr.length()) {
@@ -1124,9 +1134,9 @@ class InsulinDialog : DialogFragmentWithDate() {
                 var sumG = 0
                 for (j in 0 until items.length()) {
                     val obj = items.optJSONObject(j) ?: continue
-                    val stKey = obj.optString("storage", "")
+                    val stKey = obj.optString("key", "")
                     val mult = obj.optDouble("mult", 1.0)
-                    val idx = storageIndexMap[stKey]
+                    val idx = keyIndexMap[stKey]
                     if (idx != null) {
                         val name = qwList[idx].buttonText().ifBlank { "(Unnamed)" }
                         val c = kotlin.math.floor(qwList[idx].carbs() * mult + 0.5).toInt()
@@ -1134,7 +1144,8 @@ class InsulinDialog : DialogFragmentWithDate() {
                         sumG += (c + ec)
                         parts.add(if (kotlin.math.abs(mult - 1.0) > 0.001) "$name(${formatMult(mult)})" else name)
                     } else {
-                        parts.add("(Deleted)")
+                        val fallbackName = stKey.substringBefore("|").ifBlank { "(Deleted)" }
+                        parts.add("$fallbackName(Deleted)")
                     }
                 }
                 if (parts.isNotEmpty()) {
@@ -1146,27 +1157,35 @@ class InsulinDialog : DialogFragmentWithDate() {
                 ToastUtils.warnToast(ctx, "No valid history items found")
                 return@setOnClickListener
             }
-            val histDlg = AlertDialog.Builder(act)
-                .setTitle("Selection History")
-                .setItems(displayRows.toTypedArray()) { _, which ->
-                    val chosenItems = validEntries[which]
-                    checkedItems = BooleanArray(qwList.size)
-                    itemMultipliers = DoubleArray(qwList.size) { 1.0 }
-                    var restoredCount = 0
-                    var missingCount = 0
-                    for (j in 0 until chosenItems.length()) {
-                        val obj = chosenItems.optJSONObject(j) ?: continue
-                        val stKey = obj.optString("storage", "")
-                        val mult = obj.optDouble("mult", 1.0).coerceIn(0.1, 10.0)
-                        val idx = storageIndexMap[stKey]
-                        if (idx != null) {
-                            checkedItems[idx] = true
-                            itemMultipliers[idx] = mult
-                            restoredCount++
-                        } else {
-                            missingCount++
+                    val selectedHistFlags = BooleanArray(displayRows.size)
+                    val histDlg = androidx.appcompat.app.AlertDialog.Builder(ctx)
+                        .setTitle("Selection History")
+                        .setMultiChoiceItems(displayRows.toTypedArray(), selectedHistFlags) { _, which, isChecked ->
+                            selectedHistFlags[which] = isChecked
                         }
-                    }
+                        .setPositiveButton("OK") { _, _ ->
+                            val chosenIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
+                            if (chosenIndices.isEmpty()) return@setPositiveButton
+                            checkedItems = BooleanArray(qwList.size)
+                            itemMultipliers = DoubleArray(qwList.size) { 1.0 }
+                            var restoredCount = 0
+                            var missingCount = 0
+                            for (hIdx in chosenIndices.asReversed()) {
+                                val chosenItems = validEntries.getOrNull(hIdx) ?: continue
+                                for (j in 0 until chosenItems.length()) {
+                                    val obj = chosenItems.optJSONObject(j) ?: continue
+                                    val stKey = obj.optString("key", "")
+                                    val mult = obj.optDouble("mult", 1.0).coerceIn(0.1, 10.0)
+                                    val idx = keyIndexMap[stKey]
+                                    if (idx != null) {
+                                        if (!checkedItems[idx]) restoredCount++
+                                        checkedItems[idx] = true
+                                        itemMultipliers[idx] = mult
+                                    } else {
+                                        missingCount++
+                                    }
+                                }
+                            }
                     refreshList(searchBox.text?.toString() ?: "")
                     updateTotalSummary()
                     if (missingCount > 0) {
