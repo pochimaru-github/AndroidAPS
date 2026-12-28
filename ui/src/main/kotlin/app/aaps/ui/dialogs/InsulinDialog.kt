@@ -665,6 +665,118 @@ class InsulinDialog : DialogFragmentWithDate() {
             infoContainer.addView(infoIconView, LinearLayout.LayoutParams(iconSizePx, iconSizePx))
 
             rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, infoContainer), insertIdx + 4)
+
+            // 8行目：注射部位（Site Rotation）自動提案＆ワンタップ選択パネル
+            val bolusCycle = listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR", "Arm L", "Arm R")
+            val basalCycle = listOf("Buttock L", "Buttock R", "Flank L", "Flank R", "Thigh L", "Thigh R")
+            val allSites = listOf(
+                "None",
+                "Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR",
+                "Arm L", "Arm R",
+                "Buttock L", "Buttock R",
+                "Flank L", "Flank R",
+                "Thigh L", "Thigh R"
+            )
+            val sitePrefs = ctx.getSharedPreferences("mdi_site_rotation_prefs", Context.MODE_PRIVATE)
+            val lastBolusSite = sitePrefs.getString("bolus_last_site", "") ?: ""
+            val lastBolusTs = sitePrefs.getLong("bolus_last_ts", 0L)
+            val nextBolusRec = if (lastBolusSite.isBlank()) bolusCycle.first()
+            else bolusCycle[(bolusCycle.indexOf(lastBolusSite).let { if (it >= 0) it + 1 else 0 }) % bolusCycle.size]
+
+            val lastBasalSite = sitePrefs.getString("basal_last_site", "") ?: ""
+            val lastBasalTs = sitePrefs.getLong("basal_last_ts", 0L)
+            val nextBasalRec = if (lastBasalSite.isBlank()) basalCycle.first()
+            else basalCycle[(basalCycle.indexOf(lastBasalSite).let { if (it >= 0) it + 1 else 0 }) % basalCycle.size]
+
+            selectedBolusSite = nextBolusRec
+            selectedBasalSite = nextBasalRec
+
+            fun formatElapsedShort(ts: Long): String {
+                if (ts <= 0L) return ""
+                val diffMins = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
+                return when {
+                    diffMins < 60L -> "${diffMins}m ago"
+                    diffMins < 1440L -> "${diffMins / 60L}h ago"
+                    else -> "${diffMins / 1440L}d ago"
+                }
+            }
+
+            val siteSection = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad10, rh.dpToPx(6), pad10, rh.dpToPx(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = rowTopMarginPx }
+            }
+            val bolusLastStr = if (lastBolusSite.isNotBlank()) "$lastBolusSite (${formatElapsedShort(lastBolusTs)})" else "None"
+            val basalLastStr = if (lastBasalSite.isNotBlank()) "$lastBasalSite (${formatElapsedShort(lastBasalTs)})" else "None"
+            val siteHeaderTv = TextView(requireContext()).apply {
+                text = "Bolus Site: $bolusLastStr → ★$nextBolusRec\nBasal Site: $basalLastStr → ★$nextBasalRec"
+                setTextColor(labelTextColor)
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = rh.dpToPx(4) }
+            }
+            val siteScroll = android.widget.HorizontalScrollView(requireContext()).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val siteChipRow = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val chipMap = LinkedHashMap<String, TextView>()
+            fun refreshSiteChips() {
+                val activeSel = selectedBolusSite
+                for ((siteKey, tv) in chipMap) {
+                    val actualKey = if (siteKey == "None") "" else siteKey
+                    val isSel = (activeSel == actualKey)
+                    val isRec = (siteKey == nextBolusRec || siteKey == nextBasalRec)
+                    tv.setTextColor(if (isSel) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                    tv.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (isSel) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
+                        setStroke(
+                            rh.dpToPx(if (isRec && !isSel) 2 else 1),
+                            if (isSel || isRec) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#38444D")
+                        )
+                        cornerRadius = rh.dpToPx(14).toFloat()
+                    }
+                }
+            }
+            for (siteName in allSites) {
+                val prefix = when (siteName) {
+                    nextBolusRec, nextBasalRec -> "★"
+                    else -> ""
+                }
+                val chip = TextView(requireContext()).apply {
+                    text = "$prefix$siteName"
+                    textSize = 12f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(rh.dpToPx(10), rh.dpToPx(5), rh.dpToPx(10), rh.dpToPx(5))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = rh.dpToPx(6)
+                    }
+                    setOnClickListener {
+                        val valToSet = if (siteName == "None") "" else siteName
+                        selectedBolusSite = valToSet
+                        selectedBasalSite = valToSet
+                        refreshSiteChips()
+                    }
+                }
+                chipMap[siteName] = chip
+                siteChipRow.addView(chip)
+            }
+            refreshSiteChips()
+            updateSitePanelFn = { refreshSiteChips() }
+            siteScroll.addView(siteChipRow)
+            siteSection.addView(siteHeaderTv)
+            siteSection.addView(siteScroll)
+            rowsParent.addView(siteSection, insertIdx + 5)
         }
 
         syncAllInputOrders()
@@ -1241,8 +1353,9 @@ class InsulinDialog : DialogFragmentWithDate() {
         noteEditText = null
         basalTypeBtn = null
         customTimeEditText = null
+        updateSitePanelFn = null
         _binding = null
-        }
+    }
 
     private fun attachXdripTimeFormatter(editText: EditText) {
         editText.addTextChangedListener(object : TextWatcher {
@@ -1374,6 +1487,14 @@ class InsulinDialog : DialogFragmentWithDate() {
             val basalName = if (isTresiba) "Basal (Tresiba 42h)" else "Basal (Lantus 24h)"
             actions.add("$basalName : " + "${decimalFormatter.to1Decimal(basalUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
         }
+        val hasBolusDose = (ultraUnits + rapidUnits + regUnits) > 0.0
+        val hasBasalDose = basalUnits > 0.0
+        val capturedBolusSite = if (hasBolusDose) selectedBolusSite else ""
+        val capturedBasalSite = if (hasBasalDose) selectedBasalSite else ""
+        val displaySite = capturedBolusSite.ifBlank { capturedBasalSite }
+        if (displaySite.isNotBlank()) {
+            actions.add("Site : " + displaySite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+        }
         if (carbsGrams > 0) {
             actions.add("Carbs : " + "${carbsGrams} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
         }
@@ -1412,50 +1533,72 @@ class InsulinDialog : DialogFragmentWithDate() {
                         return baseTime - (orderIdx * 60_000L)
                     }
 
+                    val sitePrefs = ctx.getSharedPreferences("mdi_site_rotation_prefs", Context.MODE_PRIVATE)
+                    if (capturedBolusSite.isNotBlank()) {
+                        val prevBolusTs = sitePrefs.getLong("bolus_last_ts", 0L)
+                        if (displayTs >= prevBolusTs) {
+                            sitePrefs.edit()
+                                .putString("bolus_last_site", capturedBolusSite)
+                                .putLong("bolus_last_ts", displayTs)
+                                .apply()
+                        }
+                    }
+                    if (capturedBasalSite.isNotBlank()) {
+                        val prevBasalTs = sitePrefs.getLong("basal_last_ts", 0L)
+                        if (displayTs >= prevBasalTs) {
+                            sitePrefs.edit()
+                                .putString("basal_last_site", capturedBasalSite)
+                                .putLong("basal_last_ts", displayTs)
+                                .apply()
+                        }
+                    }
+
                     val activeBolusCount = listOf(ultraUnits, rapidUnits, regUnits).count { it > 0.0 }
                     val mixGroupTag = if (activeBolusCount >= 2) " #mix_$baseTime" else ""
                     val userNoteSuffix = if (noteRaw.isNotEmpty()) " - $noteRaw" else ""
+                    val bolusSiteTag = if (capturedBolusSite.isNotBlank()) " [Site: $capturedBolusSite]" else ""
+                    val basalSiteTag = if (capturedBasalSite.isNotBlank()) " [Site: $capturedBasalSite]" else ""
                     val saveList = mutableListOf<Completable>()
                     if (ultraUnits > 0.0) {
                         val bolusUltra = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = ultraUnits
                             context = this@InsulinDialog.context
-                            notes = "Ultra-Rapid (MDI)$mixGroupTag$userNoteSuffix"
+                            notes = "Ultra-Rapid (MDI)$mixGroupTag$userNoteSuffix$bolusSiteTag"
                             timestamp = timeForType("Ultra-Rapid")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Ultra-Rapid", 5 * 3600_000L, 45 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusUltra, Action.BOLUS, Sources.InsulinDialog, "Ultra-Rapid ${decimalFormatter.to1Decimal(ultraUnits)}U$userNoteSuffix").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusUltra, Action.BOLUS, Sources.InsulinDialog, "Ultra-Rapid ${decimalFormatter.to1Decimal(ultraUnits)}U$userNoteSuffix$bolusSiteTag").ignoreElement())
                     }
                     if (rapidUnits > 0.0) {
                         val bolusRapid = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
-                            notes = "Rapid (MDI)$mixGroupTag$userNoteSuffix"
+                            notes = "Rapid (MDI)$mixGroupTag$userNoteSuffix$bolusSiteTag"
                             timestamp = timeForType("Rapid")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Rapid", 5 * 3600_000L, 75 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusRapid, Action.BOLUS, Sources.InsulinDialog, "Rapid ${decimalFormatter.to1Decimal(rapidUnits)}U$userNoteSuffix").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusRapid, Action.BOLUS, Sources.InsulinDialog, "Rapid ${decimalFormatter.to1Decimal(rapidUnits)}U$userNoteSuffix$bolusSiteTag").ignoreElement())
                     }
                     if (regUnits > 0.0) {
                         val bolusReg = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = regUnits
                             context = this@InsulinDialog.context
-                            notes = "Regular (MDI)$mixGroupTag$userNoteSuffix"
+                            notes = "Regular (MDI)$mixGroupTag$userNoteSuffix$bolusSiteTag"
                             timestamp = timeForType("Regular")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Regular", 7 * 3600_000L, 120 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusReg, Action.BOLUS, Sources.InsulinDialog, "Regular ${decimalFormatter.to1Decimal(regUnits)}U$userNoteSuffix").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusReg, Action.BOLUS, Sources.InsulinDialog, "Regular ${decimalFormatter.to1Decimal(regUnits)}U$userNoteSuffix$bolusSiteTag").ignoreElement())
                     }
                     if (basalUnits > 0.0) {
                         val basalTs = timeForType("Basal")
                         val basalName = if (isTresiba) "Tresiba" else "Lantus"
-                        val noteTag = "$basalName: ${decimalFormatter.to1Decimal(basalUnits)}U$userNoteSuffix"
+                        val noteTag = "$basalName: ${decimalFormatter.to1Decimal(basalUnits)}U$userNoteSuffix$basalSiteTag"
                         val teBasal = TE(
                             timestamp = basalTs,
                             type = TE.Type.NOTE,
