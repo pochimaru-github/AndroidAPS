@@ -1177,13 +1177,16 @@ class InsulinDialog : DialogFragmentWithDate() {
         val rapidRaw = SafeParse.stringToDouble(binding.carbs.text)
         val regRaw = SafeParse.stringToDouble(regularPicker?.text ?: "0.0")
         val basalRaw = SafeParse.stringToDouble(basalPicker?.text ?: "0.0")
+        val carbsRaw = SafeParse.stringToInt(carbsAmountPicker?.text ?: "0")
+        val noteRaw = noteEditText?.text?.toString()?.trim() ?: ""
 
         val ultraUnits = if (ultraRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(ultraRaw, aapsLogger)).value() else 0.0
         val rapidUnits = if (rapidRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(rapidRaw, aapsLogger)).value() else 0.0
         val regUnits = if (regRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(regRaw, aapsLogger)).value() else 0.0
         val basalUnits = if (basalRaw > 0.0) basalRaw else 0.0
+        val carbsGrams = if (carbsRaw > 0) constraintChecker.applyCarbsConstraints(ConstraintObject(carbsRaw, aapsLogger)).value() else 0
 
-        val totalSelected = ultraUnits + rapidUnits + regUnits + basalUnits
+        val totalSelected = ultraUnits + rapidUnits + regUnits + basalUnits + carbsGrams.toDouble()
         val actions: LinkedList<String?> = LinkedList()
 
         val activeOrderedTypes = inputOrderList.filter { type ->
@@ -1208,6 +1211,12 @@ class InsulinDialog : DialogFragmentWithDate() {
         if (basalUnits > 0.0) {
             val basalName = if (isTresiba) "Basal (Tresiba 42h)" else "Basal (Lantus 24h)"
             actions.add("$basalName : " + "${decimalFormatter.to1Decimal(basalUnits)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
+        }
+        if (carbsGrams > 0) {
+            actions.add("Carbs : " + "${carbsGrams} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
+        }
+        if (noteRaw.isNotEmpty()) {
+            actions.add("Note : $noteRaw")
         }
 
         val rawTimeStr = customTimeEditText?.text?.toString()?.trim() ?: ""
@@ -1243,47 +1252,48 @@ class InsulinDialog : DialogFragmentWithDate() {
 
                     val activeBolusCount = listOf(ultraUnits, rapidUnits, regUnits).count { it > 0.0 }
                     val mixGroupTag = if (activeBolusCount >= 2) " #mix_$baseTime" else ""
+                    val userNoteSuffix = if (noteRaw.isNotEmpty()) " - $noteRaw" else ""
                     val saveList = mutableListOf<Completable>()
                     if (ultraUnits > 0.0) {
                         val bolusUltra = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = ultraUnits
                             context = this@InsulinDialog.context
-                            notes = "Ultra-Rapid (MDI)$mixGroupTag"
+                            notes = "Ultra-Rapid (MDI)$mixGroupTag$userNoteSuffix"
                             timestamp = timeForType("Ultra-Rapid")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Ultra-Rapid", 5 * 3600_000L, 45 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusUltra, Action.BOLUS, Sources.InsulinDialog, "Ultra-Rapid ${decimalFormatter.to1Decimal(ultraUnits)}U").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusUltra, Action.BOLUS, Sources.InsulinDialog, "Ultra-Rapid ${decimalFormatter.to1Decimal(ultraUnits)}U$userNoteSuffix").ignoreElement())
                     }
                     if (rapidUnits > 0.0) {
                         val bolusRapid = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = rapidUnits
                             context = this@InsulinDialog.context
-                            notes = "Rapid (MDI)$mixGroupTag"
+                            notes = "Rapid (MDI)$mixGroupTag$userNoteSuffix"
                             timestamp = timeForType("Rapid")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Rapid", 5 * 3600_000L, 75 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusRapid, Action.BOLUS, Sources.InsulinDialog, "Rapid ${decimalFormatter.to1Decimal(rapidUnits)}U").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusRapid, Action.BOLUS, Sources.InsulinDialog, "Rapid ${decimalFormatter.to1Decimal(rapidUnits)}U$userNoteSuffix").ignoreElement())
                     }
                     if (regUnits > 0.0) {
                         val bolusReg = DetailedBolusInfo().apply {
                             eventType = TE.Type.CORRECTION_BOLUS
                             insulin = regUnits
                             context = this@InsulinDialog.context
-                            notes = "Regular (MDI)$mixGroupTag"
+                            notes = "Regular (MDI)$mixGroupTag$userNoteSuffix"
                             timestamp = timeForType("Regular")
                         }.createBolus().apply {
                             icfg = app.aaps.core.data.model.ICfg("Regular", 7 * 3600_000L, 120 * 60_000L)
                         }
-                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusReg, Action.BOLUS, Sources.InsulinDialog, "Regular ${decimalFormatter.to1Decimal(regUnits)}U").ignoreElement())
+                        saveList.add(persistenceLayer.insertOrUpdateBolus(bolusReg, Action.BOLUS, Sources.InsulinDialog, "Regular ${decimalFormatter.to1Decimal(regUnits)}U$userNoteSuffix").ignoreElement())
                     }
                     if (basalUnits > 0.0) {
                         val basalTs = timeForType("Basal")
                         val basalName = if (isTresiba) "Tresiba" else "Lantus"
-                        val noteTag = "$basalName: ${decimalFormatter.to1Decimal(basalUnits)}U"
+                        val noteTag = "$basalName: ${decimalFormatter.to1Decimal(basalUnits)}U$userNoteSuffix"
                         val teBasal = TE(
                             timestamp = basalTs,
                             type = TE.Type.NOTE,
@@ -1292,19 +1302,42 @@ class InsulinDialog : DialogFragmentWithDate() {
                         )
                         saveList.add(persistenceLayer.insertOrUpdateTherapyEvent(teBasal).ignoreElement())
                     }
-                    if (saveList.isNotEmpty()) {
-                        val appSaver = CompositeDisposable()
-                        appSaver += Completable.concat(saveList)
-                            .subscribeOn(aapsSchedulers.io)
-                            .observeOn(aapsSchedulers.main)
-                            .subscribe({
-                                appSaver.dispose()
-                                automation.removeAutomationEventBolusReminder()
-                                rxBus.send(EventRefreshOverview("InsulinDialog", now = true))
-                            }, { e ->
-                                aapsLogger.error(LTag.APS, "Error saving insulin", e)
-                                appSaver.dispose()
-                            })
+
+                    val finalizeInsulinAndRefresh = {
+                        if (saveList.isNotEmpty()) {
+                            val appSaver = CompositeDisposable()
+                            appSaver += Completable.concat(saveList)
+                                .subscribeOn(aapsSchedulers.io)
+                                .observeOn(aapsSchedulers.main)
+                                .subscribe({
+                                    appSaver.dispose()
+                                    automation.removeAutomationEventBolusReminder()
+                                    rxBus.send(EventRefreshOverview("InsulinDialog", now = true))
+                                }, { e ->
+                                    aapsLogger.error(LTag.APS, "Error saving insulin", e)
+                                    appSaver.dispose()
+                                })
+                        } else {
+                            rxBus.send(EventRefreshOverview("InsulinDialog", now = true))
+                        }
+                    }
+
+                    if (carbsGrams > 0) {
+                        val detailedCarbInfo = DetailedBolusInfo().also {
+                            it.eventType = TE.Type.CORRECTION_BOLUS
+                            it.carbs = carbsGrams.toDouble()
+                            it.context = context
+                            it.notes = noteRaw
+                            it.carbsTimestamp = displayTs
+                        }
+                        commandQueue.bolus(detailedCarbInfo, object : app.aaps.core.interfaces.queue.Callback() {
+                            override fun run() {
+                                rxBus.send(app.aaps.core.interfaces.rx.events.EventNewHistoryData(displayTs, true))
+                                finalizeInsulinAndRefresh()
+                            }
+                        })
+                    } else {
+                        finalizeInsulinAndRefresh()
                     }
                 })
             }
