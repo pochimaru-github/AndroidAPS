@@ -1383,6 +1383,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             histDlg.dismiss()
                         }
                     }
+                }
 
                 listView.setOnItemClickListener { _, _, pos, _ ->
                     if (isSortMode) return@setOnItemClickListener
