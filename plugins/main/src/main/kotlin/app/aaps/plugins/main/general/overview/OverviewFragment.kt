@@ -3015,7 +3015,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 b.buttonsLayout.wizardButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowWizardButton)).toVisibility()
                 b.buttonsLayout.cgmButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCgmButton)).toVisibility()
                 b.buttonsLayout.calibrationButton.visibility = (isInit && preferences.get(BooleanKey.OverviewShowCalibrationButton)).toVisibility()
-                val applyStaticDisabledStyle: (TextView, Boolean) -> Unit = { btn, darkenIcon ->
+                val applyStaticDisabledStyle: (TextView, Int) -> Unit = { btn, extraDarkenAlpha ->
                     btn.isEnabled = false
                     btn.isClickable = false
                     btn.alpha = 1.0f
@@ -3029,25 +3029,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     btn.background = staticBg
                     btn.backgroundTintList = null
                     btn.setTextColor(android.graphics.Color.parseColor("#757575"))
+                    val iconTint = if (extraDarkenAlpha > 110) "#5A5A5A" else "#757575"
                     androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(
                         btn,
-                        android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#757575"))
+                        android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(iconTint))
                     )
-                    if (darkenIcon) {
-                        val drawables = btn.compoundDrawablesRelative
-                        val mutated = drawables.map { d ->
-                            d?.constantState?.newDrawable()?.mutate()?.apply {
-                                colorFilter = android.graphics.PorterDuffColorFilter(
-                                    android.graphics.Color.argb(110, 0, 0, 0),
-                                    android.graphics.PorterDuff.Mode.SRC_ATOP
-                                )
-                            }
+                    val drawables = btn.compoundDrawablesRelative
+                    val mutated = drawables.map { d ->
+                        d?.constantState?.newDrawable()?.mutate()?.apply {
+                            colorFilter = android.graphics.PorterDuffColorFilter(
+                                android.graphics.Color.argb(extraDarkenAlpha, 0, 0, 0),
+                                android.graphics.PorterDuff.Mode.SRC_ATOP
+                            )
                         }
-                        btn.setCompoundDrawablesRelativeWithIntrinsicBounds(mutated[0], mutated[1], mutated[2], mutated[3])
                     }
+                    btn.setCompoundDrawablesRelativeWithIntrinsicBounds(mutated[0], mutated[1], mutated[2], mutated[3])
                 }
-                applyStaticDisabledStyle(b.buttonsLayout.treatmentButton, true)
-                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton, true)
+                applyStaticDisabledStyle(b.buttonsLayout.treatmentButton, 110)
+                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton, 150)
             }
         }
     }
