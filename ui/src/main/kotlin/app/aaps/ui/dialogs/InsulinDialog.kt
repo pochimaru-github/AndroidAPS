@@ -715,12 +715,12 @@ class InsulinDialog : DialogFragmentWithDate() {
                 text = "Bolus Site: $bolusLastStr → ★$nextBolusRec\nBasal Site: $basalLastStr → ★$nextBasalRec"
                 setTextColor(labelTextColor)
                 textSize = 14f
-                setLineSpacing(rh.dpToPx(2).toFloat(), 1.0f)
+                setLineSpacing(rh.dpToPx(6).toFloat(), 1.0f)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = rh.dpToPx(6) }
+                ).apply { bottomMargin = rh.dpToPx(10) }
             }
             val siteScroll = android.widget.HorizontalScrollView(requireContext()).apply {
                 isHorizontalScrollBarEnabled = false
@@ -1554,8 +1554,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         val capturedBasalSite = if (hasBasalDose) selectedBasalSite else ""
         val displaySite = capturedBolusSite.ifBlank { capturedBasalSite }
         if (displaySite.isNotBlank()) {
-            val prefix = if (actions.isNotEmpty()) "<br/>" else ""
-            actions.add("${prefix}Site : " + displaySite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+            actions.add("Site : " + displaySite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
         }
         if (carbsGrams > 0) {
             val prefix = if (actions.isNotEmpty()) "<br/>" else ""
