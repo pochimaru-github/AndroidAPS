@@ -611,13 +611,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                 fun scaledCarbs(idx: Int): Int {
                     val mult = itemMultipliers.getOrElse(idx) { 1.0 }
-                    return kotlin.math.round(qwList[idx].carbs() * mult).toInt()
+                    return kotlin.math.floor(qwList[idx].carbs() * mult + 0.5).toInt()
                 }
 
                 fun scaledECarbs(idx: Int): Int {
                     if (qwList[idx].useEcarbs() != 0) return 0
                     val mult = itemMultipliers.getOrElse(idx) { 1.0 }
-                    return kotlin.math.round(qwList[idx].carbs2() * mult).toInt()
+                    return kotlin.math.floor(qwList[idx].carbs2() * mult + 0.5).toInt()
                 }
 
                 val container = android.widget.LinearLayout(ctx).apply {
@@ -848,12 +848,12 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             if (raw.isEmpty()) return
                             val normalizedRaw = if (raw.startsWith(".")) "0$raw" else raw
                             val parsed = normalizedRaw.toDoubleOrNull() ?: return
-                            val clamped = (kotlin.math.round(parsed * 100.0) / 100.0).coerceIn(0.1, 10.0)
+                            val rounded = kotlin.math.round(parsed * 100.0) / 100.0
                             val formatted = when {
-                                kotlin.math.abs(clamped - clamped.toInt()) < 0.001 -> "${clamped.toInt()}.0"
-                                kotlin.math.abs(clamped * 10.0 - kotlin.math.round(clamped * 10.0)) < 0.01 ->
-                                    String.format(java.util.Locale.US, "%.1f", clamped)
-                                else -> String.format(java.util.Locale.US, "%.2f", clamped)
+                                kotlin.math.abs(rounded - rounded.toInt()) < 0.001 -> "${rounded.toInt()}.0"
+                                kotlin.math.abs(rounded * 10.0 - kotlin.math.round(rounded * 10.0)) < 0.01 ->
+                                    String.format(java.util.Locale.US, "%.1f", rounded)
+                                else -> String.format(java.util.Locale.US, "%.2f", rounded)
                             }
                             if (text.toString() != formatted) {
                                 setText(formatted)
@@ -884,23 +884,29 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         })
                         addView(inputEt, android.widget.LinearLayout.LayoutParams(rh.dpToPx(110), ViewGroup.LayoutParams.WRAP_CONTENT))
                     }
-                    androidx.appcompat.app.AlertDialog.Builder(ctx)
+                    val multDlg = androidx.appcompat.app.AlertDialog.Builder(ctx)
                         .setTitle("倍率指定: $titleName")
                         .setView(box)
-                        .setPositiveButton("OK") { _, _ ->
-                            val parsed = inputEt.text.toString().trim().toDoubleOrNull()
-                            if (parsed != null && parsed > 0.0) {
-                                val clamped = (kotlin.math.round(parsed * 100.0) / 100.0).coerceIn(0.1, 10.0)
-                                if (origIdx in itemMultipliers.indices) {
-                                    itemMultipliers[origIdx] = clamped
-                                }
-                                onApplied()
-                            } else {
-                                ToastUtils.warnToast(ctx, "0.1 〜 10.0 の倍率を入力してください")
-                            }
-                        }
+                        .setPositiveButton("OK", null)
                         .setNegativeButton("Cancel", null)
-                        .show()
+                        .create()
+                    multDlg.setCanceledOnTouchOutside(false)
+                    multDlg.show()
+                    multDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                        val raw = inputEt.text.toString().trim()
+                        val normalizedRaw = if (raw.startsWith(".")) "0$raw" else raw
+                        val parsed = normalizedRaw.toDoubleOrNull()
+                        if (parsed != null && parsed in 0.1..10.0) {
+                            val rounded = kotlin.math.round(parsed * 100.0) / 100.0
+                            if (origIdx in itemMultipliers.indices) {
+                                itemMultipliers[origIdx] = rounded
+                            }
+                            multDlg.dismiss()
+                            onApplied()
+                        } else {
+                            ToastUtils.warnToast(ctx, "0.1 〜 10.0 の倍率を入力してください")
+                        }
+                    }
                 }
 
                 fun refreshFilteredList(query: String) {
@@ -988,7 +994,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                                     fun makeStepBtn(symbol: String): TextView = TextView(ctx).apply {
                                         text = symbol
-                                        textSize = 15f
+                                        textSize = 17f
                                         setTypeface(null, android.graphics.Typeface.BOLD)
                                         gravity = android.view.Gravity.CENTER
                                         setTextColor(Color.parseColor("#29B6F6"))
@@ -997,7 +1003,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                             setStroke(rh.dpToPx(1), Color.parseColor("#38444D"))
                                             cornerRadius = rh.dpToPx(6).toFloat()
                                         }
-                                        layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(30), rh.dpToPx(30))
+                                        layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(36), rh.dpToPx(36))
                                         isFocusable = false
                                     }
 
@@ -1011,22 +1017,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                     }
                                     val multBadge = TextView(ctx).apply {
                                         text = formatMult(mult)
-                                        textSize = 12.5f
+                                        textSize = 13.5f
                                         setTypeface(null, android.graphics.Typeface.BOLD)
                                         gravity = android.view.Gravity.CENTER
+                                        minWidth = rh.dpToPx(52)
                                         setTextColor(if (isModified) Color.BLACK else Color.WHITE)
                                         background = android.graphics.drawable.GradientDrawable().apply {
                                             setColor(if (isModified) Color.parseColor("#29B6F6") else Color.parseColor("#263238"))
                                             setStroke(rh.dpToPx(1), Color.parseColor("#29B6F6"))
                                             cornerRadius = rh.dpToPx(6).toFloat()
                                         }
-                                        setPadding(rh.dpToPx(6), 0, rh.dpToPx(6), 0)
+                                        setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
                                         layoutParams = android.widget.LinearLayout.LayoutParams(
                                             ViewGroup.LayoutParams.WRAP_CONTENT,
-                                            rh.dpToPx(30)
+                                            rh.dpToPx(36)
                                         ).apply {
-                                            marginStart = rh.dpToPx(3)
-                                            marginEnd = rh.dpToPx(3)
+                                            marginStart = rh.dpToPx(4)
+                                            marginEnd = rh.dpToPx(4)
                                         }
                                         isFocusable = false
                                         setOnClickListener {
@@ -1298,6 +1305,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                     .setNegativeButton("Cancel", null)
                     .create()
+                dialog.setCanceledOnTouchOutside(false)
                 dialog.setOnDismissListener {
                     childFragmentManager.unregisterFragmentLifecycleCallbacks(fmLifecycleCb)
                 }
