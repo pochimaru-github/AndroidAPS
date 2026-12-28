@@ -833,6 +833,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val curMult = itemMultipliers.getOrElse(origIdx) { 1.0 }
                     val inputEt = android.widget.EditText(ctx).apply {
                         inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                         gravity = android.view.Gravity.CENTER
                         textSize = 18f
                         setText(
@@ -841,6 +842,36 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         )
                         setSelectAllOnFocus(true)
                         setOnClickListener { selectAll() }
+
+                        fun normalizeInputText() {
+                            val raw = text.toString().trim()
+                            if (raw.isEmpty()) return
+                            val normalizedRaw = if (raw.startsWith(".")) "0$raw" else raw
+                            val parsed = normalizedRaw.toDoubleOrNull() ?: return
+                            val clamped = (kotlin.math.round(parsed * 100.0) / 100.0).coerceIn(0.1, 10.0)
+                            val formatted = when {
+                                kotlin.math.abs(clamped - clamped.toInt()) < 0.001 -> "${clamped.toInt()}.0"
+                                kotlin.math.abs(clamped * 10.0 - kotlin.math.round(clamped * 10.0)) < 0.01 ->
+                                    String.format(java.util.Locale.US, "%.1f", clamped)
+                                else -> String.format(java.util.Locale.US, "%.2f", clamped)
+                            }
+                            if (text.toString() != formatted) {
+                                setText(formatted)
+                                setSelection(formatted.length)
+                            }
+                        }
+
+                        setOnEditorActionListener { _, actionId, _ ->
+                            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                                normalizeInputText()
+                            }
+                            false
+                        }
+                        setOnFocusChangeListener { _, hasFocus ->
+                            if (!hasFocus) {
+                                normalizeInputText()
+                            }
+                        }
                     }
                     val box = android.widget.LinearLayout(ctx).apply {
                         orientation = android.widget.LinearLayout.HORIZONTAL
@@ -3008,7 +3039,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                 }
                 applyStaticDisabledStyle(b.buttonsLayout.treatmentButton, true)
-                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton, false)
+                applyStaticDisabledStyle(b.buttonsLayout.calibrationButton, true)
             }
         }
     }
