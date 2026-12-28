@@ -691,7 +691,8 @@ class InsulinDialog : DialogFragmentWithDate() {
             ・通常タップで順番を保ったまま単位のみ修正でき、入力欄を <b>長押し</b>（または <code>0.0</code> に変更）すると<b>その項目のみ</b> <code>0.0</code> にリセットされ順番履歴から除外されます（他の項目の数値や順番は維持されます）。<br/><br/>
             <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
             ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b> で保存します。<br/>
-            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れを遡って記録できます（過去18時間以内・日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリンを保存します。
+            ・<b>Carbs (g) ＆ QW / Note（任意）</b>：過去の食事＋インスリンを一括記録できます（<code>5.0g</code> 刻み＋直接入力）。横の <b>QW</b> ボタンから QuickWizard（個別倍率対応）を呼び出すと合計糖質量と食事名メモが自動入力されます（糖質のみの記録も可能）。<br/><br/>
+            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食べ忘れを遡って記録できます（過去18時間以内・日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、<b>指定時刻そのまま</b> でカーボを保存します。
         """.trimIndent()
         AlertDialog.Builder(act)
             .setTitle("インスリン手動入力ガイド")
@@ -700,15 +701,386 @@ class InsulinDialog : DialogFragmentWithDate() {
             .show()
     }
 
+    private fun showQuickWizardPickerForInsulin(onSelected: (totalCarbs: Int, combinedNotes: String) -> Unit) {
+        val act = activity ?: return
+        var qwList = quickWizard.list().toList()
+        var checkedItems = BooleanArray(qwList.size)
+        var itemMultipliers = DoubleArray(qwList.size) { 1.0 }
+        val visibleIndices = ArrayList<Int>(qwList.indices.toList())
+
+        fun formatMult(m: Double): String {
+            val rounded = kotlin.math.round(m * 100.0) / 100.0
+            return when {
+                kotlin.math.abs(rounded - rounded.toInt()) < 0.001 -> "×${rounded.toInt()}.0"
+                kotlin.math.abs(rounded * 10.0 - kotlin.math.round(rounded * 10.0)) < 0.01 ->
+                    String.format(java.util.Locale.US, "×%.1f", rounded)
+                else -> String.format(java.util.Locale.US, "×%.2f", rounded)
+            }
+        }
+
+        fun scaledCarbs(idx: Int): Int {
+            val mult = itemMultipliers.getOrElse(idx) { 1.0 }
+            return kotlin.math.floor(qwList[idx].carbs() * mult + 0.5).toInt()
+        }
+
+        fun scaledECarbs(idx: Int): Int {
+            if (qwList[idx].useEcarbs() != 0) return 0
+            val mult = itemMultipliers.getOrElse(idx) { 1.0 }
+            return kotlin.math.floor(qwList[idx].carbs2() * mult + 0.5).toInt()
+        }
+
+        val container = LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(rh.dpToPx(18), rh.dpToPx(12), rh.dpToPx(18), rh.dpToPx(4))
+        }
+        val searchBar = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#1E242B"))
+                cornerRadius = rh.dpToPx(8).toFloat()
+                setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
+            }
+            setPadding(rh.dpToPx(12), 0, rh.dpToPx(6), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(40)).apply {
+                bottomMargin = rh.dpToPx(10)
+            }
+        }
+        val searchIcon = ImageView(act).apply {
+            setImageResource(android.R.drawable.ic_menu_search)
+            setColorFilter(android.graphics.Color.parseColor("#8899A6"))
+            layoutParams = LinearLayout.LayoutParams(rh.dpToPx(18), rh.dpToPx(18)).apply { marginEnd = rh.dpToPx(8) }
+        }
+        val searchBox = EditText(act).apply {
+            hint = "Search templates..."
+            setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 15f
+            isSingleLine = true
+            background = null
+            setPadding(0, rh.dpToPx(6), 0, rh.dpToPx(6))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val clearBtn = TextView(act).apply {
+            text = "✕"
+            setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
+            textSize = 15f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(rh.dpToPx(34), rh.dpToPx(34))
+            visibility = View.GONE
+            setOnClickListener { searchBox.setText("") }
+        }
+        searchBar.addView(searchIcon)
+        searchBar.addView(searchBox)
+        searchBar.addView(clearBtn)
+
+        val listView = android.widget.ListView(act).apply {
+            choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+            divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#2A323D"))
+            dividerHeight = rh.dpToPx(1)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(200))
+        }
+
+        val totalCard = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#18222D"))
+                cornerRadius = rh.dpToPx(8).toFloat()
+                setStroke(rh.dpToPx(1), android.graphics.Color.argb(120, 41, 182, 246))
+            }
+            setPadding(rh.dpToPx(14), 0, rh.dpToPx(14), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(46)).apply {
+                topMargin = rh.dpToPx(10)
+            }
+        }
+        val totalLabelTv = TextView(act).apply {
+            text = "Total"
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
+        }
+        val totalSummaryTv = TextView(act).apply {
+            text = "0g"
+            textSize = 20f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(android.graphics.Color.parseColor("#29B6F6"))
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        totalCard.addView(totalLabelTv)
+        totalCard.addView(totalSummaryTv)
+        container.addView(searchBar)
+        container.addView(listView)
+        container.addView(totalCard)
+
+        fun updateTotalSummary() {
+            val totalCarbs = qwList.indices.filter { checkedItems.getOrElse(it) { false } }.sumOf { scaledCarbs(it) }
+            val totalECarbs = qwList.indices.filter { checkedItems.getOrElse(it) { false } }.sumOf { scaledECarbs(it) }
+            val grandTotal = totalCarbs + totalECarbs
+            totalSummaryTv.text = if (totalECarbs > 0) "${grandTotal}g (Carbs ${totalCarbs}g + eCarbs ${totalECarbs}g)" else "${totalCarbs}g"
+        }
+
+        fun showMultiplierDialog(origIdx: Int, onApplied: () -> Unit) {
+            val titleName = qwList.getOrNull(origIdx)?.buttonText()?.ifBlank { "Template" } ?: "Template"
+            val curMult = itemMultipliers.getOrElse(origIdx) { 1.0 }
+            val inputEt = EditText(act).apply {
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                gravity = Gravity.CENTER
+                textSize = 18f
+                setText(
+                    if (kotlin.math.abs(curMult - curMult.toInt()) < 0.001) "${curMult.toInt()}.0"
+                    else String.format(java.util.Locale.US, "%.2f", curMult).trimEnd('0').trimEnd('.')
+                )
+                setSelectAllOnFocus(true)
+                setOnClickListener { selectAll() }
+
+                fun normalize(warnOnInvalid: Boolean) {
+                    val raw = text.toString().trim()
+                    val norm = if (raw.startsWith(".")) "0$raw" else raw
+                    val parsed = norm.toDoubleOrNull()
+                    if (parsed == null || parsed !in 0.1..10.0) {
+                        if (warnOnInvalid) {
+                            ToastUtils.warnToast(ctx, "Enter a multiplier between 0.1 and 10.0")
+                            requestFocus()
+                            selectAll()
+                        }
+                        return
+                    }
+                    val rounded = kotlin.math.round(parsed * 100.0) / 100.0
+                    val formatted = when {
+                        kotlin.math.abs(rounded - rounded.toInt()) < 0.001 -> "${rounded.toInt()}.0"
+                        kotlin.math.abs(rounded * 10.0 - kotlin.math.round(rounded * 10.0)) < 0.01 ->
+                            String.format(java.util.Locale.US, "%.1f", rounded)
+                        else -> String.format(java.util.Locale.US, "%.2f", rounded)
+                    }
+                    if (text.toString() != formatted) {
+                        setText(formatted)
+                        setSelection(formatted.length)
+                    }
+                }
+                setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                        normalize(true)
+                        true
+                    } else false
+                }
+                setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) normalize(false) }
+            }
+            val box = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(rh.dpToPx(24), rh.dpToPx(16), rh.dpToPx(24), rh.dpToPx(8))
+                addView(TextView(act).apply {
+                    text = "× "
+                    textSize = 18f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                })
+                addView(inputEt, LinearLayout.LayoutParams(rh.dpToPx(110), ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            val dlg = AlertDialog.Builder(act)
+                .setTitle("Multiplier: $titleName")
+                .setView(box)
+                .setPositiveButton("OK", null)
+                .setNegativeButton("Cancel", null)
+                .create()
+            dlg.setCanceledOnTouchOutside(false)
+            dlg.show()
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
+                val raw = inputEt.text.toString().trim()
+                val norm = if (raw.startsWith(".")) "0$raw" else raw
+                val parsed = norm.toDoubleOrNull()
+                if (parsed != null && parsed in 0.1..10.0) {
+                    itemMultipliers[origIdx] = kotlin.math.round(parsed * 100.0) / 100.0
+                    dlg.dismiss()
+                    onApplied()
+                } else {
+                    ToastUtils.warnToast(ctx, "Enter a multiplier between 0.1 and 10.0")
+                    inputEt.requestFocus()
+                    inputEt.selectAll()
+                }
+            }
+        }
+
+        fun refreshList(query: String) {
+            val q = query.trim().lowercase()
+            visibleIndices.clear()
+            val labels = ArrayList<String>()
+            for (i in qwList.indices) {
+                val title = qwList[i].buttonText().ifBlank { "(Unnamed)" }
+                val isChecked = checkedItems.getOrElse(i) { false }
+                val mult = itemMultipliers.getOrElse(i) { 1.0 }
+                val c = if (isChecked && kotlin.math.abs(mult - 1.0) > 0.001) scaledCarbs(i) else qwList[i].carbs()
+                val ec = if (qwList[i].useEcarbs() == 0) {
+                    if (isChecked && kotlin.math.abs(mult - 1.0) > 0.001) scaledECarbs(i) else qwList[i].carbs2()
+                } else 0
+                val carbPart = when {
+                    c > 0 && ec > 0 -> "${c}g + e:${ec}g"
+                    c > 0 -> "${c}g"
+                    ec > 0 -> "e:${ec}g"
+                    else -> ""
+                }
+                val label = if (carbPart.isNotEmpty()) "$title  ($carbPart)" else title
+                if (q.isEmpty() || title.lowercase().contains(q) || label.lowercase().contains(q)) {
+                    visibleIndices.add(i)
+                    labels.add(label)
+                }
+            }
+            listView.adapter = object : android.widget.ArrayAdapter<String>(
+                act,
+                android.R.layout.simple_list_item_multiple_choice,
+                labels
+            ) {
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val origIdx = visibleIndices.getOrNull(position) ?: return super.getView(position, null, parent)
+                    val isChecked = checkedItems.getOrElse(origIdx) { false }
+                    val row = LinearLayout(act).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = rh.dpToPx(40)
+                        setPadding(rh.dpToPx(8), 0, rh.dpToPx(6), 0)
+                    }
+                    val cb = android.widget.CheckBox(act).apply {
+                        this.isChecked = isChecked
+                        isFocusable = false
+                        isClickable = false
+                    }
+                    val labelTv = TextView(act).apply {
+                        text = labels.getOrElse(position) { "" }
+                        textSize = 14f
+                        setTextColor(android.graphics.Color.WHITE)
+                        setPadding(rh.dpToPx(6), 0, rh.dpToPx(4), 0)
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    row.addView(cb)
+                    row.addView(labelTv)
+
+                    if (isChecked) {
+                        val mult = itemMultipliers.getOrElse(origIdx) { 1.0 }
+                        val isModified = kotlin.math.abs(mult - 1.0) > 0.001
+                        fun makeStepBtn(symbol: String): TextView = TextView(act).apply {
+                            text = symbol
+                            textSize = 17f
+                            setTypeface(null, android.graphics.Typeface.BOLD)
+                            gravity = Gravity.CENTER
+                            setTextColor(android.graphics.Color.parseColor("#29B6F6"))
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                setColor(android.graphics.Color.parseColor("#1E242B"))
+                                setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
+                                cornerRadius = rh.dpToPx(6).toFloat()
+                            }
+                            layoutParams = LinearLayout.LayoutParams(rh.dpToPx(36), rh.dpToPx(36))
+                            isFocusable = false
+                        }
+                        val minusBtn = makeStepBtn("-").apply {
+                            setOnClickListener {
+                                itemMultipliers[origIdx] = (kotlin.math.round((mult - 0.25) * 100.0) / 100.0).coerceAtLeast(0.25)
+                                refreshList(searchBox.text?.toString() ?: "")
+                                updateTotalSummary()
+                            }
+                        }
+                        val multBadge = TextView(act).apply {
+                            text = formatMult(mult)
+                            textSize = 13.5f
+                            setTypeface(null, android.graphics.Typeface.BOLD)
+                            gravity = Gravity.CENTER
+                            minWidth = rh.dpToPx(52)
+                            setTextColor(if (isModified) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                setColor(if (isModified) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#263238"))
+                                setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
+                                cornerRadius = rh.dpToPx(6).toFloat()
+                            }
+                            setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, rh.dpToPx(36)).apply {
+                                marginStart = rh.dpToPx(4)
+                                marginEnd = rh.dpToPx(4)
+                            }
+                            isFocusable = false
+                            setOnClickListener {
+                                showMultiplierDialog(origIdx) {
+                                    refreshList(searchBox.text?.toString() ?: "")
+                                    updateTotalSummary()
+                                }
+                            }
+                        }
+                        val plusBtn = makeStepBtn("+").apply {
+                            setOnClickListener {
+                                itemMultipliers[origIdx] = (kotlin.math.round((mult + 0.25) * 100.0) / 100.0).coerceAtMost(10.0)
+                                refreshList(searchBox.text?.toString() ?: "")
+                                updateTotalSummary()
+                            }
+                        }
+                        row.addView(minusBtn)
+                        row.addView(multBadge)
+                        row.addView(plusBtn)
+                    }
+                    return row
+                }
+            }
+        }
+
+        listView.setOnItemClickListener { _, _, pos, _ ->
+            val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemClickListener
+            if (origIdx in checkedItems.indices) {
+                val next = !checkedItems[origIdx]
+                checkedItems[origIdx] = next
+                if (!next) itemMultipliers[origIdx] = 1.0
+            }
+            refreshList(searchBox.text?.toString() ?: "")
+            updateTotalSummary()
+        }
+
+        searchBox.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                val q = s?.toString() ?: ""
+                clearBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+                refreshList(q)
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+
+        refreshList("")
+        val qwDlg = AlertDialog.Builder(act)
+            .setTitle("QuickWizard")
+            .setView(container)
+            .setPositiveButton("OK") { _, _ ->
+                val selectedIndices = qwList.indices.filter { checkedItems.getOrElse(it) { false } }
+                if (selectedIndices.isEmpty()) return@setPositiveButton
+                val selCarbs = selectedIndices.sumOf { scaledCarbs(it) }
+                val selECarbs = selectedIndices.sumOf { scaledECarbs(it) }
+                val totalCarbs = selCarbs + selECarbs
+                val namesPart = selectedIndices.mapNotNull { idx ->
+                    val baseName = qwList[idx].buttonText().trim()
+                    if (baseName.isEmpty()) return@mapNotNull null
+                    val mult = itemMultipliers.getOrElse(idx) { 1.0 }
+                    if (kotlin.math.abs(mult - 1.0) > 0.001) "$baseName(${formatMult(mult)})" else baseName
+                }.joinToString(" + ")
+                val notesStr = if (selECarbs > 0) {
+                    val bd = "(Carbs${selCarbs}g+eCarbs${selECarbs}g)"
+                    if (namesPart.isNotEmpty()) "$namesPart$bd" else bd
+                } else namesPart
+                onSelected(totalCarbs, notesStr)
+            }
+            .setNegativeButton("Cancel", null)
+            .create()
+        qwDlg.setCanceledOnTouchOutside(false)
+        qwDlg.show()
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         disposable.clear()
         regularPicker = null
         basalPicker = null
+        carbsAmountPicker = null
+        noteEditText = null
         basalTypeBtn = null
         customTimeEditText = null
         _binding = null
-    }
+        }
 
     private fun attachXdripTimeFormatter(editText: EditText) {
         editText.addTextChangedListener(object : TextWatcher {
