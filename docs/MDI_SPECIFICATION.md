@@ -37,7 +37,7 @@
   * **TIR（Time In Range）緑帯**：設定範囲は安全な **`70〜180 mg/dL`** に制限。上限値が Y-Axis Max を超える場合も `configuredMaxY` でクランプして途切れずに描画。
   * **設定ダイアログ（`showYAxisMaxDialog()`・255行目付近）**：`scaleButton` ロングクリック等で起動。プリセット（180 / 220 / 280 / Custom）および TIR（Standard 70-180 / Tight 70-140 / Custom）を選択でき、`Custom` 選択時のみ入力欄出現・タップ時全選択・選択状態（`y_axis_is_custom` / `tir_is_custom`）を永続保持。範囲外入力時は **オレンジ色の警告トースト（`ToastUtils.warnToast`）** で自動補正通知。
 * **持効型インスリン描画（`drawGraphOnUi()` 内・445〜515行目付近）**
-  * **対応製剤**：`TherapyEvent` の `note` に `Lantus`（作用時間 `24h`・ピーク `8h`）または `Tresiba`（作用時間 `42h`・ピーク `12h`）を含む記録を自動抽出。
+  * **対応製剤**：`TherapyEvent` の `note` に `Lantus`（作用時間 `24h`・ピーク `8h`）または `Tresiba`（作用時間 `42h`・ピーク `12h`）を含む記録を自動抽出し、コロン以降の先頭数値（`Regex("""[0-9]+(\.[0-9]+)?""")`）をパースすることで末尾に `[Site: ...]` やメモが付与された記録も確実に単位数を取得して描画・基礎レート集計（統計ダッシュボード含む）へ反映する。
   * **描画エリア分離**：Y軸 **`0 〜 34.0 mg/dL`（`40` の横ラインの 85%）** の下部専用バンドに描画し、`40` より上の追加型ボーラス領域と干渉しない。
   * **縮尺ロジック**：山なり形状関数 `calcLongActingShape`（`sin` 上昇 → `cos` 減衰）を維持し、有効単位数 `10.0U` までは単位数に比例して高さが変化、`10.0U` 超過時は `maxOf(10.0, maxEffectiveUnits)` で自動圧縮（オートスケール）。ヘッダーには現在合計レート（`U/h`）を表示。
 * **追加型インスリン（水色IOB曲線・白色活性カーブ）＆カーボ曲線（`drawGraphOnUi()` 内・515〜610行目付近）**
@@ -50,7 +50,7 @@
   * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`、ラベルと重ならない `18dp` オフセット配置）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時は `onConfigurationChanged`（`80ms` 遅延＋キャッシュ先行 `drawGraphOnUi()` 描画）により回転直後から待ち時間なしで即時応答する。
   * **▲マーカー操作機能（`showUniformTreatmentDialog()`・875〜1150行目付近）**：
     * ダイアログ表示中（`isTreatmentDialogOpen == true`）は `updateGraph()` の再描画をガードし、`treatOverlay` で親タッチ横取りを抑止することでタップ即応性と表示安定性を確保。
-    * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）を表示するダイアログから **`EDIT` / `DELETE` / `CANCEL`** を選択可能（`DELETE` ボタン色は他ボタンと同じ水色アクセント）。
+    * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・メモ／注射部位（`[Site: ...]` 等が付与されている場合）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）を表示するダイアログから **`EDIT` / `DELETE` / `CANCEL`** を選択可能（`DELETE` ボタン色は他ボタンと同じ水色アクセント）。
       * **`EDIT`（修正）**：タイトルに編集対象種別（例：`Edit Ultra-Rapid Bolus` / `Edit Rapid Bolus` / `Edit Regular Bolus` / `Edit Carbs`）を明記し、`INSULIN` 画面と同一仕様の **`NumberPicker`（ドラムロール＋キーボード直接入力対応：`0.5U` 刻み／`1g` 整数刻み・白文字・長押し初期値リセット・`0.0` や端数・範囲外入力時はオレンジ警告トーストでブロック、`okBtn = null` 指定で `OK` ボタン消失防止）** を経て、AAPS 標準 `OKDialog`（`CANCEL` / `OK`）確認後に同一タイムスタンプ（`timestamp = state.itemTs` 固定）・製剤のまま AAPS DB と Nightscout（Day to Day 集計および Treatments 一覧）を上書き更新する。
       * **`DELETE`（削除）**：AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除する。
     * **画面回転維持**：表示中のダイアログ状態（`SavedTreatmentDialog`）を `onSaveInstanceState` / `onViewCreated` で保持・復元し、回転時も閉じないように維持。
@@ -150,7 +150,9 @@
   * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、幅・高さ・半透明水色枠デザインを完全統一した `HIST`（履歴0件時・`SORT` 中はグレー無効化）・`SORT` / `DONE`・`+NEW` の3ボタン（すべて固定幅 `54dp`・高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
   * **直近履歴からの複数選択復元機能（`HIST` / `INSULIN` 側 `HISTORY` 共通連携）**：
     * HOME 画面 QuickWizard および `INSULIN` 画面 `QW` ピッカーの双方で `OK` 確定した選択セット（メニュー名・通常糖質・eCarbs 設定から生成する一意の安定キー `qwStableKey` と個別倍率 `mult` の組み合わせ）を共通 `SharedPreferences`（`mdi_qw_history_prefs` / キー `qw_selection_history_v2`）に**最大10件**（同一組み合わせ＆倍率の重複排除・最新優先）で自動保存する。
-    * `HIST`（`HISTORY`）タップでチェックボックス複数選択式の `Selection History` ダイアログ（`setMultiChoiceItems`・`メニューA(×1.5) + メニューB  [合計g]` 形式・`OK` / `Cancel` ボタン・画面外タップ無効化）を表示し、単一または複数の履歴セットをチェックして `OK` を押すと、現在も存在するテンプレートのチェック状態と個別倍率を一覧上に一括合体復元・`Total` 即時再計算する（複数履歴間で同一メニューが重複する場合は上位の新しい履歴の倍率を優先。復元後の追加・解除・倍率微調整も可能。元テンプレートが削除済みの項目を含む場合は `メニュー名(Deleted)` 表示および警告トースト `Restored ○ item(s) (○ deleted)` で通知して残存項目のみ安全復元する）。
+    * `HIST`（`HISTORY`）タップでカスタムリスト（文字サイズ `14f` 統一・白文字・コンパクト行間）の複数選択式 `Selection History` ダイアログ（`メニューA(×1.5) + メニューB  [合計g]` 形式・`Delete` / `Cancel` / `OK` ボタン［全ボタン同一テーマアクセント色］・画面外タップ無効化）を表示する。
+    * チェックを入れて **`OK`** を押すと、単一または複数履歴セットのチェック状態と個別倍率を一覧上に一括合体復元・`Total` 即時再計算する（複数履歴間で同一メニューが重複する場合は上位の新しい履歴の倍率を優先。復元後の追加・解除・倍率微調整も可能。元テンプレートが削除済みの項目を含む場合は `メニュー名(Deleted)` 表示および警告トースト `Restored ○ item(s) (○ deleted)` で通知して残存項目のみ安全復元する）。
+    * チェックを入れて **`Delete`** を押すと選択した履歴エントリを永続ストレージから削除し（緑トースト `Deleted ○ history item(s)`）、残履歴が0件になった場合は `HIST`（`HISTORY`）ボタンを自動的にグレー無効化する。
   * **`SORT` 並び替え機能（短押し1つ移動＆長押し先頭/末尾ワープ）**：`SORT` タップで並び替えモード（`DONE` 水色強調・検索バー一時無効化）へ切り替わり、各行右端の `↑` / `↓` ボタンで `quickWizard.move(fromIdx, toIdx)` による順序変更＆永続保存を行う。**短押し**で1つ上下移動、**長押し**で最上部（`0`）・最下部（`lastIndex`）へ一発移動（緑色トースト通知）でき、`storage.toString()` 照合により元のチェック状態も維持する。
   * **項目の通常タップ・個別倍率指定（比例計算）と長押し編集の役割分離**：
     * **画面外タップ誤閉鎖防止**：QuickWizard 一覧ダイアログおよび倍率直接入力ダイアログはいずれも `setCanceledOnTouchOutside(false)` を設定し、操作中の画面外誤タップによるダイアログ消失（入力内容リセット）を防止する。
