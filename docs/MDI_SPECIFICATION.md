@@ -6,12 +6,12 @@
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
 | `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準・終了予定時刻 `→ HH:mm` 表示］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード3ページ［統計＋24h推移＋AGP］＆基準日ナビ）、QuickWizard一覧表示＆検索バー＆**直近履歴復元（`HIST`）**＆並び替え（`SORT`）＆**項目別個別倍率指定（`-`/`+` 0.25刻み＆直接入力比例計算）**＆項目長押し編集起動＆編集後即時リロード、HOME画面 `TREATMENT`・`CALIBRATION` ボタン静的グレーアウト |
-| `plugins/main/.../actions/ActionsFragment.kt` | **ACT（Actions）画面のMDI最適化**：ポンプ専用ボタン（`TEMPBASAL`［`b.setTempBasal`］・`EXTENDED BOLUS`・`PRIME/FILL`・`PUMP BATTERY CHANGE`）および不要Careportalボタン（`BG CHECK`・`ANNOUNCEMENT`・`QUESTION`）のタップ無効化＆グレーアウト（`alpha = 0.35f`）、ステータス欄のうちポンプ専用3行（`Insulin`・`Cannula`・`Pump battery`）のグレーアウト表示（`Sensor` のみ通常表示維持） |
+| `plugins/main/.../actions/ActionsFragment.kt` | **ACT（Actions）画面のMDI最適化**：ポンプ専用ボタン（`TEMPBASAL`［`b.setTempBasal`］・`EXTENDED BOLUS`・`PRIME/FILL`・`PUMP BATTERY CHANGE`）および不要Careportal/ツールボタン（`BG CHECK`・`ANNOUNCEMENT`・`QUESTION`・**`SITE ROTATION`**）のタップ無効化＆グレーアウト（`alpha = 0.35f`）、ステータス欄のうちポンプ専用3行（`Insulin`・`Cannula`・`Pump battery`）のグレーアウト表示（`Sensor` のみ通常表示維持） |
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・`グラフ表示項目ガイド` ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
-| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
-| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：7行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン・`HISTORY`履歴復元対応]** / **Note[任意]** / Time）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
+| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・**注射部位（Site Rotation）自動提案＆ワンタップ選択（`[Site: ...]` メモ記録）**・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
+| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：8行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン・`HISTORY`複数選択履歴復元対応]** / **Note[任意]** / Time / **注射部位（Site Rotation）系統別自動提案＆ワンタップ選択**）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
@@ -82,24 +82,29 @@
 * **Follow-up Alarm（後打ちアラーム）＆ Split（2〜3回分割投与）モード**：
   * 食事摂取後の遅延投与（`Follow-up Alarm (min)`：初期値 **`45`**、チェック ON 時に数値を自動全選択、`+60m`〜`+150m` プリセットボタン）や、脂質・タンパク質が多い食事向けの 2〜3 回分割投与（各回の単位数・製剤・間隔設定）に対応。
   * **Set Split Alarms / Follow-up Alarm**：Android 標準の時計アプリ（`AlarmClock.ACTION_SET_ALARM`）へ自動登録。
+* **注射部位（Site Rotation）自動提案＆ワンタップ選択パネル**：
+  * 共通 `SharedPreferences`（`mdi_site_rotation_prefs`）から直近の追加型投与部位と経過時間（`Site | Last: Abdomen UL (4h ago)  →  Next: Abdomen LL`）を表示し、追加型ローテーション順（`Abdomen UL` → `Abdomen LL` → `Abdomen UR` → `Abdomen LR` → `Arm L` → `Arm R`）の次回推奨部位を初期選択（`★`付き水色チップ）として自動ハイライトする。
+  * 全12部位（腹部4分割・左右腕・左右臀部・左右脇腹・左右太もも）および未選択（`None`）の横スクロールチップからワンタップで変更でき、追加型インスリン投与確定時は確認ダイアログに `Site : ○○` を表示したうえ、保存メモ末尾へ **`[Site: 部位名]`** を自動追記して最新部位を更新する（`None` 選択時は追記なし）。
 
 ---
 
 ### ③ INSULIN 画面仕様（`InsulinDialog.kt`）
-* **7行コンパクトUI（過去の食事＋インスリン一括登録対応）**：
+* **8行コンパクトUI（過去の食事＋インスリン一括登録・部位ローテーション対応）**：
   1. `Ultra-Rapid`（0.5U 刻み入力・`.5`/`.0`自動整形・長押し `0.0U` リセット＋緑色トースト `Reset Ultra-Rapid to 0.0U`）
   2. `Rapid`（同上）
   3. `Regular`（同上）
   4. `Basal`（持効型 0.5U 刻み入力・製剤名タップで **`Lantus` ⇔ `Tresiba`** 切替）
-  5. `Carbs`（`5.0g` 刻み入力・`NumberPicker` 内部 `ViewGroup` 再帰引き継ぎによる整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・`SafeParse.stringToDouble` ベースの確実な数値取得と最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで個別倍率および直近10件選択履歴復元 `HISTORY` 対応の QuickWizard 一覧ダイアログを起動し、選択した合計糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
+  5. `Carbs`（`5.0g` 刻み入力・`NumberPicker` 内部 `ViewGroup` 再帰引き継ぎによる整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・`SafeParse.stringToDouble` ベースの確実な数値取得と最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで個別倍率および直近10件選択履歴の複数選択復元 `HISTORY` 対応の QuickWizard 一覧ダイアログを起動し、選択した合計糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
   6. `Note`（任意メモ入力欄：`Optional note`・横幅 `175dp` 固定により上段の `U` / `g` / `(i)` アイコン右端ラインと統一・長文入力時の `maxLines = 3` 複数行自動折り返し・`QW` からの自動入力および手入力編集に対応）
   7. `Time (HH:MM)`（過去 18 時間遡り入力）
+  8. **注射部位（Site Rotation）自動提案＆ワンタップ選択パネル**：`Bolus Site`（追加型ローテーション順）および `Basal Site`（持効型ローテーション順：`Buttock L` → `Buttock R` → `Flank L` → `Flank R` → `Thigh L` → `Thigh R`）それぞれの直前部位・経過時間・次回推奨部位（`★`）を表示し、全12部位＋`None` の横スクロールチップから選択可能。
 * **時刻入力の自動整形と日またぎ判定**：
   * 4桁数字（例：`1234`）入力で自動的に `12:34` にコロン挿入。
   * 現在時刻より後の時刻（例：現在 `00:15` に `23:50` を入力）は自動的に「前日」として解釈。未来時刻は赤色エラートースト（`ToastUtils.errorToast`）でブロック。
 * **保存形式**：
-  * ボーラス類は入力順（`inputOrderList`）に従って指定時刻から `-1分, -2分, -3分` ずらしで保存（複数時は `#mix_` タグ付与、`Note` 入力時は末尾に ` - ノート内容` を付与）。
-  * 持効型は `TherapyEvent`（`Type.NOTE`、`note = "Lantus: 10.0U"` または `"Tresiba: 10.0U"`、`Note` 入力時は末尾付与）として保存。
+  * ボーラス類は入力順（`inputOrderList`）に従って指定時刻から `-1分, -2分, -3分` ずらしで保存（複数時は `#mix_` タグ付与、`Note` 入力時は末尾に ` - ノート内容` を付与、部位選択時は末尾に ` [Site: 部位名]` を付与）。
+  * 持効型は `TherapyEvent`（`Type.NOTE`、`note = "Lantus: 10.0U"` または `"Tresiba: 10.0U"`、`Note` 入力時は末尾付与、部位選択時は末尾に ` [Site: 部位名]` を付与）として保存。
+  * 過去時刻入力時（`displayTs < prevTs`）はメモへの `[Site: 部位名]` 記録のみ行い、現在の最新ローテーション基準（`bolus_last_site` / `basal_last_site`）は過去データで上書きしない。
   * `Carbs`（`1g` 以上入力時）は `commandQueue.bolus` 経由で指定時刻そのまま（`carbsTimestamp = displayTs`、`notes = noteRaw`）で保存し、インスリン保存処理と直列実行してグラフ・履歴へ即時反映する。
 
 ---
@@ -141,11 +146,11 @@
   * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合はキーボード確定時・フォーカス喪失時ともに即時空欄にする。
   * **修正割合（`correctionInput`）範囲外即時リセット**：`setParams` の `okBtn` を `null` 指定し、`TextInputLayout` のエラー表示（オレンジ枠）を `clearInputLayoutError` で抑止したうえで、キーボード確定キー（`Done` / `Enter`）押下時・フォーカス喪失時・ダイアログ `OK` 押下時のいずれにおいても `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`Correction must be between 10% and 200% (reset to 100%)`）を表示する。
 * **QuickWizard 一覧検索バー・並び替え・`Total` 欄・`+ NEW` ボタン・項目長押し編集＆計算画面連携（`OverviewFragment.kt`）**：
-  * **ダイアログタイトル `[i]` ヘルプガイド**：`AlertDialog` のカスタムタイトル右端に共通丸囲み `i` アイコン（`OverviewMenusImpl.createCrispInfoIconDrawable`・`20dp`）を配置し、`HIST`（直近履歴復元）・選択合算・長押し編集/複製/削除・`SORT` 並び替え・検索・`+NEW` の日本語ガイド（閉じるボタン `Close`）を表示する。
-  * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、半透明水色枠デザインを統一した `HIST`（履歴0件時・`SORT` 中はグレー無効化）・`SORT` / `DONE`・`+NEW` ボタン（高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
-  * **直近履歴からのワンタップ復元機能（`HIST` / `INSULIN` 側 `HISTORY` 共通連携）**：
-    * HOME 画面 QuickWizard および `INSULIN` 画面 `QW` ピッカーの双方で `OK` 確定した選択セット（各テンプレートの `storage.toString()` と個別倍率 `mult` の組み合わせ）を共通 `SharedPreferences`（`mdi_qw_history_prefs` / キー `qw_selection_history_v1`）に**最大10件**（同一セット重複排除・最新優先）で自動保存する。
-    * `HIST`（`HISTORY`）タップで `Selection History` ダイアログ（`メニューA(×1.5) + メニューB  [合計g]` 形式・画面外タップ無効化）を表示し、任意の履歴行をタップすると現在も存在するテンプレートのチェック状態と個別倍率を一覧上に一括復元・`Total` 即時再計算する（復元後の追加・解除・倍率微調整も可能。元テンプレートが削除済みの項目を含む場合は `(Deleted)` 表示および警告トースト `Restored ○ item(s) (○ deleted)` で通知して残存項目のみ安全復元する）。
+  * **ダイアログタイトル `[i]` ヘルプガイド**：`AlertDialog` のカスタムタイトル右端に共通丸囲み `i` アイコン（`OverviewMenusImpl.createCrispInfoIconDrawable`・`20dp`）を配置し、画面の実際の並び順どおりに「検索バー → `HIST`（直近履歴復元） → `SORT`（並び替え） → `+NEW`（追加）」および「選択＆個別倍率」「長押し編集/複製/削除」の日本語ガイド（閉じるボタン `Close`）を表示する。
+  * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、幅・高さ・半透明水色枠デザインを完全統一した `HIST`（履歴0件時・`SORT` 中はグレー無効化）・`SORT` / `DONE`・`+NEW` の3ボタン（すべて固定幅 `54dp`・高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
+  * **直近履歴からの複数選択復元機能（`HIST` / `INSULIN` 側 `HISTORY` 共通連携）**：
+    * HOME 画面 QuickWizard および `INSULIN` 画面 `QW` ピッカーの双方で `OK` 確定した選択セット（メニュー名・通常糖質・eCarbs 設定から生成する一意の安定キー `qwStableKey` と個別倍率 `mult` の組み合わせ）を共通 `SharedPreferences`（`mdi_qw_history_prefs` / キー `qw_selection_history_v2`）に**最大10件**（同一組み合わせ＆倍率の重複排除・最新優先）で自動保存する。
+    * `HIST`（`HISTORY`）タップでチェックボックス複数選択式の `Selection History` ダイアログ（`setMultiChoiceItems`・`メニューA(×1.5) + メニューB  [合計g]` 形式・`OK` / `Cancel` ボタン・画面外タップ無効化）を表示し、単一または複数の履歴セットをチェックして `OK` を押すと、現在も存在するテンプレートのチェック状態と個別倍率を一覧上に一括合体復元・`Total` 即時再計算する（複数履歴間で同一メニューが重複する場合は上位の新しい履歴の倍率を優先。復元後の追加・解除・倍率微調整も可能。元テンプレートが削除済みの項目を含む場合は `メニュー名(Deleted)` 表示および警告トースト `Restored ○ item(s) (○ deleted)` で通知して残存項目のみ安全復元する）。
   * **`SORT` 並び替え機能（短押し1つ移動＆長押し先頭/末尾ワープ）**：`SORT` タップで並び替えモード（`DONE` 水色強調・検索バー一時無効化）へ切り替わり、各行右端の `↑` / `↓` ボタンで `quickWizard.move(fromIdx, toIdx)` による順序変更＆永続保存を行う。**短押し**で1つ上下移動、**長押し**で最上部（`0`）・最下部（`lastIndex`）へ一発移動（緑色トースト通知）でき、`storage.toString()` 照合により元のチェック状態も維持する。
   * **項目の通常タップ・個別倍率指定（比例計算）と長押し編集の役割分離**：
     * **画面外タップ誤閉鎖防止**：QuickWizard 一覧ダイアログおよび倍率直接入力ダイアログはいずれも `setCanceledOnTouchOutside(false)` を設定し、操作中の画面外誤タップによるダイアログ消失（入力内容リセット）を防止する。
@@ -166,13 +171,13 @@ MDI（ペン打ち）運用において使用しないポンプ専用機能や�
 * **有効（通常表示・操作可能）として残す項目**：
   * **Actions**：`PROFILE SWITCH`（体調・運動時のインスリン割合%切替）
   * **ステータス欄**：`Sensor`（CGMセンサーの装着経過日数・バッテリー残量）
-  * **Careportal / Tools**：`CGM SENSOR INSERT`（センサー装着記録）、`NOTE`（メモ）、`EXERCISE`（運動記録）、`SITE ROTATION`（注射部位ローテーション管理）
+  * **Careportal / Tools**：`CGM SENSOR INSERT`（センサー装着記録）、`NOTE`（メモ）、`EXERCISE`（運動記録）
 * **タップ無効化＋グレーアウト（`isEnabled = false` / `alpha = 0.35f`）対象ボタン**：
   * `b.setTempBasal`（`TEMPBASAL`：一時基礎。HOMEタブの `Temp.Target` とは独立しており無効化による計算・操作への影響なし）
   * `b.extendedBolus`（`EXTENDED BOLUS`：延長ボーラス）
   * `b.fill`（`PRIME/FILL`：ポンププライミング）
   * `b.pumpBatteryChange`（`PUMP BATTERY CHANGE`：ポンプ電池交換）
-  * `b.bgCheck`（`BG CHECK`）、`b.announcement`（`ANNOUNCEMENT`）、`b.question`（`QUESTION`）
+  * `b.bgCheck`（`BG CHECK`）、`b.announcement`（`ANNOUNCEMENT`）、`b.question`（`QUESTION`）、`b.siteRotation`（`SITE ROTATION`：注射部位管理を `CALCULATE` / `INSULIN` ダイアログ側へ一本化したため無効化）
 * **ステータス欄のグレーアウト（`alpha = 0.35f`）対象行**：
   * `insulinAge.parent`（`Insulin`：仮想ポンプリザーバー残量）、`cannulaAge.parent`（`Cannula`：カニューレ経過）、`batteryLayout`（`Pump battery`：ポンプ電池残量）の3行は非表示（`View.GONE`）にせず、他ボタンと同じ `alpha = 0.35f` で目立たなく表示する。
 
