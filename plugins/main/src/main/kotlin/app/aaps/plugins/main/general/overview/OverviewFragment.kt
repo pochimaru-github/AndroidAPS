@@ -840,6 +840,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             else String.format(java.util.Locale.US, "%.2f", curMult).trimEnd('0').trimEnd('.')
                         )
                         setSelectAllOnFocus(true)
+                        setOnClickListener { selectAll() }
                     }
                     val box = android.widget.LinearLayout(ctx).apply {
                         orientation = android.widget.LinearLayout.HORIZONTAL
@@ -926,9 +927,99 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 minHeight = rh.dpToPx(38)
                                 setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
                             }
-                            if (!isSortMode) return baseView
-
                             val origIdx = visibleIndices.getOrNull(position) ?: return baseView
+                            if (!isSortMode) {
+                                val isChecked = checkedItems.getOrElse(origIdx) { false }
+                                val row = android.widget.LinearLayout(ctx).apply {
+                                    orientation = android.widget.LinearLayout.HORIZONTAL
+                                    gravity = android.view.Gravity.CENTER_VERTICAL
+                                    minimumHeight = rh.dpToPx(40)
+                                    setPadding(rh.dpToPx(8), 0, rh.dpToPx(6), 0)
+                                }
+                                val cb = android.widget.CheckBox(ctx).apply {
+                                    this.isChecked = isChecked
+                                    isFocusable = false
+                                    isClickable = false
+                                }
+                                val labelTv = TextView(ctx).apply {
+                                    text = displayLabels.getOrElse(position) { "" }
+                                    textSize = 14f
+                                    setTextColor(Color.WHITE)
+                                    setPadding(rh.dpToPx(6), 0, rh.dpToPx(4), 0)
+                                    layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                                }
+                                row.addView(cb)
+                                row.addView(labelTv)
+
+                                if (isChecked) {
+                                    val mult = itemMultipliers.getOrElse(origIdx) { 1.0 }
+                                    val isModified = kotlin.math.abs(mult - 1.0) > 0.001
+
+                                    fun makeStepBtn(symbol: String): TextView = TextView(ctx).apply {
+                                        text = symbol
+                                        textSize = 15f
+                                        setTypeface(null, android.graphics.Typeface.BOLD)
+                                        gravity = android.view.Gravity.CENTER
+                                        setTextColor(Color.parseColor("#29B6F6"))
+                                        background = android.graphics.drawable.GradientDrawable().apply {
+                                            setColor(Color.parseColor("#1E242B"))
+                                            setStroke(rh.dpToPx(1), Color.parseColor("#38444D"))
+                                            cornerRadius = rh.dpToPx(6).toFloat()
+                                        }
+                                        layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(30), rh.dpToPx(30))
+                                        isFocusable = false
+                                    }
+
+                                    val minusBtn = makeStepBtn("-").apply {
+                                        setOnClickListener {
+                                            val next = (kotlin.math.round((mult - 0.25) * 100.0) / 100.0).coerceAtLeast(0.25)
+                                            itemMultipliers[origIdx] = next
+                                            refreshFilteredList(searchBox.text?.toString() ?: "")
+                                            updateDialogTitle()
+                                        }
+                                    }
+                                    val multBadge = TextView(ctx).apply {
+                                        text = formatMult(mult)
+                                        textSize = 12.5f
+                                        setTypeface(null, android.graphics.Typeface.BOLD)
+                                        gravity = android.view.Gravity.CENTER
+                                        setTextColor(if (isModified) Color.BLACK else Color.WHITE)
+                                        background = android.graphics.drawable.GradientDrawable().apply {
+                                            setColor(if (isModified) Color.parseColor("#29B6F6") else Color.parseColor("#263238"))
+                                            setStroke(rh.dpToPx(1), Color.parseColor("#29B6F6"))
+                                            cornerRadius = rh.dpToPx(6).toFloat()
+                                        }
+                                        setPadding(rh.dpToPx(6), 0, rh.dpToPx(6), 0)
+                                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            rh.dpToPx(30)
+                                        ).apply {
+                                            marginStart = rh.dpToPx(3)
+                                            marginEnd = rh.dpToPx(3)
+                                        }
+                                        isFocusable = false
+                                        setOnClickListener {
+                                            showMultiplierInputDialog(origIdx) {
+                                                refreshFilteredList(searchBox.text?.toString() ?: "")
+                                                updateDialogTitle()
+                                            }
+                                        }
+                                    }
+                                    val plusBtn = makeStepBtn("+").apply {
+                                        setOnClickListener {
+                                            val next = (kotlin.math.round((mult + 0.25) * 100.0) / 100.0).coerceAtMost(10.0)
+                                            itemMultipliers[origIdx] = next
+                                            refreshFilteredList(searchBox.text?.toString() ?: "")
+                                            updateDialogTitle()
+                                        }
+                                    }
+                                    row.addView(minusBtn)
+                                    row.addView(multBadge)
+                                    row.addView(plusBtn)
+                                }
+                                return row
+                            }
+
                             val row = android.widget.LinearLayout(ctx).apply {
                                 orientation = android.widget.LinearLayout.HORIZONTAL
                                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1021,8 +1112,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (isSortMode) return@setOnItemClickListener
                     val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemClickListener
                     if (origIdx in checkedItems.indices) {
-                        checkedItems[origIdx] = listView.isItemChecked(pos)
+                        val nextChecked = !checkedItems[origIdx]
+                        checkedItems[origIdx] = nextChecked
+                        if (!nextChecked && origIdx in itemMultipliers.indices) {
+                            itemMultipliers[origIdx] = 1.0
+                        }
                     }
+                    refreshFilteredList(searchBox.text?.toString() ?: "")
                     updateDialogTitle()
                 }
 
@@ -1064,20 +1160,24 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         oldE.storage.toString() != newE.storage.toString()
                     }
                     if (isChanged) {
-                        val checkedKeys = qwList.indices
+                        val checkedMap = qwList.indices
                             .filter { checkedItems.getOrElse(it) { false } }
-                            .map { qwList[it].storage.toString() }
-                            .toMutableSet()
+                            .associate { qwList[it].storage.toString() to itemMultipliers.getOrElse(it) { 1.0 } }
+                            .toMutableMap()
                         if (latestList.size == qwList.size && editingOrigIdx in qwList.indices) {
                             val wasEditingChecked = checkedItems.getOrElse(editingOrigIdx) { false }
                             if (wasEditingChecked) {
-                                checkedKeys.add(latestList[editingOrigIdx].storage.toString())
+                                checkedMap[latestList[editingOrigIdx].storage.toString()] =
+                                    itemMultipliers.getOrElse(editingOrigIdx) { 1.0 }
                             }
                         }
                         editingOrigIdx = -1
                         qwList = latestList
                         checkedItems = BooleanArray(qwList.size) { idx ->
-                            qwList[idx].storage.toString() in checkedKeys
+                            qwList[idx].storage.toString() in checkedMap
+                        }
+                        itemMultipliers = DoubleArray(qwList.size) { idx ->
+                            checkedMap[qwList[idx].storage.toString()] ?: 1.0
                         }
                         refreshFilteredList(searchBox.text?.toString() ?: "")
                         updateDialogTitle()
@@ -1120,11 +1220,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         )
                         setOnClickListener {
                             val helpHtml = """
+                        setOnClickListener {
+                            val helpHtml = """
                                 <b>【QuickWizard 一覧の使い方】</b><br/><br/>
                                 ・<b>+ NEW（追加）</b>：新しい食事テンプレートを新規登録します。<br/>
                                 ・<b>SORT（並び替え）</b>：並び替えモードになり、各行の <b>↑</b> / <b>↓</b> ボタンで順序を変更できます（<b>短押し</b>で1つ移動、<b>長押し</b>で先頭・末尾へ一発移動。完了時は <b>DONE</b> を押します）。<br/>
                                 ・<b>検索バー</b>：テンプレート名や糖質量で素早く絞り込めます。<br/><br/>
-                                ・<b>タップ（選択）</b>：チェックを入れた項目の糖質量（Carbs / eCarbs）が下部の <b>Total</b> に自動合算され、<b>OK</b> を押すとボーラス計算画面へ引き継がれます。<br/>
+                                ・<b>タップ（選択）＆ 個別倍率（- / ×1.0 / +）</b>：項目をタップしてチェックを入れると右側に倍率ボタンが表示されます。<b>- / +</b> で0.25刻みの調整、中央の <b>×1.0</b> タップで任意の倍率（0.1〜10.0）を直接入力でき、各項目ごとに比例計算された糖質量が下部の <b>Total</b> に自動合算されます。<br/>
                                 ・<b>長押し（編集・複製・削除）</b>：登録済みテンプレートを長押しすると編集画面が開き、数値の変更・<b>DUPLICATE</b>（複製）・<b>DELETE</b>（削除）が行えます。
                             """.trimIndent()
                             androidx.appcompat.app.AlertDialog.Builder(ctx)
@@ -1142,19 +1244,19 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     .setCustomTitle(qwTitleRow)
                     .setView(container)
                     .setPositiveButton("OK") { _, _ ->
-                        val selectedEntries = qwList.indices
-                            .filter { checkedItems.getOrElse(it) { false } }
-                            .map { qwList[it] }
-                        if (selectedEntries.isEmpty()) return@setPositiveButton
+                        val selectedIndices = qwList.indices.filter { checkedItems.getOrElse(it) { false } }
+                        if (selectedIndices.isEmpty()) return@setPositiveButton
 
-                        val selCarbs = selectedEntries.sumOf { it.carbs() }
-                        val selECarbs = selectedEntries
-                            .filter { it.useEcarbs() == 0 }
-                            .sumOf { it.carbs2() }
+                        val selCarbs = selectedIndices.sumOf { scaledCarbs(it) }
+                        val selECarbs = selectedIndices.sumOf { scaledECarbs(it) }
                         val totalCarbs = selCarbs + selECarbs
-                        val namesPart = selectedEntries
-                            .map { it.buttonText().trim() }
-                            .filter { it.isNotEmpty() }
+                        val namesPart = selectedIndices
+                            .mapNotNull { idx ->
+                                val baseName = qwList[idx].buttonText().trim()
+                                if (baseName.isEmpty()) return@mapNotNull null
+                                val mult = itemMultipliers.getOrElse(idx) { 1.0 }
+                                if (kotlin.math.abs(mult - 1.0) > 0.001) "$baseName(${formatMult(mult)})" else baseName
+                            }
                             .joinToString(" + ")
                         val combinedNotes = if (selECarbs > 0) {
                             val breakdown = "（Carbs${selCarbs}g+eCarbs${selECarbs}g）"
