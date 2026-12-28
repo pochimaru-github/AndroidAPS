@@ -365,7 +365,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                     })
                     if (c.text.isNullOrBlank()) c.setText(defaultStr)
                 } else if (c is ViewGroup) {
-                    fixPickerEditText(picker, c, typeKey, defaultStr)
+                    fixPickerEditText(picker, c, typeKey, defaultStr, isInteger)
                 }
             }
         }
@@ -1177,7 +1177,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         val rapidRaw = SafeParse.stringToDouble(binding.carbs.text)
         val regRaw = SafeParse.stringToDouble(regularPicker?.text ?: "0.0")
         val basalRaw = SafeParse.stringToDouble(basalPicker?.text ?: "0.0")
-        val carbsRaw = SafeParse.stringToInt(carbsAmountPicker?.text ?: "0")
+        val carbsRaw = kotlin.math.floor(SafeParse.stringToDouble(carbsAmountPicker?.text ?: "0") + 0.5).toInt()
         val noteRaw = noteEditText?.text?.toString()?.trim() ?: ""
 
         val ultraUnits = if (ultraRaw > 0.0) constraintChecker.applyBolusConstraints(ConstraintObject(ultraRaw, aapsLogger)).value() else 0.0
