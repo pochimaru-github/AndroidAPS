@@ -714,12 +714,13 @@ class InsulinDialog : DialogFragmentWithDate() {
             val siteHeaderTv = TextView(requireContext()).apply {
                 text = "Bolus Site: $bolusLastStr → ★$nextBolusRec\nBasal Site: $basalLastStr → ★$nextBasalRec"
                 setTextColor(labelTextColor)
-                textSize = 12f
+                textSize = 14f
+                setLineSpacing(rh.dpToPx(2).toFloat(), 1.0f)
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = rh.dpToPx(4) }
+                ).apply { bottomMargin = rh.dpToPx(6) }
             }
             val siteScroll = android.widget.HorizontalScrollView(requireContext()).apply {
                 isHorizontalScrollBarEnabled = false
@@ -1342,15 +1343,15 @@ class InsulinDialog : DialogFragmentWithDate() {
                                 ToastUtils.okToast(ctx, "Restored $restoredCount item(s)")
                             }
                         }
-                        .setNeutralButton("Delete", null)
-                        .setNegativeButton("Cancel", null)
+                        .setNegativeButton("Delete", null)
+                        .setNeutralButton("Cancel", null)
                         .create()
                     histDlg.setCanceledOnTouchOutside(false)
                     histDlg.show()
                     val btnAccent = rh.gac(act, android.R.attr.colorAccent)
                     histDlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(btnAccent)
-                    histDlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(btnAccent)
-                    histDlg.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+                    histDlg.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(btnAccent)
+                    histDlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
                         setTextColor(btnAccent)
                         setOnClickListener {
                             val delIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
@@ -1553,13 +1554,16 @@ class InsulinDialog : DialogFragmentWithDate() {
         val capturedBasalSite = if (hasBasalDose) selectedBasalSite else ""
         val displaySite = capturedBolusSite.ifBlank { capturedBasalSite }
         if (displaySite.isNotBlank()) {
-            actions.add("Site : " + displaySite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+            val prefix = if (actions.isNotEmpty()) "<br/>" else ""
+            actions.add("${prefix}Site : " + displaySite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
         }
         if (carbsGrams > 0) {
-            actions.add("Carbs : " + "${carbsGrams} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
+            val prefix = if (actions.isNotEmpty()) "<br/>" else ""
+            actions.add("${prefix}Carbs : " + "${carbsGrams} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
         }
         if (noteRaw.isNotEmpty()) {
-            actions.add("Note : $noteRaw")
+            val prefix = if (carbsGrams == 0 && actions.isNotEmpty()) "<br/>" else ""
+            actions.add("${prefix}Note : $noteRaw")
         }
 
         val rawTimeStr = customTimeEditText?.text?.toString()?.trim() ?: ""
