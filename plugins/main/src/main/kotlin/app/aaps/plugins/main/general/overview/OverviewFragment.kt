@@ -1220,8 +1220,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         )
                         setOnClickListener {
                             val helpHtml = """
-                        setOnClickListener {
-                            val helpHtml = """
                                 <b>【QuickWizard 一覧の使い方】</b><br/><br/>
                                 ・<b>+ NEW（追加）</b>：新しい食事テンプレートを新規登録します。<br/>
                                 ・<b>SORT（並び替え）</b>：並び替えモードになり、各行の <b>↑</b> / <b>↓</b> ボタンで順序を変更できます（<b>短押し</b>で1つ移動、<b>長押し</b>で先頭・末尾へ一発移動。完了時は <b>DONE</b> を押します）。<br/>
