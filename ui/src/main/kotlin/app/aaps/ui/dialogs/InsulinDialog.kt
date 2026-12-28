@@ -1158,7 +1158,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 return@setOnClickListener
             }
                     val selectedHistFlags = BooleanArray(displayRows.size)
-                    val histDlg = androidx.appcompat.app.AlertDialog.Builder(ctx)
+                    val histDlg = AlertDialog.Builder(act)
                         .setTitle("Selection History")
                         .setMultiChoiceItems(displayRows.toTypedArray(), selectedHistFlags) { _, which, isChecked ->
                             selectedHistFlags[which] = isChecked
