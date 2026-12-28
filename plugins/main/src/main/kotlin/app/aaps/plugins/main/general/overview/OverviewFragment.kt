@@ -596,7 +596,29 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val ctx = context ?: return
                 var qwList = quickWizard.list().toList()
                 var checkedItems = BooleanArray(qwList.size)
+                var itemMultipliers = DoubleArray(qwList.size) { 1.0 }
                 val visibleIndices = ArrayList<Int>(qwList.indices.toList())
+
+                fun formatMult(m: Double): String {
+                    val rounded = kotlin.math.round(m * 100.0) / 100.0
+                    return when {
+                        kotlin.math.abs(rounded - rounded.toInt()) < 0.001 -> "×${rounded.toInt()}.0"
+                        kotlin.math.abs(rounded * 10.0 - kotlin.math.round(rounded * 10.0)) < 0.01 ->
+                            String.format(java.util.Locale.US, "×%.1f", rounded)
+                        else -> String.format(java.util.Locale.US, "×%.2f", rounded)
+                    }
+                }
+
+                fun scaledCarbs(idx: Int): Int {
+                    val mult = itemMultipliers.getOrElse(idx) { 1.0 }
+                    return kotlin.math.round(qwList[idx].carbs() * mult).toInt()
+                }
+
+                fun scaledECarbs(idx: Int): Int {
+                    if (qwList[idx].useEcarbs() != 0) return 0
+                    val mult = itemMultipliers.getOrElse(idx) { 1.0 }
+                    return kotlin.math.round(qwList[idx].carbs2() * mult).toInt()
+                }
 
                 val container = android.widget.LinearLayout(ctx).apply {
                     orientation = android.widget.LinearLayout.VERTICAL
@@ -772,10 +794,10 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 fun updateDialogTitle() {
                     val totalCarbs = qwList.indices
                         .filter { checkedItems.getOrElse(it) { false } }
-                        .sumOf { qwList[it].carbs() }
+                        .sumOf { scaledCarbs(it) }
                     val totalECarbs = qwList.indices
-                        .filter { checkedItems.getOrElse(it) { false } && qwList[it].useEcarbs() == 0 }
-                        .sumOf { qwList[it].carbs2() }
+                        .filter { checkedItems.getOrElse(it) { false } }
+                        .sumOf { scaledECarbs(it) }
                     val grandTotal = totalCarbs + totalECarbs
                     if (totalECarbs > 0) {
                         val mainPart = "${grandTotal}g"
@@ -806,14 +828,61 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                 }
 
+                fun showMultiplierInputDialog(origIdx: Int, onApplied: () -> Unit) {
+                    val titleName = qwList.getOrNull(origIdx)?.buttonText()?.ifBlank { "Template" } ?: "Template"
+                    val curMult = itemMultipliers.getOrElse(origIdx) { 1.0 }
+                    val inputEt = android.widget.EditText(ctx).apply {
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        gravity = android.view.Gravity.CENTER
+                        textSize = 18f
+                        setText(
+                            if (kotlin.math.abs(curMult - curMult.toInt()) < 0.001) "${curMult.toInt()}.0"
+                            else String.format(java.util.Locale.US, "%.2f", curMult).trimEnd('0').trimEnd('.')
+                        )
+                        setSelectAllOnFocus(true)
+                    }
+                    val box = android.widget.LinearLayout(ctx).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(rh.dpToPx(24), rh.dpToPx(16), rh.dpToPx(24), rh.dpToPx(8))
+                        addView(TextView(ctx).apply {
+                            text = "× "
+                            textSize = 18f
+                            setTypeface(null, android.graphics.Typeface.BOLD)
+                        })
+                        addView(inputEt, android.widget.LinearLayout.LayoutParams(rh.dpToPx(110), ViewGroup.LayoutParams.WRAP_CONTENT))
+                    }
+                    androidx.appcompat.app.AlertDialog.Builder(ctx)
+                        .setTitle("倍率指定: $titleName")
+                        .setView(box)
+                        .setPositiveButton("OK") { _, _ ->
+                            val parsed = inputEt.text.toString().trim().toDoubleOrNull()
+                            if (parsed != null && parsed > 0.0) {
+                                val clamped = (kotlin.math.round(parsed * 100.0) / 100.0).coerceIn(0.1, 10.0)
+                                if (origIdx in itemMultipliers.indices) {
+                                    itemMultipliers[origIdx] = clamped
+                                }
+                                onApplied()
+                            } else {
+                                ToastUtils.warnToast(ctx, "0.1 〜 10.0 の倍率を入力してください")
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+
                 fun refreshFilteredList(query: String) {
                     val q = query.trim().lowercase()
                     visibleIndices.clear()
                     val displayLabels = ArrayList<String>()
                     for (i in qwList.indices) {
                         val title = qwList[i].buttonText().ifBlank { "(Unnamed)" }
-                        val carbs = qwList[i].carbs()
-                        val eCarbs = if (qwList[i].useEcarbs() == 0) qwList[i].carbs2() else 0
+                        val isChecked = checkedItems.getOrElse(i) { false }
+                        val mult = itemMultipliers.getOrElse(i) { 1.0 }
+                        val carbs = if (isChecked && kotlin.math.abs(mult - 1.0) > 0.001) scaledCarbs(i) else qwList[i].carbs()
+                        val eCarbs = if (qwList[i].useEcarbs() == 0) {
+                            if (isChecked && kotlin.math.abs(mult - 1.0) > 0.001) scaledECarbs(i) else qwList[i].carbs2()
+                        } else 0
                         val carbPart = when {
                             carbs > 0 && eCarbs > 0 -> "${carbs}g + e:${eCarbs}g"
                             carbs > 0 -> "${carbs}g"
@@ -828,14 +897,16 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                     fun performMove(fromIdx: Int, toIdx: Int, toastMsg: String? = null) {
                         if (fromIdx !in qwList.indices || toIdx !in qwList.indices || fromIdx == toIdx) return
-                        val checkedKeys = qwList.indices
+                        val checkedMap = qwList.indices
                             .filter { checkedItems.getOrElse(it) { false } }
-                            .map { qwList[it].storage.toString() }
-                            .toSet()
+                            .associate { qwList[it].storage.toString() to itemMultipliers.getOrElse(it) { 1.0 } }
                         quickWizard.move(fromIdx, toIdx)
                         qwList = quickWizard.list().toList()
                         checkedItems = BooleanArray(qwList.size) { idx ->
-                            qwList[idx].storage.toString() in checkedKeys
+                            qwList[idx].storage.toString() in checkedMap
+                        }
+                        itemMultipliers = DoubleArray(qwList.size) { idx ->
+                            checkedMap[qwList[idx].storage.toString()] ?: 1.0
                         }
                         refreshFilteredList(if (isSortMode) "" else (searchBox.text?.toString() ?: ""))
                         if (toastMsg != null) {
