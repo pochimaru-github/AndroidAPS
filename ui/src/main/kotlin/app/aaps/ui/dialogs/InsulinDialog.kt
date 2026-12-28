@@ -77,6 +77,7 @@ class InsulinDialog : DialogFragmentWithDate() {
     @Inject lateinit var loop: Loop
     @Inject lateinit var rxBus: RxBus
     @Inject lateinit var aapsSchedulers: app.aaps.core.interfaces.rx.AapsSchedulers
+    @Inject lateinit var quickWizard: app.aaps.core.objects.wizard.QuickWizard
 
     private var queryingProtection = false
     private val disposable = CompositeDisposable()
@@ -85,6 +86,8 @@ class InsulinDialog : DialogFragmentWithDate() {
 
     private var regularPicker: NumberPicker? = null
     private var basalPicker: NumberPicker? = null
+    private var carbsAmountPicker: NumberPicker? = null
+    private var noteEditText: EditText? = null
     private var basalTypeBtn: Button? = null
     private var customTimeEditText: EditText? = null
     private var isTresiba = false
@@ -145,6 +148,13 @@ class InsulinDialog : DialogFragmentWithDate() {
                 bp.value = 0.0
             }
         }
+        val maxCarbs = constraintChecker.getMaxCarbsAllowed().value().toDouble()
+        carbsAmountPicker?.let { cp ->
+            if (SafeParse.stringToDouble(cp.text) > maxCarbs) {
+                cp.value = 0.0
+                ToastUtils.warnToast(context, R.string.carbs_constraint_applied)
+            }
+        }
     }
 
     override fun onSaveInstanceState(savedInstanceState: Bundle) {
@@ -153,6 +163,8 @@ class InsulinDialog : DialogFragmentWithDate() {
         savedInstanceState.putDouble("rapidAmount", binding.carbs.value)
         savedInstanceState.putDouble("regularAmount", regularPicker?.value ?: 0.0)
         savedInstanceState.putDouble("basalAmount", basalPicker?.value ?: 0.0)
+        savedInstanceState.putDouble("carbsAmount", carbsAmountPicker?.value ?: 0.0)
+        savedInstanceState.putString("customNoteStr", noteEditText?.text?.toString() ?: "")
         savedInstanceState.putString("customTimeStr", customTimeEditText?.text?.toString() ?: "")
         savedInstanceState.putStringArrayList("inputOrderList", ArrayList(inputOrderList))
     }
@@ -228,10 +240,13 @@ class InsulinDialog : DialogFragmentWithDate() {
         binding.insulinLabel.text = "Ultra-Rapid"
         binding.carbsLabel.text = "Rapid"
 
+        val maxCarbs = constraintChecker.getMaxCarbsAllowed().value().toDouble()
         val initUltra = savedInstanceState?.getDouble("ultraAmount") ?: 0.0
         val initRapid = savedInstanceState?.getDouble("rapidAmount") ?: 0.0
         val initRegular = savedInstanceState?.getDouble("regularAmount") ?: 0.0
         val initBasal = savedInstanceState?.getDouble("basalAmount") ?: 0.0
+        val initCarbs = savedInstanceState?.getDouble("carbsAmount") ?: 0.0
+        val initNoteStr = savedInstanceState?.getString("customNoteStr") ?: ""
 
         binding.insulin.setParams(initUltra, 0.0, maxInsulin, mdiStep, DecimalFormat("0.0"), false, binding.okcancel.ok, textWatcher)
         binding.carbs.setParams(initRapid, 0.0, maxInsulin, mdiStep, DecimalFormat("0.0"), false, binding.okcancel.ok, textWatcher)
@@ -244,10 +259,11 @@ class InsulinDialog : DialogFragmentWithDate() {
         binding.insulinLabel.setTextColor(labelTextColor)
         binding.carbsLabel.setTextColor(labelTextColor)
 
-        fun formatOneDecimalOnConfirm(picker: NumberPicker, editText: EditText, typeKey: String?) {
+        fun formatOneDecimalOnConfirm(picker: NumberPicker, editText: EditText, typeKey: String?, isInteger: Boolean = false) {
             val raw = editText.text.toString().trim()
-            val parsed = if (raw.isEmpty() || raw == "-" || raw == "." || raw == "-.") 0.0 else SafeParse.stringToDouble(raw)
-            val formatted = String.format(java.util.Locale.US, "%.1f", parsed)
+            val parsedRaw = if (raw.isEmpty() || raw == "-" || raw == "." || raw == "-.") 0.0 else SafeParse.stringToDouble(raw)
+            val parsed = if (isInteger) kotlin.math.floor(parsedRaw + 0.5) else parsedRaw
+            val formatted = if (isInteger) parsed.toInt().toString() else String.format(java.util.Locale.US, "%.1f", parsed)
             picker.currentValue = parsed
             if (abs(picker.value - parsed) > 0.001) {
                 picker.value = parsed
@@ -260,7 +276,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
         }
 
-        fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup, typeKey: String?, defaultStr: String = "0.0") {
+        fun fixPickerEditText(picker: NumberPicker, pickerView: ViewGroup, typeKey: String?, defaultStr: String = "0.0", isInteger: Boolean = false) {
             for (i in 0 until pickerView.childCount) {
                 val c = pickerView.getChildAt(i)
                 if (c is EditText) {
@@ -274,7 +290,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED ||
                             (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
                         if (isConfirm && v is EditText) {
-                            formatOneDecimalOnConfirm(picker, v, typeKey)
+                            formatOneDecimalOnConfirm(picker, v, typeKey, isInteger)
                             val imm = v.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                             imm?.hideSoftInputFromWindow(v.windowToken, 0)
                             v.clearFocus()
@@ -288,7 +304,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                             if (hasFocus) {
                                 v.post { v.selectAll() }
                             } else {
-                                formatOneDecimalOnConfirm(picker, v, typeKey)
+                                formatOneDecimalOnConfirm(picker, v, typeKey, isInteger)
                             }
                         }
                     }
@@ -304,12 +320,14 @@ class InsulinDialog : DialogFragmentWithDate() {
                             }
                             picker.currentValue = 0.0
                             picker.value = 0.0
-                            if (v.text.toString() != "0.0") {
-                                v.setText("0.0")
+                            if (v.text.toString() != defaultStr) {
+                                v.setText(defaultStr)
                             }
                             v.post { v.selectAll() }
                             if (typeKey != null) {
                                 ToastUtils.okToast(ctx, "Reset $typeKey to 0.0U")
+                            } else if (isInteger) {
+                                ToastUtils.okToast(ctx, "Reset Carbs to 0g")
                             }
                             true
                         } else {
@@ -506,7 +524,98 @@ class InsulinDialog : DialogFragmentWithDate() {
             basalPicker = basP
             rowsParent.addView(createXmlMatchedRow(basalContainer, basP, createUnitTextView("U")), insertIdx + 1)
 
-            // 5行目：Time (HH:MM) ＋ 右端に潰れないくっきり丸囲み「i」アイコン配置
+            // 5行目：Carbs (5.0g刻み) ＋ QW（QuickWizard呼び出し）ボタン
+            val carbsContainer = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(pad10, pad10, rh.dpToPx(4), pad10)
+            }
+            val carbsTitle = TextView(requireContext()).apply {
+                text = "Carbs"
+                setTextColor(labelTextColor)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refLabelTextSizePx)
+                typeface = refLabelTypeface
+                maxLines = 1
+            }
+            val carbsP = NumberPicker(requireContext()).apply {
+                setParams(initCarbs, 0.0, maxCarbs, 5.0, DecimalFormat("0"), false, binding.okcancel.ok, textWatcher)
+                value = initCarbs
+            }
+            fixPickerEditText(carbsP, carbsP, null, defaultStr = "0", isInteger = true)
+            carbsAmountPicker = carbsP
+
+            val qwBtn = Button(requireContext()).apply {
+                text = "QW"
+                textSize = 12f
+                maxLines = 1
+                minHeight = 0
+                minimumHeight = 0
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(rh.dpToPx(6), rh.dpToPx(3), rh.dpToPx(6), rh.dpToPx(3))
+                setOnClickListener {
+                    showQuickWizardPickerForInsulin { totalCarbs, notesStr ->
+                        carbsP.currentValue = totalCarbs.toDouble()
+                        carbsP.value = totalCarbs.toDouble()
+                        for (i in 0 until carbsP.childCount) {
+                            val child = carbsP.getChildAt(i)
+                            if (child is EditText) {
+                                child.setText(totalCarbs.toString())
+                                break
+                            }
+                        }
+                        if (notesStr.isNotBlank()) {
+                            noteEditText?.setText(notesStr)
+                        }
+                    }
+                }
+            }
+            carbsContainer.addView(carbsTitle)
+            carbsContainer.addView(
+                qwBtn,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = rh.dpToPx(6)
+                }
+            )
+            rowsParent.addView(createXmlMatchedRow(carbsContainer, carbsP, createUnitTextView("g")), insertIdx + 2)
+
+            // 6行目：Note（任意メモ入力欄）
+            val noteLabel = TextView(requireContext()).apply {
+                text = "Note"
+                setTextColor(labelTextColor)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, refLabelTextSizePx)
+                typeface = refLabelTypeface
+                maxLines = 1
+                setPadding(pad10, pad10, pad10, pad10)
+            }
+            val noteEt = EditText(requireContext()).apply {
+                hint = "Optional note"
+                setTextColor(labelTextColor)
+                setHintTextColor(android.graphics.Color.GRAY)
+                textSize = 14f
+                isSingleLine = true
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                if (initNoteStr.isNotEmpty()) setText(initNoteStr)
+            }
+            noteEditText = noteEt
+            val noteRow = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = rowTopMarginPx }
+                addView(noteLabel, LinearLayout.LayoutParams(labelWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT))
+                addView(
+                    noteEt,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = pad10
+                    }
+                )
+            }
+            rowsParent.addView(noteRow, insertIdx + 3)
+
+            // 7行目：Time (HH:MM) ＋ 右端に潰れないくっきり丸囲み「i」アイコン配置
             val initTimeStr = savedInstanceState?.getString("customTimeStr") ?: ""
             val minsLabel = TextView(requireContext()).apply {
                 text = "Time (HH:MM)"
@@ -554,7 +663,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             infoContainer.addView(infoIconView, LinearLayout.LayoutParams(iconSizePx, iconSizePx))
 
-            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, infoContainer), insertIdx + 2)
+            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, infoContainer), insertIdx + 4)
         }
 
         syncAllInputOrders()
