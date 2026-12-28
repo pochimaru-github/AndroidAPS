@@ -116,6 +116,8 @@ class WizardDialog : DaggerDialogFragment() {
     private var singleRapidPicker: app.aaps.core.ui.elements.NumberPicker? = null
     private var singleRegularPicker: app.aaps.core.ui.elements.NumberPicker? = null
     private var wizardCustomTimeEditText: android.widget.EditText? = null
+    private var selectedBolusSite: String = ""
+    private var siteSectionContainer: android.widget.LinearLayout? = null
     private var splitCount = 2
     private var splitManualUnitsEdited = false
     private var lastCalculatedTotalPen = -1.0
@@ -324,7 +326,14 @@ class WizardDialog : DaggerDialogFragment() {
                     insulinLines.add("Regular : " + "${decimalFormatter.to1Decimal(calcHumulinR)} U".formatColor(context, rh, app.aaps.core.ui.R.attr.bolusColor))
                 }
 
+                val capturedSite = selectedBolusSite
+                val hasImmediateInsulin = (calcLyumjev + calcNovoRapid + calcHumulinR) > 0.0
+                val effectiveSiteTag = if (hasImmediateInsulin && capturedSite.isNotBlank()) " [Site: $capturedSite]" else ""
+
                 val extraLines = mutableListOf<String>()
+                if (hasImmediateInsulin && capturedSite.isNotBlank()) {
+                    extraLines.add("Site : " + capturedSite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+                }
                 if (carbsToRecord > 0) {
                     extraLines.add("Carbs : " + "${carbsToRecord} g".formatColor(context, rh, app.aaps.core.ui.R.attr.carbsColor))
                 }
@@ -397,6 +406,17 @@ class WizardDialog : DaggerDialogFragment() {
                         return nowTs - (idx * 60_000L)
                     }
 
+                  if (hasImmediateInsulin && capturedSite.isNotBlank()) {
+                      val sitePrefs = ctx.getSharedPreferences("mdi_site_rotation_prefs", Context.MODE_PRIVATE)
+                      val prevTs = sitePrefs.getLong("bolus_last_ts", 0L)
+                      if (baseNowMs >= prevTs) {
+                          sitePrefs.edit()
+                              .putString("bolus_last_site", capturedSite)
+                              .putLong("bolus_last_ts", baseNowMs)
+                              .apply()
+                      }
+                  }
+
                   val mixGroupTag = if (orderedActive.size >= 2) " #mix_$baseNowMs" else ""
                   val saveList = mutableListOf<io.reactivex.rxjava3.core.Completable>()
                   for (typeKey in orderedActive) {
@@ -406,7 +426,7 @@ class WizardDialog : DaggerDialogFragment() {
                                   eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
                                   insulin = lyumjevNow
                                   context = this@WizardDialog.context
-                                  notes = "Ultra-Rapid (MDI)$mixGroupTag"
+                                  notes = "Ultra-Rapid (MDI)$mixGroupTag$effectiveSiteTag"
                                   timestamp = timeForMixType("Ultra-Rapid")
                               }.createBolus().apply {
                                   icfg = app.aaps.core.data.model.ICfg(
@@ -420,7 +440,7 @@ class WizardDialog : DaggerDialogFragment() {
                                       bolus = bsLyumjev,
                                       action = app.aaps.core.data.ue.Action.BOLUS,
                                       source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                      note = "Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U"
+                                      note = "Ultra-Rapid ${decimalFormatter.to1Decimal(lyumjevNow)}U$effectiveSiteTag"
                                   ).ignoreElement()
                               )
                           }
@@ -429,7 +449,7 @@ class WizardDialog : DaggerDialogFragment() {
                                   eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
                                   insulin = novoRapidNow
                                   context = this@WizardDialog.context
-                                  notes = "Rapid (MDI)$mixGroupTag"
+                                  notes = "Rapid (MDI)$mixGroupTag$effectiveSiteTag"
                                   timestamp = timeForMixType("Rapid")
                               }.createBolus().apply {
                                   icfg = app.aaps.core.data.model.ICfg(
@@ -443,7 +463,7 @@ class WizardDialog : DaggerDialogFragment() {
                                       bolus = bsNovoRapid,
                                       action = app.aaps.core.data.ue.Action.BOLUS,
                                       source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                      note = "Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U"
+                                      note = "Rapid ${decimalFormatter.to1Decimal(novoRapidNow)}U$effectiveSiteTag"
                                   ).ignoreElement()
                               )
                           }
@@ -452,7 +472,7 @@ class WizardDialog : DaggerDialogFragment() {
                                   eventType = app.aaps.core.data.model.TE.Type.CORRECTION_BOLUS
                                   insulin = humulinRNow
                                   context = this@WizardDialog.context
-                                  notes = "Regular (MDI)$mixGroupTag"
+                                  notes = "Regular (MDI)$mixGroupTag$effectiveSiteTag"
                                   timestamp = timeForMixType("Regular")
                               }.createBolus().apply {
                                   icfg = app.aaps.core.data.model.ICfg(
@@ -466,7 +486,7 @@ class WizardDialog : DaggerDialogFragment() {
                                       bolus = bsHumulinR,
                                       action = app.aaps.core.data.ue.Action.BOLUS,
                                       source = app.aaps.core.data.ue.Sources.WizardDialog,
-                                      note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U"
+                                      note = "Regular ${decimalFormatter.to1Decimal(humulinRNow)}U$effectiveSiteTag"
                                   ).ignoreElement()
                               )
                           }
@@ -1171,6 +1191,112 @@ class WizardDialog : DaggerDialogFragment() {
         }
         localizeSplitLabelsToEnglish(binding.mdiHybridPanel)
 
+        // 注射部位（Site Rotation）自動提案＆ワンタップ選択パネルの構築
+        if (siteSectionContainer == null) {
+            val bolusCycle = listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR", "Arm L", "Arm R")
+            val allSites = listOf(
+                "None",
+                "Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR",
+                "Arm L", "Arm R",
+                "Buttock L", "Buttock R",
+                "Flank L", "Flank R",
+                "Thigh L", "Thigh R"
+            )
+            val sitePrefs = ctx.getSharedPreferences("mdi_site_rotation_prefs", Context.MODE_PRIVATE)
+            val lastSite = sitePrefs.getString("bolus_last_site", "") ?: ""
+            val lastTs = sitePrefs.getLong("bolus_last_ts", 0L)
+            val nextRecommended = if (lastSite.isBlank()) {
+                bolusCycle.first()
+            } else {
+                val idx = bolusCycle.indexOf(lastSite)
+                if (idx >= 0) bolusCycle[(idx + 1) % bolusCycle.size] else bolusCycle.first()
+            }
+            selectedBolusSite = nextRecommended
+
+            fun formatElapsedShort(ts: Long): String {
+                if (ts <= 0L) return ""
+                val diffMins = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
+                return when {
+                    diffMins < 60L -> "${diffMins}m ago"
+                    diffMins < 1440L -> "${diffMins / 60L}h ago"
+                    else -> "${diffMins / 1440L}d ago"
+                }
+            }
+
+            val section = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                setPadding(rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(4))
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = rh.dpToPx(6) }
+            }
+            val lastPart = if (lastSite.isNotBlank()) "$lastSite (${formatElapsedShort(lastTs)})" else "None"
+            val infoTv = android.widget.TextView(requireContext()).apply {
+                text = "Site | Last: $lastPart  →  Next: $nextRecommended"
+                setTextColor(binding.singleResultText.currentTextColor)
+                textSize = 12.5f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = rh.dpToPx(4) }
+            }
+            val scrollView = android.widget.HorizontalScrollView(requireContext()).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            val chipRow = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            val chipViews = LinkedHashMap<String, android.widget.TextView>()
+            fun updateChipStyles() {
+                for ((siteKey, tv) in chipViews) {
+                    val actualKey = if (siteKey == "None") "" else siteKey
+                    val isSel = (selectedBolusSite == actualKey)
+                    val isRec = (siteKey == nextRecommended)
+                    tv.setTextColor(if (isSel) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                    tv.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (isSel) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
+                        setStroke(
+                            rh.dpToPx(if (isRec && !isSel) 2 else 1),
+                            if (isSel || isRec) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#38444D")
+                        )
+                        cornerRadius = rh.dpToPx(14).toFloat()
+                    }
+                }
+            }
+            for (siteName in allSites) {
+                val chip = android.widget.TextView(requireContext()).apply {
+                    text = if (siteName == nextRecommended) "★$siteName" else siteName
+                    textSize = 12f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(rh.dpToPx(10), rh.dpToPx(5), rh.dpToPx(10), rh.dpToPx(5))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = rh.dpToPx(6) }
+                    setOnClickListener {
+                        selectedBolusSite = if (siteName == "None") "" else siteName
+                        updateChipStyles()
+                    }
+                }
+                chipViews[siteName] = chip
+                chipRow.addView(chip)
+            }
+            updateChipStyles()
+            scrollView.addView(chipRow)
+            section.addView(infoTv)
+            section.addView(scrollView)
+            binding.mdiHybridPanel.addView(section)
+            siteSectionContainer = section
+        }
+
         setA11yLabels()
     }
 
@@ -1200,6 +1326,7 @@ class WizardDialog : DaggerDialogFragment() {
         singleRapidPicker = null
         singleRegularPicker = null
         wizardCustomTimeEditText = null
+        siteSectionContainer = null
         _binding = null
     }
 
