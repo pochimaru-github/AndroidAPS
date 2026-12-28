@@ -3866,7 +3866,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         addView(android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(r2c1); addView(r2c2) })
                     }
                     val page1 = buildPage(
-                        makeCard("Avg BG", avgDisplay, greenCol, 22f, listOf((if (isMgdl) "mg/dL" else "mmol/L") to subTxt, "($count)" to subTxt)),
+                        makeCard("Avg BG", avgDisplay, greenCol, 22f, listOf((if (isMgdl) "mg/dL" else "mmol/L") to subTxt, "($count)$activeDaysBadge" to subTxt)),
                         makeCard("TIR (${tirLowMgdl.toInt()}-${tirHighMgdl.toInt()})", "${tirPct}%", greenCol, 22f, listOf("High ${highPct}%" to orangeCol, "Low ${lowPct}%" to redCol)),
                         makeCard("CV / SD", if (count > 1) String.format(java.util.Locale.US, "%.1f%%", cvPct) else "--", if (cvPct <= 36.0) greenCol else orangeCol, 21f, listOf(sdDisplay to subTxt, "Target ≤36%" to subTxt)),
                         makeCard("GMI / GRI", if (count > 0) String.format(java.util.Locale.US, "%.1f%%", gmiVal) else "--", Color.WHITE, 21f, listOf("Est. HbA1c" to subTxt, "GRI: $griVal" to (if (griVal <= 20) greenCol else orangeCol)))
