@@ -593,8 +593,8 @@ class InsulinDialog : DialogFragmentWithDate() {
                 setTextColor(labelTextColor)
                 setHintTextColor(android.graphics.Color.GRAY)
                 textSize = 14f
-                isSingleLine = true
-                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                maxLines = 3
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 if (initNoteStr.isNotEmpty()) setText(initNoteStr)
             }
             noteEditText = noteEt
