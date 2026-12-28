@@ -3606,7 +3606,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     if (mg > 0.0) Pair(r.timestamp, mg) else null
                 }
                 val allSortedCarbs = carbsListStats.filter { it.amount > 0.0 }.sortedBy { it.timestamp }
-                val primaryMeals = ArrayList<app.aaps.core.data.model.C>()
+                val primaryMeals = allSortedCarbs.toMutableList().apply { clear() }
                 for (cb in allSortedCarbs) {
                     val prev = primaryMeals.lastOrNull()
                     if (prev == null || (cb.timestamp - prev.timestamp) > 30 * 60_000L) {
