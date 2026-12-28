@@ -1272,12 +1272,45 @@ class InsulinDialog : DialogFragmentWithDate() {
                 ToastUtils.warnToast(ctx, "No valid history items found")
                 return@setOnClickListener
             }
+                    val validSigs = ArrayList<String>()
+                    for (i in 0 until histArr.length()) {
+                        val entry = histArr.optJSONObject(i) ?: continue
+                        if (entry.optJSONArray("items") != null) {
+                            validSigs.add(entry.optString("sig", ""))
+                        }
+                    }
                     val selectedHistFlags = BooleanArray(displayRows.size)
+                    val histListView = android.widget.ListView(act).apply {
+                        choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+                        divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#2A323D"))
+                        dividerHeight = rh.dpToPx(1)
+                        setPadding(rh.dpToPx(12), rh.dpToPx(6), rh.dpToPx(12), rh.dpToPx(6))
+                    }
+                    histListView.adapter = object : android.widget.ArrayAdapter<String>(
+                        act,
+                        android.R.layout.simple_list_item_multiple_choice,
+                        displayRows
+                    ) {
+                        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                            val v = super.getView(position, convertView, parent)
+                            (v as? android.widget.CheckedTextView)?.apply {
+                                textSize = 14f
+                                setTextColor(android.graphics.Color.WHITE)
+                                minHeight = rh.dpToPx(40)
+                                setPadding(rh.dpToPx(8), rh.dpToPx(4), rh.dpToPx(8), rh.dpToPx(4))
+                            }
+                            return v
+                        }
+                    }
+                    histListView.setOnItemClickListener { _, _, pos, _ ->
+                        if (pos in selectedHistFlags.indices) {
+                            selectedHistFlags[pos] = histListView.isItemChecked(pos)
+                        }
+                    }
+
                     val histDlg = AlertDialog.Builder(act)
                         .setTitle("Selection History")
-                        .setMultiChoiceItems(displayRows.toTypedArray(), selectedHistFlags) { _, which, isChecked ->
-                            selectedHistFlags[which] = isChecked
-                        }
+                        .setView(histListView)
                         .setPositiveButton("OK") { _, _ ->
                             val chosenIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
                             if (chosenIndices.isEmpty()) return@setPositiveButton
@@ -1301,18 +1334,45 @@ class InsulinDialog : DialogFragmentWithDate() {
                                     }
                                 }
                             }
-                    refreshList(searchBox.text?.toString() ?: "")
-                    updateTotalSummary()
-                    if (missingCount > 0) {
-                        ToastUtils.warnToast(ctx, "Restored $restoredCount item(s) ($missingCount deleted)")
-                    } else {
-                        ToastUtils.okToast(ctx, "Restored $restoredCount item(s)")
+                            refreshList(searchBox.text?.toString() ?: "")
+                            updateTotalSummary()
+                            if (missingCount > 0) {
+                                ToastUtils.warnToast(ctx, "Restored $restoredCount item(s) ($missingCount deleted)")
+                            } else {
+                                ToastUtils.okToast(ctx, "Restored $restoredCount item(s)")
+                            }
+                        }
+                        .setNeutralButton("Delete", null)
+                        .setNegativeButton("Cancel", null)
+                        .create()
+                    histDlg.setCanceledOnTouchOutside(false)
+                    histDlg.show()
+                    val btnAccent = rh.gac(act, android.R.attr.colorAccent)
+                    histDlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(btnAccent)
+                    histDlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(btnAccent)
+                    histDlg.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+                        setTextColor(btnAccent)
+                        setOnClickListener {
+                            val delIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
+                            if (delIndices.isEmpty()) {
+                                ToastUtils.warnToast(ctx, "Select history items to delete")
+                                return@setOnClickListener
+                            }
+                            val delSigs = delIndices.mapNotNull { validSigs.getOrNull(it) }.toSet()
+                            val curArr = loadQwHistory()
+                            val keptArr = org.json.JSONArray()
+                            for (i in 0 until curArr.length()) {
+                                val entry = curArr.optJSONObject(i) ?: continue
+                                if (entry.optString("sig", "") !in delSigs) {
+                                    keptArr.put(entry)
+                                }
+                            }
+                            historyPrefs.edit().putString("qw_selection_history_v2", keptArr.toString()).apply()
+                            updateHistoryBtnStyle()
+                            ToastUtils.okToast(ctx, "Deleted ${delIndices.size} history item(s)")
+                            histDlg.dismiss()
+                        }
                     }
-                }
-                .setNegativeButton("Cancel", null)
-                .create()
-            histDlg.setCanceledOnTouchOutside(false)
-            histDlg.show()
         }
 
         refreshList("")
