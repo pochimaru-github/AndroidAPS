@@ -290,7 +290,8 @@ class ActionsFragment : DaggerFragment() {
             b.pumpBatteryChange,
             b.announcement,
             b.question,
-            b.bgCheck
+            b.bgCheck,
+            b.siteRotation
         )) {
             disabledBtn.isEnabled = false
             disabledBtn.alpha = 0.35f
