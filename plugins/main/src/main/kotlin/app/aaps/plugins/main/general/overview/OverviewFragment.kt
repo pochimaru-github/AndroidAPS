@@ -843,11 +843,26 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         setSelectAllOnFocus(true)
                         setOnClickListener { selectAll() }
 
-                        fun normalizeInputText() {
+                        fun normalizeInputText(warnAndSelectOnInvalid: Boolean = false) {
                             val raw = text.toString().trim()
-                            if (raw.isEmpty()) return
+                            if (raw.isEmpty()) {
+                                if (warnAndSelectOnInvalid) {
+                                    ToastUtils.warnToast(ctx, "Enter a multiplier between 0.1 and 10.0")
+                                    requestFocus()
+                                    selectAll()
+                                }
+                                return
+                            }
                             val normalizedRaw = if (raw.startsWith(".")) "0$raw" else raw
-                            val parsed = normalizedRaw.toDoubleOrNull() ?: return
+                            val parsed = normalizedRaw.toDoubleOrNull()
+                            if (parsed == null || parsed !in 0.1..10.0) {
+                                if (warnAndSelectOnInvalid) {
+                                    ToastUtils.warnToast(ctx, "Enter a multiplier between 0.1 and 10.0")
+                                    requestFocus()
+                                    selectAll()
+                                }
+                                return
+                            }
                             val rounded = kotlin.math.round(parsed * 100.0) / 100.0
                             val formatted = when {
                                 kotlin.math.abs(rounded - rounded.toInt()) < 0.001 -> "${rounded.toInt()}.0"
@@ -863,13 +878,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
 
                         setOnEditorActionListener { _, actionId, _ ->
                             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
-                                normalizeInputText()
+                                normalizeInputText(warnAndSelectOnInvalid = true)
+                                true
+                            } else {
+                                false
                             }
-                            false
                         }
                         setOnFocusChangeListener { _, hasFocus ->
                             if (!hasFocus) {
-                                normalizeInputText()
+                                normalizeInputText(warnAndSelectOnInvalid = false)
                             }
                         }
                     }
@@ -885,7 +902,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         addView(inputEt, android.widget.LinearLayout.LayoutParams(rh.dpToPx(110), ViewGroup.LayoutParams.WRAP_CONTENT))
                     }
                     val multDlg = androidx.appcompat.app.AlertDialog.Builder(ctx)
-                        .setTitle("倍率指定: $titleName")
+                        .setTitle("Multiplier: $titleName")
                         .setView(box)
                         .setPositiveButton("OK", null)
                         .setNegativeButton("Cancel", null)
@@ -904,7 +921,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             multDlg.dismiss()
                             onApplied()
                         } else {
-                            ToastUtils.warnToast(ctx, "0.1 〜 10.0 の倍率を入力してください")
+                            ToastUtils.warnToast(ctx, "Enter a multiplier between 0.1 and 10.0")
+                            inputEt.requestFocus()
+                            inputEt.selectAll()
                         }
                     }
                 }
