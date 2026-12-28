@@ -3579,6 +3579,49 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val avgBolusDay = (ultraSum + rapidSum + regularSum) / dVal; val avgCarbsDay = totCarbs / dVal
                 val avgUltraDay = ultraSum / dVal; val avgRapidDay = rapidSum / dVal; val avgRegularDay = regularSum / dVal
 
+                // 時間帯別（朝食 05-10時 / 昼食 11-15時 / 夕食 16-22時）食後血糖傾向の集計
+                data class MealPostStats(val count: Int, val avgRiseMgdl: Int?, val postTirPct: Int?)
+                val sortedBgAsc = sortedAsc.mapNotNull { r ->
+                    val mg = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
+                    if (mg > 0.0) Pair(r.timestamp, mg) else null
+                }
+                fun calcMealWindowStats(startHour: Int, endHour: Int): MealPostStats {
+                    val calM = java.util.Calendar.getInstance()
+                    val mealsInSlot = carbsListStats.filter { cb ->
+                        if (cb.amount <= 0.0) return@filter false
+                        calM.timeInMillis = cb.timestamp
+                        val h = calM.get(java.util.Calendar.HOUR_OF_DAY)
+                        h in startHour..endHour
+                    }
+                    if (mealsInSlot.isEmpty()) return MealPostStats(0, null, null)
+                    val rises = ArrayList<Double>()
+                    var postInTir = 0
+                    var postTotal = 0
+                    for (meal in mealsInSlot) {
+                        val mTs = meal.timestamp
+                        val preBg = sortedBgAsc
+                            .filter { kotlin.math.abs(it.first - mTs) <= 20 * 60_000L }
+                            .minByOrNull { kotlin.math.abs(it.first - mTs) }?.second
+                        val postReadings = sortedBgAsc.filter { it.first in (mTs + 30 * 60_000L)..(mTs + 180 * 60_000L) }
+                        if (postReadings.isNotEmpty()) {
+                            for ((_, pMg) in postReadings) {
+                                postTotal++
+                                if (pMg in tirLowMgdl..tirHighMgdl) postInTir++
+                            }
+                            if (preBg != null) {
+                                val peakPost = postReadings.maxOf { it.second }
+                                rises.add(peakPost - preBg)
+                            }
+                        }
+                    }
+                    val avgRise = if (rises.isNotEmpty()) kotlin.math.floor(rises.average() + 0.5).toInt() else null
+                    val postTir = if (postTotal > 0) ((postInTir * 100.0) / postTotal).toInt() else null
+                    return MealPostStats(mealsInSlot.size, avgRise, postTir)
+                }
+                val breakfastStats = calcMealWindowStats(5, 10)
+                val lunchStats = calcMealWindowStats(11, 15)
+                val dinnerStats = calcMealWindowStats(16, 22)
+
                 runOnUiThread {
                     val container = _binding?.mdiStatsDashboard ?: return@runOnUiThread
                     val c = context ?: return@runOnUiThread
@@ -3618,7 +3661,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 "・<b>Avg Carb / Bolus</b>：1日平均糖質（g/d）と追加インスリン（U/d）<br/>" +
                                 "・<b>Highs / Lows</b>：目標上限超え・下限未満の測定回数<br/>" +
                                 "・<b>TIR Streak</b>：現在の目標範囲の連続達成時間<br/><br/>" +
-                                "<b>■ 3ページ目（日内パターン / AGP）</b><br/>" +
+                                "<b>■ 3ページ目（時間帯別・食後血糖傾向）</b><br/>" +
+                                "・<b>Breakfast（05–10時）/ Lunch（11–15時）/ Dinner（16–22時）</b>ごとの食後30〜180分の平均血糖上昇幅（+○○ mg/dL）と食後TIR（%）を比較表示（糖質比 IC の微調整目安に活用）<br/><br/>" +
+                                "<b>■ 4ページ目（日内パターン / AGP）</b><br/>" +
                                 "・<b>24h 選択時</b>：対象日の血糖推移＋ボーラス（水色▲）・カーボ（橙▲）・持効型を表示（▲付近をタップすると前後20分以内のインスリン・糖質内訳をトーストで一括表示）<br/>" +
                                 "・<b>7d〜90d 選択時</b>：時間帯別の AGP パーセンタイルを表示<br/>" +
                                 "　- <b>白太線（50% 中央値）</b>：各時間帯の真ん中（平均的な傾向）。緑帯内に水平に近いほど安定<br/>" +
@@ -3627,7 +3672,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 "<b>■ 操作方法</b><br/>" +
                                 "・上部の <b>24h / 7d / 14d / 30d / 90d</b> で集計期間を切替<br/>" +
                                 "・<b>◀ 日付 ▶</b> で基準日を移動（日付タップで今日へ復帰）<br/>" +
-                                "・下部の <b>●   ○   ○</b> タップまたは横スワイプで3ページ切替"
+                                "・下部の <b>●   ○   ○   ○</b> タップまたは横スワイプで4ページ切替"
+
                             androidx.appcompat.app.AlertDialog.Builder(c).setTitle("統計ダッシュボード ガイド").setMessage(app.aaps.core.utils.HtmlHelper.fromHtml(hHtml)).setPositiveButton("Close", null).show()
                         }
                     }
@@ -3725,8 +3771,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         body.addView(rightCol); addView(body)
                     }
                     val pageW = container.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - rh.dpToPx(8))
-                    statsPageIdx = statsPageIdx.coerceIn(0, 2)
-                    fun dotsText(idx: Int) = when (idx) { 0 -> "●   ○   ○"; 1 -> "○   ●   ○"; else -> "○   ○   ●" }
+                    statsPageIdx = statsPageIdx.coerceIn(0, 3)
+                    fun dotsText(idx: Int) = when (idx) {
+                        0 -> "●   ○   ○   ○"
+                        1 -> "○   ●   ○   ○"
+                        2 -> "○   ○   ●   ○"
+                        else -> "○   ○   ○   ●"
+                    }
                     var dotsRef: TextView? = null
                     val pager = object : android.widget.HorizontalScrollView(c) {
                         var downX = 0f
@@ -3736,7 +3787,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             if (ev.action == android.view.MotionEvent.ACTION_UP) {
                                 val dx = ev.x - downX
                                 if (kotlin.math.abs(dx) > rh.dpToPx(35)) {
-                                    statsPageIdx = if (dx < 0) (statsPageIdx + 1) % 3 else (statsPageIdx + 2) % 3
+                                    statsPageIdx = if (dx < 0) (statsPageIdx + 1) % 4 else (statsPageIdx + 3) % 4
                                 }
                                 smoothScrollTo(pageW * statsPageIdx, 0)
                                 dotsRef?.text = dotsText(statsPageIdx); return true
@@ -3753,7 +3804,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 android.view.MotionEvent.ACTION_UP -> {
                                     val dx = ev.x - downX
                                     if (kotlin.math.abs(dx) > rh.dpToPx(25)) {
-                                        statsPageIdx = if (dx < 0) (statsPageIdx + 1) % 3 else (statsPageIdx + 2) % 3
+                                        statsPageIdx = if (dx < 0) (statsPageIdx + 1) % 4 else (statsPageIdx + 3) % 4
                                         pager.smoothScrollTo(pageW * statsPageIdx, 0)
                                         text = dotsText(statsPageIdx)
                                     } else {
@@ -3771,7 +3822,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                     dotsRef = dotsBar
                     dotsBar.setOnClickListener {
-                        statsPageIdx = (statsPageIdx + 1) % 3
+                        statsPageIdx = (statsPageIdx + 1) % 4
                         pager.smoothScrollTo(pageW * statsPageIdx, 0)
                         dotsBar.text = dotsText(statsPageIdx)
                     }
@@ -3807,31 +3858,100 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
                             makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
                         )
-                    val yMaxChartMgdl = sp.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(150.0, 450.0)
+                    // 新3ページ目：時間帯別・食後血糖傾向（Breakfast / Lunch / Dinner）
+                    fun makeMealSlotCard(title: String, timeRange: String, st: MealPostStats): android.widget.LinearLayout {
+                        val riseStr = if (st.avgRiseMgdl != null) {
+                            val sign = if (st.avgRiseMgdl >= 0) "+" else ""
+                            if (isMgdl) "$sign${st.avgRiseMgdl}" else "$sign${String.format(java.util.Locale.US, "%.1f", st.avgRiseMgdl * Constants.MGDL_TO_MMOLL)}"
+                        } else "--"
+                        val riseCol = when {
+                            st.avgRiseMgdl == null -> subTxt
+                            st.avgRiseMgdl <= 50 -> greenCol
+                            st.avgRiseMgdl <= 80 -> orangeCol
+                            else -> redCol
+                        }
+                        val tirStr = if (st.postTirPct != null) "TIR ${st.postTirPct}%" else "TIR --"
+                        val tirCol = when {
+                            st.postTirPct == null -> subTxt
+                            st.postTirPct >= 70 -> greenCol
+                            st.postTirPct >= 50 -> orangeCol
+                            else -> redCol
+                        }
+                        return android.widget.LinearLayout(c).apply {
+                            orientation = android.widget.LinearLayout.VERTICAL
+                            setBackgroundColor(cardBg)
+                            setPadding(rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6))
+                            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                                marginStart = rh.dpToPx(2)
+                                marginEnd = rh.dpToPx(2)
+                            }
+                            addView(TextView(c).apply {
+                                text = title
+                                textSize = 14f
+                                setTypeface(null, android.graphics.Typeface.BOLD)
+                                setTextColor(Color.WHITE)
+                            })
+                            addView(TextView(c).apply {
+                                text = "$timeRange (${st.count})"
+                                textSize = 11.5f
+                                setTextColor(subTxt)
+                                setPadding(0, rh.dpToPx(1), 0, rh.dpToPx(4))
+                            })
+                            addView(TextView(c).apply {
+                                text = riseStr
+                                textSize = 21f
+                                setTypeface(null, android.graphics.Typeface.BOLD)
+                                setTextColor(riseCol)
+                            })
+                            addView(TextView(c).apply {
+                                text = if (isMgdl) "Peak rise (mg/dL)" else "Peak rise (mmol/L)"
+                                textSize = 11f
+                                setTextColor(subTxt)
+                                setPadding(0, 0, 0, rh.dpToPx(4))
+                            })
+                            addView(TextView(c).apply {
+                                text = tirStr
+                                textSize = 13.5f
+                                setTypeface(null, android.graphics.Typeface.BOLD)
+                                setTextColor(tirCol)
+                            })
+                        }
+                    }
+
                     val page3 = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        layoutParams = android.widget.LinearLayout.LayoutParams(pageW, ViewGroup.LayoutParams.MATCH_PARENT)
+                        addView(makeMealSlotCard("Breakfast", "05-10h", breakfastStats))
+                        addView(makeMealSlotCard("Lunch", "11-15h", lunchStats))
+                        addView(makeMealSlotCard("Dinner", "16-22h", dinnerStats))
+                    }
+
+                    // 4ページ目：日内パターン / AGP パーセンタイルチャート
+                    val yMaxChartMgdl = sp.getFloat("y_axis_max_mgdl", 280f).toDouble().coerceIn(150.0, 450.0)
+                    val page4 = android.widget.LinearLayout(c).apply {
                         orientation = android.widget.LinearLayout.VERTICAL
                         setBackgroundColor(cardBg)
                         setPadding(rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6))
                         layoutParams = android.widget.LinearLayout.LayoutParams(pageW, ViewGroup.LayoutParams.MATCH_PARENT)
                     }
-                    val p3Header = android.widget.LinearLayout(c).apply {
+                    val p4Header = android.widget.LinearLayout(c).apply {
                         orientation = android.widget.LinearLayout.HORIZONTAL
                         gravity = android.view.Gravity.CENTER_VERTICAL
                     }
-                    p3Header.addView(TextView(c).apply {
+                    p4Header.addView(TextView(c).apply {
                         text = if (days == 1) "Daily Pattern & Treatments (24h)" else "AGP Percentile Profile (${days}d)"
                         textSize = 13.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE)
                         layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     })
                     if (days > 1) {
-                        p3Header.addView(TextView(c).apply {
+                        p4Header.addView(TextView(c).apply {
                             text = app.aaps.core.utils.HtmlHelper.fromHtml(
                                 "<font color='#FFE082'>■ 5-95%</font>  <font color='#29B6F6'><b>■ 25-75%</b></font>  <font color='#FFFFFF'><b>━ 50%</b></font>"
                             )
                             textSize = 11f
                         })
                     }
-                    page3.addView(p3Header)
+                    page4.addView(p4Header)
 
                     val chartView = object : View(c) {
                         override fun onDraw(canvas: android.graphics.Canvas) {
@@ -4022,10 +4142,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             }
                         }
                     }
-                    page3.addView(chartView)
+                    page4.addView(chartView)
 
-                    val pagesRow = android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(page1); addView(page2); addView(page3) }
+                    val pagesRow = android.widget.LinearLayout(c).apply {
+                        orientation = android.widget.LinearLayout.HORIZONTAL
+                        addView(page1)
+                        addView(page2)
+                        addView(page3)
+                        addView(page4)
+                    }
                     pager.addView(pagesRow); container.addView(pager); container.addView(dotsBar)
+
                     if (statsPageIdx > 0) {
                         val targetScrollX = pageW * statsPageIdx
                         pager.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
