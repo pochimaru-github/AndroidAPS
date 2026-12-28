@@ -50,7 +50,7 @@
   * 実際の数値ラベル（ボーラス青色 `U`・カーボ赤オレンジ `g`）および視認性を高めた大きめ▲マーカー（`14dp`、ラベルと重ならない `18dp` オフセット配置）は、`OverviewFragment.kt` 内で DB 直結キャッシュ（`cachedGraphBoluses` / `cachedGraphCarbs`）から `FrameLayout` オーバーレイ（`mdi_treatment_label_overlay`）として水平描画。15分以内の複数投与は縦方向に自動スタック（`stackIdx`）し、画面回転時は `onConfigurationChanged`（`80ms` 遅延＋キャッシュ先行 `drawGraphOnUi()` 描画）により回転直後から待ち時間なしで即時応答する。
   * **▲マーカー操作機能（`showUniformTreatmentDialog()`・875〜1150行目付近）**：
     * ダイアログ表示中（`isTreatmentDialogOpen == true`）は `updateGraph()` の再描画をガードし、`treatOverlay` で親タッチ横取りを抑止することでタップ即応性と表示安定性を確保。
-    * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・メモ／注射部位（`[Site: ...]` 等が付与されている場合）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）を表示するダイアログから **`EDIT` / `DELETE` / `CANCEL`** を選択可能（`DELETE` ボタン色は他ボタンと同じ水色アクセント）。
+    * **短押し（タップ）**：該当マーカーの製剤名・色付き単位数（`bolusColor` 水色 / `carbsColor` オレンジ）・補足行（インスリン▲の場合は `Site: 部位名` のみ［`[]` なし・食事メモは除外］、カーボ▲の場合は登録された食事メモを表示）・1行空けの薄めグレー時刻表記（`Logged at : HH:mm`）を表示するダイアログから **`EDIT` / `DELETE` / `CANCEL`** を選択可能（`DELETE` ボタン色は他ボタンと同じ水色アクセント）。
       * **`EDIT`（修正）**：タイトルに編集対象種別（例：`Edit Ultra-Rapid Bolus` / `Edit Rapid Bolus` / `Edit Regular Bolus` / `Edit Carbs`）を明記し、`INSULIN` 画面と同一仕様の **`NumberPicker`（ドラムロール＋キーボード直接入力対応：`0.5U` 刻み／`1g` 整数刻み・白文字・長押し初期値リセット・`0.0` や端数・範囲外入力時はオレンジ警告トーストでブロック、`okBtn = null` 指定で `OK` ボタン消失防止）** を経て、AAPS 標準 `OKDialog`（`CANCEL` / `OK`）確認後に同一タイムスタンプ（`timestamp = state.itemTs` 固定）・製剤のまま AAPS DB と Nightscout（Day to Day 集計および Treatments 一覧）を上書き更新する。
       * **`DELETE`（削除）**：AAPS 正規の DB 削除メソッド（`persistenceLayer.invalidateBolus` / `invalidateCarbs`）を実行し、Treatments 一覧・Nightscout（Day to Day 集計および Treatments 一覧）から即座に削除する。
     * **画面回転維持**：表示中のダイアログ状態（`SavedTreatmentDialog`）を `onSaveInstanceState` / `onViewCreated` で保持・復元し、回転時も閉じないように維持。
@@ -97,7 +97,7 @@
   5. `Carbs`（`5.0g` 刻み入力・`NumberPicker` 内部 `ViewGroup` 再帰引き継ぎによる整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・`SafeParse.stringToDouble` ベースの確実な数値取得と最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで個別倍率および直近10件選択履歴の複数選択復元 `HISTORY` 対応の QuickWizard 一覧ダイアログを起動し、選択した合計糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
   6. `Note`（任意メモ入力欄：`Optional note`・横幅 `175dp` 固定により上段の `U` / `g` / `(i)` アイコン右端ラインと統一・長文入力時の `maxLines = 3` 複数行自動折り返し・`QW` からの自動入力および手入力編集に対応）
   7. `Time (HH:MM)`（過去 18 時間遡り入力）
-  8. **注射部位（Site Rotation）自動提案＆ワンタップ選択パネル**：`Bolus Site`（追加型ローテーション順）および `Basal Site`（持効型ローテーション順：`Buttock L` → `Buttock R` → `Flank L` → `Flank R` → `Thigh L` → `Thigh R`）それぞれの直前部位・経過時間・次回推奨部位（`★`）を表示し、全12部位＋`None` の横スクロールチップから選択可能。
+  8. **注射部位（Site Rotation）自動提案＆ワンタップ選択パネル**：見やすい `14f` 太字ヘッダーで `Bolus Site`（追加型ローテーション順）および `Basal Site`（持効型ローテーション順：`Buttock L` → `Buttock R` → `Flank L` → `Flank R` → `Thigh L` → `Thigh R`）それぞれの直前部位・経過時間・次回推奨部位（`★`）を表示し、全12部位＋`None` の横スクロールチップから選択可能。確認ダイアログでは「インスリン内訳」「`Site : ○○`」「`Carbs` / `Note`」の各ブロック間に空行を入れて視認性を統一している。
 * **時刻入力の自動整形と日またぎ判定**：
   * 4桁数字（例：`1234`）入力で自動的に `12:34` にコロン挿入。
   * 現在時刻より後の時刻（例：現在 `00:15` に `23:50` を入力）は自動的に「前日」として解釈。未来時刻は赤色エラートースト（`ToastUtils.errorToast`）でブロック。
@@ -150,7 +150,7 @@
   * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、幅・高さ・半透明水色枠デザインを完全統一した `HIST`（履歴0件時・`SORT` 中はグレー無効化）・`SORT` / `DONE`・`+NEW` の3ボタン（すべて固定幅 `54dp`・高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
   * **直近履歴からの複数選択復元機能（`HIST` / `INSULIN` 側 `HISTORY` 共通連携）**：
     * HOME 画面 QuickWizard および `INSULIN` 画面 `QW` ピッカーの双方で `OK` 確定した選択セット（メニュー名・通常糖質・eCarbs 設定から生成する一意の安定キー `qwStableKey` と個別倍率 `mult` の組み合わせ）を共通 `SharedPreferences`（`mdi_qw_history_prefs` / キー `qw_selection_history_v2`）に**最大10件**（同一組み合わせ＆倍率の重複排除・最新優先）で自動保存する。
-    * `HIST`（`HISTORY`）タップでカスタムリスト（文字サイズ `14f` 統一・白文字・コンパクト行間）の複数選択式 `Selection History` ダイアログ（`メニューA(×1.5) + メニューB  [合計g]` 形式・`Delete` / `Cancel` / `OK` ボタン［全ボタン同一テーマアクセント色］・画面外タップ無効化）を表示する。
+    * `HIST`（`HISTORY`）タップでカスタムリスト（文字サイズ `14f` 統一・白文字・コンパクト行間）の複数選択式 `Selection History` ダイアログ（`メニューA(×1.5) + メニューB  [合計g]` 形式・他ダイアログ統一順の左端 `Cancel` / 中央右 `Delete` / 右端 `OK` ボタン［全ボタン同一テーマアクセント色］・画面外タップ無効化）を表示する。
     * チェックを入れて **`OK`** を押すと、単一または複数履歴セットのチェック状態と個別倍率を一覧上に一括合体復元・`Total` 即時再計算する（複数履歴間で同一メニューが重複する場合は上位の新しい履歴の倍率を優先。復元後の追加・解除・倍率微調整も可能。元テンプレートが削除済みの項目を含む場合は `メニュー名(Deleted)` 表示および警告トースト `Restored ○ item(s) (○ deleted)` で通知して残存項目のみ安全復元する）。
     * チェックを入れて **`Delete`** を押すと選択した履歴エントリを永続ストレージから削除し（緑トースト `Deleted ○ history item(s)`）、残履歴が0件になった場合は `HIST`（`HISTORY`）ボタンを自動的にグレー無効化する。
   * **`SORT` 並び替え機能（短押し1つ移動＆長押し先頭/末尾ワープ）**：`SORT` タップで並び替えモード（`DONE` 水色強調・検索バー一時無効化）へ切り替わり、各行右端の `↑` / `↓` ボタンで `quickWizard.move(fromIdx, toIdx)` による順序変更＆永続保存を行う。**短押し**で1つ上下移動、**長押し**で最上部（`0`）・最下部（`lastIndex`）へ一発移動（緑色トースト通知）でき、`storage.toString()` 照合により元のチェック状態も維持する。
