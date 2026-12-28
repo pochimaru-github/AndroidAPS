@@ -1355,11 +1355,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         }
                         .setNeutralButton("Delete", null)
                         .setNegativeButton("Cancel", null)
-                        .create()
                     histDlg.setCanceledOnTouchOutside(false)
                     histDlg.show()
+                    val btnAccent = rh.gac(ctx, android.R.attr.colorAccent)
+                    histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.setTextColor(btnAccent)
+                    histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEGATIVE)?.setTextColor(btnAccent)
                     histDlg.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)?.apply {
-                        setTextColor(Color.parseColor("#FF9800"))
+                        setTextColor(btnAccent)
                         setOnClickListener {
                             val delIndices = selectedHistFlags.indices.filter { selectedHistFlags[it] }
                             if (delIndices.isEmpty()) {
