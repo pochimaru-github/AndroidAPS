@@ -91,6 +91,9 @@ class InsulinDialog : DialogFragmentWithDate() {
     private var basalTypeBtn: Button? = null
     private var customTimeEditText: EditText? = null
     private var isTresiba = false
+    private var selectedBolusSite: String = ""
+    private var selectedBasalSite: String = ""
+    private var updateSitePanelFn: (() -> Unit)? = null
 
     private val inputOrderList = mutableListOf<String>()
 
