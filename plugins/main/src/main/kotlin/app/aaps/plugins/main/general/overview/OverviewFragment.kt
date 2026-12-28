@@ -3575,7 +3575,27 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         }
                     }
                 } catch (_: Exception) {}
-                val dVal = days.toDouble()
+                val calDay = java.util.Calendar.getInstance()
+                val activeDayKeys = HashSet<Int>()
+                for (r in sortedAsc) {
+                    calDay.timeInMillis = r.timestamp
+                    activeDayKeys.add(calDay.get(java.util.Calendar.YEAR) * 1000 + calDay.get(java.util.Calendar.DAY_OF_YEAR))
+                }
+                for (cb in carbsListStats) {
+                    if (cb.amount > 0.0) {
+                        calDay.timeInMillis = cb.timestamp
+                        activeDayKeys.add(calDay.get(java.util.Calendar.YEAR) * 1000 + calDay.get(java.util.Calendar.DAY_OF_YEAR))
+                    }
+                }
+                for (b in bolusList) {
+                    if (b.amount > 0.0) {
+                        calDay.timeInMillis = b.timestamp
+                        activeDayKeys.add(calDay.get(java.util.Calendar.YEAR) * 1000 + calDay.get(java.util.Calendar.DAY_OF_YEAR))
+                    }
+                }
+                val activeDaysCount = if (days == 1) 1 else activeDayKeys.size.coerceIn(1, days)
+                val dVal = activeDaysCount.toDouble()
+                val activeDaysBadge = if (days > 1 && activeDaysCount < days) " (${activeDaysCount}d/${days}d)" else ""
                 val avgBolusDay = (ultraSum + rapidSum + regularSum) / dVal; val avgCarbsDay = totCarbs / dVal
                 val avgUltraDay = ultraSum / dVal; val avgRapidDay = rapidSum / dVal; val avgRegularDay = regularSum / dVal
 
@@ -3585,10 +3605,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val mg = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
                     if (mg > 0.0) Pair(r.timestamp, mg) else null
                 }
+                val allSortedCarbs = carbsListStats.filter { it.amount > 0.0 }.sortedBy { it.timestamp }
+                val primaryMeals = ArrayList<app.aaps.core.data.model.C>()
+                for (cb in allSortedCarbs) {
+                    val prev = primaryMeals.lastOrNull()
+                    if (prev == null || (cb.timestamp - prev.timestamp) > 30 * 60_000L) {
+                        primaryMeals.add(cb)
+                    }
+                }
                 fun calcMealWindowStats(startHour: Int, endHour: Int): MealPostStats {
                     val calM = java.util.Calendar.getInstance()
-                    val mealsInSlot = carbsListStats.filter { cb ->
-                        if (cb.amount <= 0.0) return@filter false
+                    val mealsInSlot = primaryMeals.filter { cb ->
                         calM.timeInMillis = cb.timestamp
                         val h = calM.get(java.util.Calendar.HOUR_OF_DAY)
                         h in startHour..endHour
@@ -3599,10 +3626,17 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     var postTotal = 0
                     for (meal in mealsInSlot) {
                         val mTs = meal.timestamp
+                        val nextMealTs = primaryMeals.firstOrNull { it.timestamp > mTs }?.timestamp
+                        val windowEndTs = if (nextMealTs != null) {
+                            minOf(mTs + 180 * 60_000L, nextMealTs - 5 * 60_000L)
+                        } else {
+                            mTs + 180 * 60_000L
+                        }
+                        if (windowEndTs <= mTs + 30 * 60_000L) continue
                         val preBg = sortedBgAsc
                             .filter { kotlin.math.abs(it.first - mTs) <= 20 * 60_000L }
                             .minByOrNull { kotlin.math.abs(it.first - mTs) }?.second
-                        val postReadings = sortedBgAsc.filter { it.first in (mTs + 30 * 60_000L)..(mTs + 180 * 60_000L) }
+                        val postReadings = sortedBgAsc.filter { it.first in (mTs + 30 * 60_000L)..windowEndTs }
                         if (postReadings.isNotEmpty()) {
                             for ((_, pMg) in postReadings) {
                                 postTotal++
@@ -3840,7 +3874,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val mixCard = android.widget.LinearLayout(c).apply {
                             orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(cardBg); setPadding(rh.dpToPx(8), rh.dpToPx(5), rh.dpToPx(8), rh.dpToPx(5))
                             layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = rh.dpToPx(2); marginEnd = rh.dpToPx(2) }
-                            addView(TextView(c).apply { text = "Insulin Mix (U/d)"; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
+                            addView(TextView(c).apply { text = "Insulin Mix (U/d)$activeDaysBadge"; textSize = 13.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
                             for ((mName, mVal, mCol) in listOf(
                                 Triple("Ultra-Rapid", avgUltraDay, Color.parseColor("#4FC3F7")),
                                 Triple("Rapid", avgRapidDay, Color.parseColor("#81D4FA")),
@@ -3854,7 +3888,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         }
                         val page2 = buildPage(
                             mixCard,
-                            makeCard("Avg Carb / Bolus", "${avgCarbsDay.toInt()}g", Color.parseColor("#FF7043"), 21f, listOf("per day" to subTxt, "💉 ${decimalFormatter.to1Decimal(avgBolusDay)} U/d" to blueCol)),
+                            makeCard("Avg Carb / Bolus", "${avgCarbsDay.toInt()}g", Color.parseColor("#FF7043"), 21f, listOf("per day$activeDaysBadge" to subTxt, "💉 ${decimalFormatter.to1Decimal(avgBolusDay)} U/d" to blueCol)),
                             makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
                             makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
                         )
