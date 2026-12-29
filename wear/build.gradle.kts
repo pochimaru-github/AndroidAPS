@@ -66,31 +66,32 @@ android {
             applicationId = "info.nightscout.androidaps"
             dimension = "standard"
             resValue("string", "app_name", "AAPS")
-            versionName = "3.3.0.0"
+            versionName = "3.4.2.6"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         }
         create("pumpcontrol") {
             applicationId = "info.nightscout.aapspumpcontrol"
             dimension = "standard"
             resValue("string", "app_name", "Pumpcontrol")
-            versionName = "3.3.0.0-pumpcontrol"
+            versionName = "3.4.2.6-pumpcontrol"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_pumpcontrol"
         }
         create("aapsclient") {
             applicationId = "info.nightscout.aapsclient"
             dimension = "standard"
             resValue("string", "app_name", "AAPSClient")
-            versionName = "3.3.0.0-aapsclient"
+            versionName = "3.4.2.6-aapsclient"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_yellowowl"
         }
         create("aapsclient2") {
             applicationId = "info.nightscout.aapsclient2"
             dimension = "standard"
             resValue("string", "app_name", "AAPSClient2")
-            versionName = "3.3.0.0-aapsclient2"
+            versionName = "3.4.2.6-aapsclient"
             manifestPlaceholders["appIcon"] = "@mipmap/ic_blueowl"
         }
     }
+
     buildFeatures {
         buildConfig = true
     }
