@@ -115,6 +115,31 @@ class MainApp : DaggerApplication() {
     private val scope = CoroutineScope(Dispatchers.Default + Job())
 
     override fun onCreate() {
+        val crashPrefs = getSharedPreferences("mdi_crash_trap", MODE_PRIVATE)
+        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val sw = java.io.StringWriter()
+                throwable.printStackTrace(java.io.PrintWriter(sw))
+                val traceText = sw.toString().take(4000)
+                crashPrefs.edit()
+                    .putString("last_crash_trace", traceText)
+                    .putLong("last_crash_ts", System.currentTimeMillis())
+                    .commit()
+                // WearPlugin が原因の起動ループを防ぐため自動無効化
+                val defaultSp = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+                val edit = defaultSp.edit()
+                for (k in defaultSp.all.keys) {
+                    if (k.contains("Wear", ignoreCase = true) && k.endsWith("Enabled")) {
+                        edit.putBoolean(k, false)
+                    }
+                }
+                edit.commit()
+            } catch (_: Throwable) {
+            }
+            prevHandler?.uncaughtException(thread, throwable)
+        }
+
         // Dagger による依存注入 (super.onCreate) より前に FirebaseApp を直接ダミーオプションで確定初期化
         if (FirebaseApp.getApps(this).isEmpty()) {
             try {
@@ -167,7 +192,30 @@ class MainApp : DaggerApplication() {
         }
         disposable += compatDBHelper.dbChangeDisposable()
         registerActivityLifecycleCallbacks(activityMonitor)
-        runOnUiThread { themeSwitcherPlugin.setThemeMode() }
+        runOnUiThread {
+            themeSwitcherPlugin.setThemeMode()
+            val crashPrefs = getSharedPreferences("mdi_crash_trap", MODE_PRIVATE)
+            val savedTrace = crashPrefs.getString("last_crash_trace", null)
+            if (!savedTrace.isNullOrBlank()) {
+                crashPrefs.edit().remove("last_crash_trace").apply()
+                handler.postDelayed({
+                    runOnUiThread {
+                        val act = activityMonitor.currentActivity
+                        if (act != null && !act.isFinishing) {
+                            androidx.appcompat.app.AlertDialog.Builder(act)
+                                .setTitle("Crash Report (Auto-Recovered)")
+                                .setMessage(savedTrace)
+                                .setPositiveButton("Copy") { _, _ ->
+                                    val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("AAPS Crash", savedTrace))
+                                }
+                                .setNegativeButton("Close", null)
+                                .show()
+                        }
+                    }
+                }, 1500)
+            }
+        }
         aapsLogger.debug("Version: " + config.VERSION_NAME)
         aapsLogger.debug("BuildVersion: " + config.BUILD_VERSION)
         aapsLogger.debug("Remote: " + config.REMOTE)
