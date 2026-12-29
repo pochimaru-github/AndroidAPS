@@ -21,9 +21,9 @@ import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
+import app.aaps.core.data.ue.Repository
 import app.aaps.core.main.extensions.directionToIcon
 import app.aaps.core.main.extensions.valueToUnits
-import app.aaps.database.impl.AppRepository
 import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.schedulers.Schedulers
@@ -38,7 +38,7 @@ import kotlin.math.min
 class DataHandlerMobile @Inject constructor(
     private val context: Context,
     private val rxBus: RxBus,
-    private val repository: AppRepository,
+    private val repository: Repository,
     private val iobCobCalculator: IobCobCalculator,
     private val profileFunction: ProfileFunction,
     private val activePlugin: ActivePlugin,
