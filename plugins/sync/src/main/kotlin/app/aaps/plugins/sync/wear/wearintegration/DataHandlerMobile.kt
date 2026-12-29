@@ -2,11 +2,13 @@ package app.aaps.plugins.sync.wear.wearintegration
 
 import android.content.Context
 import android.graphics.Color
+import app.aaps.core.data.model.BS
+import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
 import app.aaps.core.interfaces.configuration.Constants
-import app.aaps.core.interfaces.db.GlucoseUnit
+import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
@@ -21,9 +23,6 @@ import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.sharedPreferences.SP
 import app.aaps.core.interfaces.utils.DateUtil
 import app.aaps.core.interfaces.utils.DecimalFormatter
-import app.aaps.core.data.ue.Repository
-import app.aaps.core.main.extensions.directionToIcon
-import app.aaps.core.main.extensions.valueToUnits
 import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.schedulers.Schedulers
@@ -38,7 +37,7 @@ import kotlin.math.min
 class DataHandlerMobile @Inject constructor(
     private val context: Context,
     private val rxBus: RxBus,
-    private val repository: Repository,
+    private val persistenceLayer: PersistenceLayer,
     private val iobCobCalculator: IobCobCalculator,
     private val profileFunction: ProfileFunction,
     private val activePlugin: ActivePlugin,
@@ -98,7 +97,7 @@ class DataHandlerMobile @Inject constructor(
 
                 // 2. 直近6時間の血糖値（GraphData & SingleBg）
                 val from6h = now - 6 * 3600_000L
-                val bgList = repository.compatGetBgReadingsDataFromTime(from6h, now, true).blockingGet()
+                val bgList = persistenceLayer.getBgReadingsDataFromTimeToTime(from6h, now, false)
                     .filter { it.value > 0.0 }
                     .sortedBy { it.timestamp }
 
@@ -107,7 +106,7 @@ class DataHandlerMobile @Inject constructor(
                     val r = bgList[i]
                     val prev = if (i > 0) bgList[i - 1] else null
                     val mgdl = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
-                    val dispVal = r.valueToUnits(units)
+                    val dispVal = r.value
                     val sgvStr = if (isMgdl) String.format(Locale.US, "%.0f", dispVal) else String.format(Locale.US, "%.1f", dispVal)
                     val deltaMg = if (prev != null) {
                         val pMg = if (isMgdl) prev.value else prev.value * Constants.MMOLL_TO_MGDL
@@ -123,13 +122,22 @@ class DataHandlerMobile @Inject constructor(
                         mgdl < lowMgdl  -> Color.parseColor("#F44336")
                         else            -> Color.parseColor("#FFFFFF")
                     }
+                    val arrowIcon = when (r.trendArrow.name) {
+                        "TRIPLE_UP", "DOUBLE_UP" -> "⇈"
+                        "SINGLE_UP"              -> "↑"
+                        "FORTY_FIVE_UP"          -> "↗"
+                        "FORTY_FIVE_DOWN"        -> "↘"
+                        "SINGLE_DOWN"            -> "↓"
+                        "DOUBLE_DOWN", "TRIPLE_DOWN" -> "⇊"
+                        else                     -> "→"
+                    }
                     graphEntries.add(
                         EventData.SingleBg(
                             dataset = 1,
                             timeStamp = r.timestamp,
                             sgvString = sgvStr,
-                            glucoseUnits = units.asText,
-                            slopeArrow = r.direction.directionToIcon(),
+                            glucoseUnits = if (isMgdl) "mg/dL" else "mmol/L",
+                            slopeArrow = arrowIcon,
                             delta = deltaStr,
                             deltaDetailed = deltaStr,
                             avgDelta = deltaStr,
@@ -156,9 +164,13 @@ class DataHandlerMobile @Inject constructor(
                 }
                 // 3. MDI IOB（追加型・持効型）＆ COB ＆ Status 送信
                 val from48h = now - 48 * 3600_000L
-                val boluses = repository.getBolusesDataFromTime(from48h, now, true).blockingGet()
-                val carbs = repository.getCarbsDataFromTime(from48h, now, true).blockingGet()
-
+                val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(from48h, now, true)
+                val boluses: List<BS> = when (rawBoluses) {
+                    is List<*> -> rawBoluses.filterIsInstance<BS>()
+                    is Single<*> -> (rawBoluses.blockingGet() as? List<*>)?.filterIsInstance<BS>() ?: emptyList()
+                    else -> emptyList()
+                }
+                val carbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(from48h, now, true)
                 fun calcInsulinIob(dose: Double, elapsedMin: Double, diaMin: Double, peakMin: Double): Double {
                     if (elapsedMin < 0.0 || elapsedMin >= diaMin || dose <= 0.0) return 0.0
                     val tau = peakMin * (1.0 - peakMin / diaMin) / (1.0 - 2.0 * peakMin / diaMin)
@@ -195,8 +207,8 @@ class DataHandlerMobile @Inject constructor(
                     }
                 }
                 val totalIob = bolusIob + basalIob
-                val cobInfo = iobCobCalculator.calculateCob(now)
-                val cobVal = cobInfo?.displayCob ?: 0.0
+                val cobInfo = iobCobCalculator.getCobInfo("DataHandlerMobile")
+                val cobVal = cobInfo.displayCob ?: 0.0
                 val profile = profileFunction.getProfile()
                 val curBasal = profile?.getBasal() ?: 0.0
 
