@@ -10,8 +10,8 @@
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・`グラフ表示項目ガイド` ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
-| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・**注射部位（Site Rotation）自動提案＆ワンタップ選択（`[Site: ...]` メモ記録）**・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
-| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：8行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン・`HISTORY`複数選択履歴復元対応]** / **Note[任意]** / Time / **注射部位（Site Rotation）系統別自動提案＆ワンタップ選択**）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
+| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・**注射部位（Site Rotation）自動提案＆折り返し全表示チップ＋カスタム部位入力欄（`[Site: ...]` メモ記録）**・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
+| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：8行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン・`HISTORY`複数選択履歴復元対応]** / **Note[任意]** / Time / **注射部位（Site Rotation）系統別自動提案＆折り返し全表示チップ＋カスタム部位入力欄**）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
@@ -83,9 +83,9 @@
 * **Follow-up Alarm（後打ちアラーム）＆ Split（2〜3回分割投与）モード**：
   * 食事摂取後の遅延投与（`Follow-up Alarm (min)`：初期値 **`45`**、チェック ON 時に数値を自動全選択、`+60m`〜`+150m` プリセットボタン）や、脂質・タンパク質が多い食事向けの 2〜3 回分割投与（各回の単位数・製剤・間隔設定）に対応。
   * **Set Split Alarms / Follow-up Alarm**：Android 標準の時計アプリ（`AlarmClock.ACTION_SET_ALARM`）へ自動登録。
-* **注射部位（Site Rotation）自動提案＆ワンタップ選択パネル**：
+* **注射部位（Site Rotation）自動提案＆折り返し全表示選択パネル**：
   * 共通 `SharedPreferences`（`mdi_site_rotation_prefs`）から直近の追加型投与部位と経過時間（`Site | Last: Abdomen UL (4h ago)  →  Next: Abdomen LL`）を表示し、追加型ローテーション順（`Abdomen UL` → `Abdomen LL` → `Abdomen UR` → `Abdomen LR` → `Arm L` → `Arm R`）の次回推奨部位を初期選択（`★`付き水色チップ）として自動ハイライトする。
-  * 全12部位（腹部4分割・左右腕・左右臀部・左右脇腹・左右太もも）および未選択（`None`）の横スクロールチップからワンタップで変更でき、追加型インスリン投与確定時は確認ダイアログに `Site : ○○` を表示したうえ、保存メモ末尾へ **`[Site: 部位名]`** を自動追記して最新部位を更新する（`None` 選択時は追記なし）。
+  * 横スクロールを廃止し、ダイアログ横幅に合わせて自動折り返し配置される全12部位（腹部4分割・左右腕・左右臀部・左右脇腹・左右太もも）および未選択（`None`）チップ＋`None` 右横の任意カスタム部位入力欄（`Custom...`）からスクロール不要で一発選択・手入力できる。追加型インスリン投与確定時は確認ダイアログに `Site : ○○` を表示したうえ、保存メモ末尾へ **`[Site: 部位名]`** を自動追記して最新部位を更新する（`None` 選択かつカスタム欄空欄時は追記なし）。
 
 ---
 
@@ -98,7 +98,7 @@
   5. `Carbs`（`5.0g` 刻み入力・`NumberPicker` 内部 `ViewGroup` 再帰引き継ぎによる整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・`SafeParse.stringToDouble` ベースの確実な数値取得と最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで個別倍率および直近10件選択履歴の複数選択復元 `HISTORY` 対応の QuickWizard 一覧ダイアログを起動し、選択した合計糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
   6. `Note`（任意メモ入力欄：`Optional note`・横幅 `175dp` 固定により上段の `U` / `g` / `(i)` アイコン右端ラインと統一・長文入力時の `maxLines = 3` 複数行自動折り返し・`QW` からの自動入力および手入力編集に対応）
   7. `Time (HH:MM)`（過去 18 時間遡り入力）
-  8. **注射部位（Site Rotation）自動提案＆ワンタップ選択パネル**：見やすい `14f` 太字ヘッダー（2行間の行間 `6dp`・チップ列との余白 `10dp`）で `Bolus Site`（追加型ローテーション順）および `Basal Site`（持効型ローテーション順：`Buttock L` → `Buttock R` → `Flank L` → `Flank R` → `Thigh L` → `Thigh R`）それぞれの直前部位・経過時間・次回推奨部位（`★`）を表示し、全12部位＋`None` の横スクロールチップから選択可能。確認ダイアログでは「インスリン内訳＋`Site : ○○`（改行なし1ブロック）」と「`Carbs`＋`Note`（改行なし1ブロック）」のブロック間に空行を入れて意味のまとまりごとに視認性を統一している。
+  8. **注射部位（Site Rotation）自動提案＆折り返し全表示選択パネル**：見やすい `14f` 太字ヘッダー（2行間の行間 `6dp`・チップ列との余白 `10dp`）で `Bolus Site`（追加型ローテーション順）および `Basal Site`（持効型ローテーション順：`Buttock L` → `Buttock R` → `Flank L` → `Flank R` → `Thigh L` → `Thigh R`）それぞれの直前部位・経過時間・次回推奨部位（`★`）を表示し、横スクロールなしの自動折り返し配置で全12部位＋`None` チップ＋`None` 右横のカスタム部位入力欄（`Custom...`）から一発選択・任意入力が可能。確認ダイアログでは「インスリン内訳＋`Site : ○○`（改行なし1ブロック）」と「`Carbs`＋`Note`（改行なし1ブロック）」のブロック間に空行を入れて意味のまとまりごとに視認性を統一している。
 * **時刻入力の自動整形と日またぎ判定**：
   * 4桁数字（例：`1234`）入力で自動的に `12:34` にコロン挿入。
   * 現在時刻より後の時刻（例：現在 `00:15` に `23:50` を入力）は自動的に「前日」として解釈。未来時刻は赤色エラートースト（`ToastUtils.errorToast`）でブロック。
