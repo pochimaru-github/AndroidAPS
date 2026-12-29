@@ -75,7 +75,11 @@ class WearPlugin @Inject constructor(
 
     override fun onStart() {
         super.onStart()
-        dataLayerListenerServiceMobileHelper.startService(context)
+        try {
+            dataLayerListenerServiceMobileHelper.startService(context)
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.WEAR, "Failed to start Wear service safely: ${e.message}")
+        }
         disposable += rxBus
             .toObservable(EventDismissBolusProgressIfRunning::class.java)
             .observeOn(aapsSchedulers.io)
@@ -163,7 +167,10 @@ class WearPlugin @Inject constructor(
     override fun onStop() {
         disposable.clear()
         super.onStop()
-        dataLayerListenerServiceMobileHelper.stopService(context)
+        try {
+            dataLayerListenerServiceMobileHelper.stopService(context)
+        } catch (_: Exception) {
+        }
     }
 
     private fun broadcastData(payload: EventData) {
