@@ -48,7 +48,7 @@ class EditPlusMinusViewAdapter(
         ?: throw IllegalArgumentException(errorMessage)
     val plusButton2 = eDP?.plusButton2 ?: eQLP?.plusButton2 ?: eQRP?.plusButton2
     val plusButton3 = eDP?.plusButton3 ?: eQLP?.plusButton3 ?: eQRP?.plusButton3
-    val root =
+    val root: android.view.View =
         eD?.root ?: eDP?.root ?: eQL?.root ?: eQLP?.root ?: eQR?.root ?: eQRP?.root ?: eV?.root
         ?: throw IllegalArgumentException(errorMessage)
 
