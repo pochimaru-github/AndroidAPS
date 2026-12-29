@@ -1,21 +1,52 @@
 package app.aaps.plugins.sync.wear.wearintegration
 
 import android.content.Context
+import android.graphics.Color
 import app.aaps.core.data.plugin.PluginType
+import app.aaps.core.interfaces.aps.Loop
+import app.aaps.core.interfaces.configuration.Config
+import app.aaps.core.interfaces.configuration.Constants
+import app.aaps.core.interfaces.db.GlucoseUnit
+import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
 import app.aaps.core.interfaces.logging.LTag
+import app.aaps.core.interfaces.plugin.ActivePlugin
 import app.aaps.core.interfaces.plugin.PluginBase
 import app.aaps.core.interfaces.plugin.PluginDescription
+import app.aaps.core.interfaces.profile.ProfileFunction
 import app.aaps.core.interfaces.resources.ResourceHelper
 import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.events.EventMobileToWear
+import app.aaps.core.interfaces.rx.weardata.EventData
+import app.aaps.core.interfaces.sharedPreferences.SP
+import app.aaps.core.interfaces.utils.DateUtil
+import app.aaps.core.interfaces.utils.DecimalFormatter
+import app.aaps.core.main.extensions.directionToIcon
+import app.aaps.core.main.extensions.valueToUnits
+import app.aaps.database.impl.AppRepository
+import io.reactivex.rxjava3.core.Single
 import io.reactivex.rxjava3.disposables.CompositeDisposable
+import io.reactivex.rxjava3.schedulers.Schedulers
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
 
 @Singleton
 class DataHandlerMobile @Inject constructor(
     private val context: Context,
     private val rxBus: RxBus,
+    private val repository: AppRepository,
+    private val iobCobCalculator: IobCobCalculator,
+    private val profileFunction: ProfileFunction,
+    private val activePlugin: ActivePlugin,
+    private val loop: Loop,
+    private val config: Config,
+    private val sp: SP,
+    private val dateUtil: DateUtil,
+    private val decimalFormatter: DecimalFormatter,
     rh: ResourceHelper,
     aapsLogger: AAPSLogger
 ) : PluginBase(
@@ -30,20 +61,229 @@ class DataHandlerMobile @Inject constructor(
 
     fun resendData() {
         val now = System.currentTimeMillis()
-        if (now - lastSendTime < 5000) return
+        if (now - lastSendTime < 3000) return
         lastSendTime = now
         sendStatus()
     }
 
     fun sendStatus() {
         aapsLogger.debug(LTag.WEAR, "DataHandlerMobile: sendStatus called")
+        disposable.add(
+            Single.fromCallable {
+                val now = System.currentTimeMillis()
+                val units = profileFunction.getUnits()
+                val isMgdl = (units == GlucoseUnit.MGDL)
+                val highMgdl = sp.getFloat("tir_high_mgdl", 180f).toDouble().coerceIn(120.0, 350.0)
+                val lowMgdl = sp.getFloat("tir_low_mgdl", 70f).toDouble().coerceIn(40.0, 120.0)
+                val highDisp = if (isMgdl) highMgdl else highMgdl * Constants.MGDL_TO_MMOLL
+                val lowDisp = if (isMgdl) lowMgdl else lowMgdl * Constants.MGDL_TO_MMOLL
+
+                // 1. Preferences 送信
+                rxBus.send(
+                    EventMobileToWear(
+                        EventData.Preferences(
+                            timeStamp = now,
+                            wearControl = false,
+                            unitsMgdl = isMgdl,
+                            bolusPercentage = 100,
+                            maxCarbs = 150,
+                            maxBolus = 20.0,
+                            insulinButtonIncrement1 = 0.5,
+                            insulinButtonIncrement2 = 1.0,
+                            carbsButtonIncrement1 = 5,
+                            carbsButtonIncrement2 = 10
+                        )
+                    )
+                )
+
+                // 2. 直近6時間の血糖値（GraphData & SingleBg）
+                val from6h = now - 6 * 3600_000L
+                val bgList = repository.compatGetBgReadingsDataFromTime(from6h, now, true).blockingGet()
+                    .filter { it.value > 0.0 }
+                    .sortedBy { it.timestamp }
+
+                val graphEntries = ArrayList<EventData.SingleBg>()
+                for (i in bgList.indices) {
+                    val r = bgList[i]
+                    val prev = if (i > 0) bgList[i - 1] else null
+                    val mgdl = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
+                    val dispVal = r.valueToUnits(units)
+                    val sgvStr = if (isMgdl) String.format(Locale.US, "%.0f", dispVal) else String.format(Locale.US, "%.1f", dispVal)
+                    val deltaMg = if (prev != null) {
+                        val pMg = if (isMgdl) prev.value else prev.value * Constants.MMOLL_TO_MGDL
+                        mgdl - pMg
+                    } else null
+                    val deltaStr = if (deltaMg != null) {
+                        val dDisp = if (isMgdl) deltaMg else deltaMg * Constants.MGDL_TO_MMOLL
+                        val sign = if (dDisp >= 0) "+" else ""
+                        if (isMgdl) String.format(Locale.US, "%s%.0f", sign, dDisp) else String.format(Locale.US, "%s%.1f", sign, dDisp)
+                    } else "--"
+                    val col = when {
+                        mgdl > highMgdl -> Color.parseColor("#FF9800")
+                        mgdl < lowMgdl  -> Color.parseColor("#F44336")
+                        else            -> Color.parseColor("#FFFFFF")
+                    }
+                    graphEntries.add(
+                        EventData.SingleBg(
+                            dataset = 1,
+                            timeStamp = r.timestamp,
+                            sgvString = sgvStr,
+                            glucoseUnits = units.asText,
+                            slopeArrow = r.direction.directionToIcon(),
+                            delta = deltaStr,
+                            deltaDetailed = deltaStr,
+                            avgDelta = deltaStr,
+                            avgDeltaDetailed = deltaStr,
+                            sgvLevel = when {
+                                mgdl > highMgdl -> 1L
+                                mgdl < lowMgdl  -> -1L
+                                else            -> 0L
+                            },
+                            sgv = dispVal,
+                            high = highDisp,
+                            low = lowDisp,
+                            color = col,
+                            deltaMgdl = deltaMg,
+                            avgDeltaMgdl = deltaMg,
+                            id = (r.timestamp / 1000L).toInt()
+                        )
+                    )
+                }
+
+                if (graphEntries.isNotEmpty()) {
+                    rxBus.send(EventMobileToWear(EventData.GraphData(graphEntries)))
+                    rxBus.send(EventMobileToWear(graphEntries.last()))
+                }
+                // 3. MDI IOB（追加型・持効型）＆ COB ＆ Status 送信
+                val from48h = now - 48 * 3600_000L
+                val boluses = repository.getBolusesDataFromTime(from48h, now, true).blockingGet()
+                val carbs = repository.getCarbsDataFromTime(from48h, now, true).blockingGet()
+
+                fun calcInsulinIob(dose: Double, elapsedMin: Double, diaMin: Double, peakMin: Double): Double {
+                    if (elapsedMin < 0.0 || elapsedMin >= diaMin || dose <= 0.0) return 0.0
+                    val tau = peakMin * (1.0 - peakMin / diaMin) / (1.0 - 2.0 * peakMin / diaMin)
+                    val a = 2.0 * tau / diaMin
+                    val s = 1.0 / (1.0 - a + (1.0 + a) * exp(-diaMin / tau))
+                    val iobFrac = 1.0 - s * (1.0 - a) * ((elapsedMin * elapsedMin / (tau * diaMin * (1.0 - a)) - elapsedMin / tau - 1.0) * exp(-elapsedMin / tau) + 1.0)
+                    return dose * max(0.0, min(1.0, iobFrac))
+                }
+
+                var bolusIob = 0.0
+                var basalIob = 0.0
+                for (b in boluses) {
+                    if (!b.isValid || b.amount <= 0.0) continue
+                    val elapsedMin = (now - b.timestamp) / 60_000.0
+                    val notes = b.notes ?: ""
+                    when {
+                        notes.contains("Lantus", ignoreCase = true) -> {
+                            val remain = max(0.0, 1.0 - elapsedMin / (24.0 * 60.0))
+                            basalIob += b.amount * remain
+                        }
+                        notes.contains("Tresiba", ignoreCase = true) -> {
+                            val remain = max(0.0, 1.0 - elapsedMin / (42.0 * 60.0))
+                            basalIob += b.amount * remain
+                        }
+                        notes.contains("Regular", ignoreCase = true) || notes.contains("Humulin", ignoreCase = true) -> {
+                            bolusIob += calcInsulinIob(b.amount, elapsedMin, 360.0, 120.0)
+                        }
+                        notes.contains("Rapid", ignoreCase = true) && !notes.contains("Ultra", ignoreCase = true) -> {
+                            bolusIob += calcInsulinIob(b.amount, elapsedMin, 240.0, 75.0)
+                        }
+                        else -> {
+                            bolusIob += calcInsulinIob(b.amount, elapsedMin, 210.0, 55.0)
+                        }
+                    }
+                }
+                val totalIob = bolusIob + basalIob
+                val cobInfo = iobCobCalculator.calculateCob(now)
+                val cobVal = cobInfo?.displayCob ?: 0.0
+                val profile = profileFunction.getProfile()
+                val curBasal = profile?.getBasal() ?: 0.0
+
+                val iobSumStr = "${decimalFormatter.to2Decimal(totalIob)}U"
+                val iobDetailStr = "(B:${decimalFormatter.to1Decimal(bolusIob)} / Ba:${decimalFormatter.to1Decimal(basalIob)})"
+                val cobStr = "${decimalFormatter.to0Decimal(cobVal)}g"
+                val basalStr = "${decimalFormatter.to2Decimal(curBasal)}U/h"
+
+                rxBus.send(
+                    EventMobileToWear(
+                        EventData.Status(
+                            dataset = 1,
+                            externalStatus = "MDI Mode",
+                            iobSum = iobSumStr,
+                            iobDetail = iobDetailStr,
+                            cob = cobStr,
+                            currentBasal = basalStr,
+                            battery = "--",
+                            rigBattery = "--",
+                            openApsStatus = -1L,
+                            bgi = "--",
+                            batteryLevel = 100,
+                            patientName = "",
+                            tempTarget = "",
+                            tempTargetLevel = 0,
+                            reservoirString = "MDI",
+                            reservoir = 0.0,
+                            reservoirLevel = 100
+                        )
+                    )
+                )
+
+                // 4. 直近6時間の TreatmentData（ボーラス・カーボ）送信
+                val treatList = ArrayList<EventData.TreatmentData.Treatment>()
+                for (b in boluses) {
+                    if (!b.isValid || b.timestamp < from6h || b.amount <= 0.0) continue
+                    val notes = b.notes ?: ""
+                    val isBasal = notes.contains("Lantus", ignoreCase = true) || notes.contains("Tresiba", ignoreCase = true)
+                    if (!isBasal) {
+                        treatList.add(
+                            EventData.TreatmentData.Treatment(
+                                date = b.timestamp,
+                                bolus = b.amount,
+                                carbs = 0.0,
+                                isSMB = false,
+                                isValid = true
+                            )
+                        )
+                    }
+                }
+                for (cItem in carbs) {
+                    if (!cItem.isValid || cItem.timestamp < from6h || cItem.amount <= 0.0) continue
+                    treatList.add(
+                        EventData.TreatmentData.Treatment(
+                            date = cItem.timestamp,
+                            bolus = 0.0,
+                            carbs = cItem.amount,
+                            isSMB = false,
+                            isValid = true
+                        )
+                    )
+                }
+                rxBus.send(
+                    EventMobileToWear(
+                        EventData.TreatmentData(
+                            temps = ArrayList(),
+                            basals = ArrayList(),
+                            boluses = treatList,
+                            predictions = ArrayList()
+                        )
+                    )
+                )
+            }
+            .subscribeOn(Schedulers.io())
+            .subscribe(
+                { aapsLogger.debug(LTag.WEAR, "DataHandlerMobile: sent MDI status & treatments to Wear") },
+                { e -> aapsLogger.warn(LTag.WEAR, "DataHandlerMobile error: ${e.message}") }
+            )
+        )
     }
 
     fun sendTreatments() {
-        aapsLogger.debug(LTag.WEAR, "DataHandlerMobile: sendTreatments called")
+        resendData()
     }
 
     fun onCleanUp() {
         disposable.clear()
     }
 }
+
