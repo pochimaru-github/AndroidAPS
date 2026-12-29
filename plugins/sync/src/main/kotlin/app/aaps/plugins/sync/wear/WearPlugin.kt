@@ -23,8 +23,10 @@ import app.aaps.core.interfaces.rx.events.EventAutosensCalculationFinished
 import app.aaps.core.interfaces.rx.events.EventDismissBolusProgressIfRunning
 import app.aaps.core.interfaces.rx.events.EventLoopUpdateGui
 import app.aaps.core.interfaces.rx.events.EventMobileToWear
+import app.aaps.core.interfaces.rx.events.EventNewBG
 import app.aaps.core.interfaces.rx.events.EventOverviewBolusProgress
 import app.aaps.core.interfaces.rx.events.EventPreferenceChange
+import app.aaps.core.interfaces.rx.events.EventTreatmentChange
 import app.aaps.core.interfaces.rx.events.EventWearUpdateGui
 import app.aaps.core.interfaces.rx.events.EventWearUpdateTiles
 import app.aaps.core.interfaces.rx.weardata.CwfData
@@ -115,6 +117,14 @@ class WearPlugin @Inject constructor(
             .observeOn(aapsSchedulers.io)
             .subscribe({ dataHandlerMobile.resendData() }, fabricPrivacy::logException)
         disposable += rxBus
+            .toObservable(EventNewBG::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({ dataHandlerMobile.resendData() }, fabricPrivacy::logException)
+        disposable += rxBus
+            .toObservable(EventTreatmentChange::class.java)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({ dataHandlerMobile.resendData() }, fabricPrivacy::logException)
+        disposable += rxBus
             .toObservable(EventWearUpdateTiles::class.java)
             .observeOn(aapsSchedulers.io)
             .subscribe({ /* TODO: dataHandlerMobile.sendUserActions() */ }, fabricPrivacy::logException)
@@ -139,6 +149,7 @@ class WearPlugin @Inject constructor(
                 // ) do it here as the data is prepared
                 if (config.AAPSCLIENT && preferences.get(BooleanKey.WearBroadcastData)) broadcastData(it.payload)
             }
+        dataHandlerMobile.resendData()
     }
 
     fun checkCustomWatchfacePreferences() {
