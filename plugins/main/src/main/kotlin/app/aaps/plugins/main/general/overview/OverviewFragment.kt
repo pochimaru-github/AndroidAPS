@@ -3670,8 +3670,13 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     }
                     for (d in spanOptions) {
                         val isSel = (d == statsSpanDays)
+                        val tabLabel = when {
+                            d == 1 -> "24h"
+                            isSel && activeDaysCount < d -> "${activeDaysCount}d/${d}d"
+                            else -> "${d}d"
+                        }
                         navBar.addView(TextView(c).apply {
-                            text = if (d == 1) "24h" else "${d}d"
+                            text = tabLabel
                             textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD)
                             setTextColor(if (isSel) blueCol else Color.WHITE)
                             gravity = android.view.Gravity.CENTER
@@ -3866,7 +3871,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         addView(android.widget.LinearLayout(c).apply { orientation = android.widget.LinearLayout.HORIZONTAL; addView(r2c1); addView(r2c2) })
                     }
                     val page1 = buildPage(
-                        makeCard("Avg BG", avgDisplay, greenCol, 22f, listOf((if (isMgdl) "mg/dL" else "mmol/L") to subTxt, "($count)$activeDaysBadge" to subTxt)),
+                        makeCard("Avg BG", avgDisplay, greenCol, 22f, listOf((if (isMgdl) "mg/dL" else "mmol/L") to subTxt, "($count)" to subTxt)),
                         makeCard("TIR (${tirLowMgdl.toInt()}-${tirHighMgdl.toInt()})", "${tirPct}%", greenCol, 22f, listOf("High ${highPct}%" to orangeCol, "Low ${lowPct}%" to redCol)),
                         makeCard("CV / SD", if (count > 1) String.format(java.util.Locale.US, "%.1f%%", cvPct) else "--", if (cvPct <= 36.0) greenCol else orangeCol, 21f, listOf(sdDisplay to subTxt, "Target ≤36%" to subTxt)),
                         makeCard("GMI / GRI", if (count > 0) String.format(java.util.Locale.US, "%.1f%%", gmiVal) else "--", Color.WHITE, 21f, listOf("Est. HbA1c" to subTxt, "GRI: $griVal" to (if (griVal <= 20) greenCol else orangeCol)))
@@ -3874,7 +3879,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         val mixCard = android.widget.LinearLayout(c).apply {
                             orientation = android.widget.LinearLayout.VERTICAL; setBackgroundColor(cardBg); setPadding(rh.dpToPx(8), rh.dpToPx(5), rh.dpToPx(8), rh.dpToPx(5))
                             layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = rh.dpToPx(2); marginEnd = rh.dpToPx(2) }
-                            addView(TextView(c).apply { text = "Insulin Mix (U/d)$activeDaysBadge"; textSize = 13.5f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
+                            addView(TextView(c).apply { text = "Insulin Mix (U/d)"; textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(Color.WHITE) })
                             for ((mName, mVal, mCol) in listOf(
                                 Triple("Ultra-Rapid", avgUltraDay, Color.parseColor("#4FC3F7")),
                                 Triple("Rapid", avgRapidDay, Color.parseColor("#81D4FA")),
@@ -3888,7 +3893,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         }
                         val page2 = buildPage(
                             mixCard,
-                            makeCard("Avg Carb / Bolus", "${avgCarbsDay.toInt()}g", Color.parseColor("#FF7043"), 21f, listOf("per day$activeDaysBadge" to subTxt, "💉 ${decimalFormatter.to1Decimal(avgBolusDay)} U/d" to blueCol)),
+                            makeCard("Avg Carb / Bolus", "${avgCarbsDay.toInt()}g", Color.parseColor("#FF7043"), 21f, listOf("per day" to subTxt, "💉 ${decimalFormatter.to1Decimal(avgBolusDay)} U/d" to blueCol)),
                             makeCard("Highs / Lows", "${highCnt + lowCnt}", orangeCol, 22f, listOf("High: $highCnt" to orangeCol, "Low: $lowCnt" to redCol)),
                             makeCard("TIR Streak", streakStr, greenCol, 21f, listOf("In Range" to subTxt, "Continuous" to subTxt))
                         )
@@ -4036,11 +4041,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 canvas.drawText(labelTxt, px, h - rh.dpToPx(4), lblPaint)
                             }
 
-                            val activeDaysCount = readings.map {
-                                val cCal = java.util.Calendar.getInstance().apply { timeInMillis = it.timestamp }
-                                cCal.get(java.util.Calendar.YEAR) * 1000 + cCal.get(java.util.Calendar.DAY_OF_YEAR)
-                            }.distinct().size
-
                             if (readings.isEmpty()) {
                                 val emptyPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                                     color = subTxt; textSize = rh.dpToPx(12).toFloat(); textAlign = android.graphics.Paint.Align.CENTER
@@ -4048,11 +4048,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                                 val midTirY = yOf((tirHighMgdl + tirLowMgdl) / 2.0)
                                 val centerY = midTirY - (emptyPaint.ascent() + emptyPaint.descent()) / 2f
                                 canvas.drawText("No CGM data for this period", padL + cw / 2f, centerY, emptyPaint)
-                            } else if (days > 1 && activeDaysCount < days) {
-                                val warnPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = orangeCol; textSize = rh.dpToPx(9.5f).toFloat(); textAlign = android.graphics.Paint.Align.RIGHT; isFakeBoldText = true
-                                }
-                                canvas.drawText("Partial data (${activeDaysCount}d / ${days}d)", w - rh.dpToPx(2), padT + rh.dpToPx(11), warnPaint)
                             }
 
                             if (days == 1) {
