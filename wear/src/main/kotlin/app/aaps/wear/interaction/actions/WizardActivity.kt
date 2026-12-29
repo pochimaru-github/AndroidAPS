@@ -41,10 +41,10 @@ class WizardActivity : ViewSelectorActivity() {
         private val increment2 = preferences.get(IntKey.OverviewCarbsButtonIncrement2).toDouble()
         private val stepValues = listOf(1.0, increment1, increment2)
 
-        override fun instantiateItem(container: ViewGroup, position: Int): View = when (position) {
-            0                  -> createCarbsInputPage()
-            1 if hasPercentage -> createPercentageInputPage()
-            else               -> createConfirmPage(container)
+        override fun instantiateItem(container: ViewGroup, position: Int): View = when {
+            position == 0                  -> createCarbsInputPage()
+            position == 1 && hasPercentage -> createPercentageInputPage()
+            else                           -> createConfirmPage(container)
         }
 
         private fun createCarbsInputPage(): View {
