@@ -1242,22 +1242,37 @@ class WizardDialog : DaggerDialogFragment() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = rh.dpToPx(4) }
             }
-            val scrollView = android.widget.HorizontalScrollView(requireContext()).apply {
-                isHorizontalScrollBarEnabled = false
+            val chipsContainer = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             }
-            val chipRow = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
+            val customSiteEt = android.widget.EditText(requireContext()).apply {
+                hint = "Custom..."
+                setTextColor(android.graphics.Color.WHITE)
+                setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
+                textSize = 12.5f
+                isSingleLine = true
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4))
+                layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(120), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = rh.dpToPx(6)
+                }
             }
             val chipViews = LinkedHashMap<String, android.widget.TextView>()
+            var isUpdatingSiteUi = false
             fun updateChipStyles() {
+                val customTxt = customSiteEt.text?.toString()?.trim() ?: ""
+                val isCustomActive = customTxt.isNotEmpty() && selectedBolusSite == customTxt
                 for ((siteKey, tv) in chipViews) {
                     val actualKey = if (siteKey == "None") "" else siteKey
-                    val isSel = (selectedBolusSite == actualKey)
+                    val isSel = if (siteKey == "None") {
+                        selectedBolusSite.isEmpty() && !isCustomActive
+                    } else {
+                        !isCustomActive && (selectedBolusSite == actualKey)
+                    }
                     val isRec = (siteKey == nextRecommended)
                     tv.setTextColor(if (isSel) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
                     tv.background = android.graphics.drawable.GradientDrawable().apply {
@@ -1269,30 +1284,106 @@ class WizardDialog : DaggerDialogFragment() {
                         cornerRadius = rh.dpToPx(14).toFloat()
                     }
                 }
+                customSiteEt.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isCustomActive) android.graphics.Color.argb(55, 41, 182, 246) else android.graphics.Color.parseColor("#1E242B"))
+                    setStroke(
+                        rh.dpToPx(if (isCustomActive) 2 else 1),
+                        if (isCustomActive) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#38444D")
+                    )
+                    cornerRadius = rh.dpToPx(14).toFloat()
+                }
             }
+
+            customSiteEt.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (isUpdatingSiteUi) return
+                    val typed = s?.toString()?.trim() ?: ""
+                    if (typed.isNotEmpty()) {
+                        selectedBolusSite = typed
+                    } else if (selectedBolusSite !in allSites) {
+                        selectedBolusSite = ""
+                    }
+                    updateChipStyles()
+                }
+            })
+
+            val allChipWidgets = ArrayList<View>()
             for (siteName in allSites) {
                 val chip = android.widget.TextView(requireContext()).apply {
                     text = if (siteName == nextRecommended) "★$siteName" else siteName
                     textSize = 12f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = android.view.Gravity.CENTER
-                    setPadding(rh.dpToPx(10), rh.dpToPx(5), rh.dpToPx(10), rh.dpToPx(5))
+                    setPadding(rh.dpToPx(10), rh.dpToPx(6), rh.dpToPx(10), rh.dpToPx(6))
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { marginEnd = rh.dpToPx(6) }
                     setOnClickListener {
+                        isUpdatingSiteUi = true
+                        customSiteEt.setText("")
+                        isUpdatingSiteUi = false
                         selectedBolusSite = if (siteName == "None") "" else siteName
                         updateChipStyles()
                     }
                 }
                 chipViews[siteName] = chip
-                chipRow.addView(chip)
+                allChipWidgets.add(chip)
+                if (siteName == "None") {
+                    allChipWidgets.add(customSiteEt)
+                }
             }
+
+            fun layoutWrappedChips(availWidthPx: Int) {
+                chipsContainer.removeAllViews()
+                val maxW = if (availWidthPx > rh.dpToPx(100)) availWidthPx else (resources.displayMetrics.widthPixels - rh.dpToPx(48))
+                var curRow = android.widget.LinearLayout(requireContext()).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = rh.dpToPx(6) }
+                }
+                var curRowW = 0
+                for (w in allChipWidgets) {
+                    (w.parent as? ViewGroup)?.removeView(w)
+                    w.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                    val itemW = w.measuredWidth + rh.dpToPx(6)
+                    if (curRow.childCount > 0 && curRowW + itemW > maxW) {
+                        chipsContainer.addView(curRow)
+                        curRow = android.widget.LinearLayout(requireContext()).apply {
+                            orientation = android.widget.LinearLayout.HORIZONTAL
+                            gravity = android.view.Gravity.CENTER_VERTICAL
+                            layoutParams = android.widget.LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { bottomMargin = rh.dpToPx(6) }
+                        }
+                        curRowW = 0
+                    }
+                    curRow.addView(w)
+                    curRowW += itemW
+                }
+                if (curRow.childCount > 0) {
+                    chipsContainer.addView(curRow)
+                }
+            }
+
             updateChipStyles()
-            scrollView.addView(chipRow)
+            layoutWrappedChips(0)
             section.addView(infoTv)
-            section.addView(scrollView)
+            section.addView(chipsContainer)
+            section.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    if (section.width > 0) {
+                        section.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                        layoutWrappedChips(section.width - section.paddingLeft - section.paddingRight)
+                    }
+                }
+            })
             binding.mdiHybridPanel.addView(section)
             siteSectionContainer = section
         }
