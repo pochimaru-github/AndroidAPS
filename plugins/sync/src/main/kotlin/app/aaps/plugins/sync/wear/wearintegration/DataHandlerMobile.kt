@@ -7,7 +7,6 @@ import app.aaps.core.data.model.GlucoseUnit
 import app.aaps.core.data.plugin.PluginType
 import app.aaps.core.interfaces.aps.Loop
 import app.aaps.core.interfaces.configuration.Config
-import app.aaps.core.interfaces.configuration.Constants
 import app.aaps.core.interfaces.db.PersistenceLayer
 import app.aaps.core.interfaces.iob.IobCobCalculator
 import app.aaps.core.interfaces.logging.AAPSLogger
@@ -72,10 +71,12 @@ class DataHandlerMobile @Inject constructor(
                 val now = System.currentTimeMillis()
                 val units = profileFunction.getUnits()
                 val isMgdl = (units == GlucoseUnit.MGDL)
-                val highMgdl = sp.getFloat("tir_high_mgdl", 180f).toDouble().coerceIn(120.0, 350.0)
-                val lowMgdl = sp.getFloat("tir_low_mgdl", 70f).toDouble().coerceIn(40.0, 120.0)
-                val highDisp = if (isMgdl) highMgdl else highMgdl * Constants.MGDL_TO_MMOLL
-                val lowDisp = if (isMgdl) lowMgdl else lowMgdl * Constants.MGDL_TO_MMOLL
+                val mgdlToMmoll = 0.0555
+                val mmollToMgdl = 18.0182
+                val highMgdl: Double = sp.getDouble("tir_high_mgdl", 180.0).coerceIn(120.0, 350.0)
+                val lowMgdl: Double = sp.getDouble("tir_low_mgdl", 70.0).coerceIn(40.0, 120.0)
+                val highDisp: Double = if (isMgdl) highMgdl else highMgdl * mgdlToMmoll
+                val lowDisp: Double = if (isMgdl) lowMgdl else lowMgdl * mgdlToMmoll
 
                 // 1. Preferences 送信
                 rxBus.send(
@@ -105,16 +106,16 @@ class DataHandlerMobile @Inject constructor(
                 for (i in bgList.indices) {
                     val r = bgList[i]
                     val prev = if (i > 0) bgList[i - 1] else null
-                    val mgdl = if (isMgdl) r.value else r.value * Constants.MMOLL_TO_MGDL
-                    val dispVal = r.value
+                    val mgdl: Double = if (isMgdl) r.value else r.value * mmollToMgdl
+                    val dispVal: Double = r.value
                     val sgvStr = if (isMgdl) String.format(Locale.US, "%.0f", dispVal) else String.format(Locale.US, "%.1f", dispVal)
-                    val deltaMg = if (prev != null) {
-                        val pMg = if (isMgdl) prev.value else prev.value * Constants.MMOLL_TO_MGDL
+                    val deltaMg: Double? = if (prev != null) {
+                        val pMg: Double = if (isMgdl) prev.value else prev.value * mmollToMgdl
                         mgdl - pMg
                     } else null
                     val deltaStr = if (deltaMg != null) {
-                        val dDisp = if (isMgdl) deltaMg else deltaMg * Constants.MGDL_TO_MMOLL
-                        val sign = if (dDisp >= 0) "+" else ""
+                        val dDisp: Double = if (isMgdl) deltaMg else deltaMg * mgdlToMmoll
+                        val sign = if (dDisp >= 0.0) "+" else ""
                         if (isMgdl) String.format(Locale.US, "%s%.0f", sign, dDisp) else String.format(Locale.US, "%s%.1f", sign, dDisp)
                     } else "--"
                     val col = when {
