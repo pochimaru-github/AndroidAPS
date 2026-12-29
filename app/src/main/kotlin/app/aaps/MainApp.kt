@@ -115,31 +115,35 @@ class MainApp : DaggerApplication() {
     private val scope = CoroutineScope(Dispatchers.Default + Job())
     @Volatile private var topActivity: android.app.Activity? = null
 
-    override fun onCreate() {
-        val crashPrefs = getSharedPreferences("mdi_crash_trap", MODE_PRIVATE)
-        val prevHandler = Thread.getDefaultUncaughtExceptionHandler()
+    private fun installCrashTrap() {
+        val existing = Thread.getDefaultUncaughtExceptionHandler()
+        if (existing != null && existing.javaClass.name.contains("MainApp")) return
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
                 val sw = java.io.StringWriter()
                 throwable.printStackTrace(java.io.PrintWriter(sw))
                 val traceText = sw.toString().take(4000)
-                crashPrefs.edit()
+                getSharedPreferences("mdi_crash_trap", MODE_PRIVATE).edit()
                     .putString("last_crash_trace", traceText)
                     .putLong("last_crash_ts", System.currentTimeMillis())
                     .commit()
-                // WearPlugin が原因の起動ループを防ぐため自動無効化
+                // WearPlugin が原因の起動ループを防ぐため全関連キーを自動無効化
                 val defaultSp = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
                 val edit = defaultSp.edit()
                 for (k in defaultSp.all.keys) {
-                    if (k.contains("Wear", ignoreCase = true) && k.endsWith("Enabled")) {
+                    if (k.contains("Wear", ignoreCase = true)) {
                         edit.putBoolean(k, false)
                     }
                 }
                 edit.commit()
             } catch (_: Throwable) {
             }
-            prevHandler?.uncaughtException(thread, throwable)
+            existing?.uncaughtException(thread, throwable)
         }
+    }
+
+    override fun onCreate() {
+        installCrashTrap()
 
         // Dagger による依存注入 (super.onCreate) より前に FirebaseApp を直接ダミーオプションで確定初期化
         if (FirebaseApp.getApps(this).isEmpty()) {
@@ -207,7 +211,7 @@ class MainApp : DaggerApplication() {
             val crashPrefs = getSharedPreferences("mdi_crash_trap", MODE_PRIVATE)
             val savedTrace = crashPrefs.getString("last_crash_trace", null)
             if (!savedTrace.isNullOrBlank()) {
-                crashPrefs.edit().remove("last_crash_trace").apply()
+                crashPrefs.edit().remove("last_crash_trace").commit()
                 handler.postDelayed({
                     runOnUiThread {
                         val act = topActivity
@@ -223,7 +227,7 @@ class MainApp : DaggerApplication() {
                                 .show()
                         }
                     }
-                }, 1500)
+                }, 2000)
             }
         }
         aapsLogger.debug("Version: " + config.VERSION_NAME)
@@ -265,6 +269,7 @@ class MainApp : DaggerApplication() {
             Widget.updateWidget(this@MainApp, "ScheduleEveryMin")
         }
         handler.postDelayed(refreshWidget, 60000)
+        installCrashTrap()
         config.appInitialized = true
         aapsLogger.debug("doInit end")
     }
