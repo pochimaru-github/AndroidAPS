@@ -26,19 +26,18 @@ class DataLayerListenerServiceMobileHelper @Inject constructor(
     fun startService(context: Context) {
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                // The binder of the service that returns the instance that is created.
-                val binder: DataLayerListenerServiceMobile.LocalBinder = service as DataLayerListenerServiceMobile.LocalBinder
-
-                val dataLayerListenerServiceMobile: DataLayerListenerServiceMobile = binder.getService()
-
-                context.startForegroundService(Intent(context, DataLayerListenerServiceMobile::class.java))
-
-                // This is the key: Without waiting Android Framework to call this method
-                // inside Service.onCreate(), immediately call here to post the notification.
-                dataLayerListenerServiceMobile.startForeground(notificationHolder.notificationID, notificationHolder.notification)
-
-                // Release the connection to prevent leaks.
-                context.unbindService(this)
+                try {
+                    val binder = service as? DataLayerListenerServiceMobile.LocalBinder ?: return
+                    val dataLayerListenerServiceMobile = binder.getService()
+                    context.startForegroundService(Intent(context, DataLayerListenerServiceMobile::class.java))
+                    dataLayerListenerServiceMobile.startForeground(notificationHolder.notificationID, notificationHolder.notification)
+                } catch (_: Throwable) {
+                } finally {
+                    try {
+                        context.unbindService(this)
+                    } catch (_: Throwable) {
+                    }
+                }
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
@@ -47,16 +46,15 @@ class DataLayerListenerServiceMobileHelper @Inject constructor(
 
         try {
             context.bindService(Intent(context, DataLayerListenerServiceMobile::class.java), connection, Context.BIND_AUTO_CREATE)
-        } catch (ignored: RuntimeException) {
-            // This is probably a broadcast receiver context even though we are calling getApplicationContext().
-            // Just call startForegroundService instead since we cannot bind a service to a
-            // broadcast receiver context. The service also have to call startForeground in
-            // this case.
-            context.startForegroundService(Intent(context, DataLayerListenerServiceMobile::class.java))
+        } catch (_: Throwable) {
         }
     }
 
     fun stopService(context: Context) {
-        context.stopService(Intent(context, DataLayerListenerServiceMobile::class.java))
+        try {
+            context.stopService(Intent(context, DataLayerListenerServiceMobile::class.java))
+        } catch (_: Throwable) {
+        }
     }
+
 }
