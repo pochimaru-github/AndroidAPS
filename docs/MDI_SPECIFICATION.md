@@ -21,8 +21,10 @@
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・代表時刻の基準時刻一致（`maxOf`）・単一スレッド直列送信・削除済みデータの送信完全遮断 |
 | `ui/src/.../dialogs/OKDialog.kt` | **共通確認ダイアログ統一**：`showConfirmation` のボタンリソースを OS 標準（`android.R.string.cancel`）から AAPS アプリ内リソース（`R.string.ok` / `R.string.cancel`）へ統一し、全画面の確認ダイアログを CARBS 画面と同じ `CANCEL` / `OK` に統一 |
-| `ui/src/.../widgets/MinutesNumberPicker.kt` | **時間（分）ピッカー拡張**：他画面互換のデフォルト（`displayMinutesOnly = false`）を維持しつつ、フラグ有効時にフォーカス喪失・確定・`+`/`-`操作時も `1h` 形式へ変換せず分単位整数（`DecimalFormat("0")`）で表示する `displayMinutesOnly` オプションを追加 |
+| `ui/src/.../widgets/MinutesNumberPicker.kt` | **時間（分）ピッカー拡張**：他画面互換のデフォルト（`displayMinutesOnly = false`）を維持しつつ、フラグ有効時にフォーカス喪失・確定・`+`/`-`操作時も `1h` 形式へ変換せず分単位整数（`DecimalFormat("0")`）で表示する * **ステータス欄のグレーアウト（`alpha = 0.35f`）対象行**：`displayMinutesOnly` オプションを追加 |
 | `plugins/main/.../dialogs/EditQuickWizardDialog.kt` | **QuickWizard 編集ダイアログ改善**：全数値欄およびテンプレート名欄のタップ全選択・直入力反映、既存テンプレート編集時の `DUPLICATE`（複製）および `DELETE`（確認ダイアログ付き安全削除）機能追加、eCarbs `Time offset` の分単位整数フォーマット固定（`displayMinutesOnly = true` による確定・`+`/`-` 操作時の `1h` 変換防止）、修正割合（`10〜200%`）の確定時範囲外自動リセット（`100%`）＆警告トースト |
+| `settings.gradle` / `.github/workflows/aaps-ci.yml` / `wear/build.gradle.kts` | **Wear OS（スマートウォッチ）ビルド有効化＆署名統一**：`settings.gradle` へ `include ':wear'` を追加し、CI ワークフローで `:app:assembleFullDebug` と同一デバッグ署名・同一バージョン（`3.4.2.6` / `applicationId = "info.nightscout.androidaps"`）にて `:wear:assembleFullDebug` を同時ビルド・成果物アップロード化 |
+| `wear/src/.../di/WearModule.kt` / `TempTargetActivity.kt` / `WizardActivity.kt` | **Wear OS モジュール Kotlin 2.x コンパイル互換修正**：旧 `kotlin.time.Clock` 実験的バインディング削除（`SharedImplModule` 側へ統一）、および未有効化の `when` ガード構文（`2 if ...` / `1 if ...`）を標準 `if` / `when` 分岐へ置換 |
 
 ---
 
@@ -183,6 +185,17 @@ MDI（ペン打ち）運用において使用しないポンプ専用機能や�
   * `b.bgCheck`（`BG CHECK`）、`b.announcement`（`ANNOUNCEMENT`）、`b.question`（`QUESTION`）、`b.siteRotation`（`SITE ROTATION`：注射部位管理を `CALCULATE` / `INSULIN` ダイアログ側へ一本化したため無効化）
 * **ステータス欄のグレーアウト（`alpha = 0.35f`）対象行**：
   * `insulinAge.parent`（`Insulin`：仮想ポンプリザーバー残量）、`cannulaAge.parent`（`Cannula`：カニューレ経過）、`batteryLayout`（`Pump battery`：ポンプ電池残量）の3行は非表示（`View.GONE`）にせず、他ボタンと同じ `alpha = 0.35f` で目立たなく表示する。
+
+---
+
+### ⑧ Wear OS（スマートウォッチ）連携・ビルド仕様（`settings.gradle` / `aaps-ci.yml` / `wear/*`）
+TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-debug.apk`）をインストールし、スマホ側 AAPS と通信（`Wearable DataLayer API`）させるためのビルド・モジュール構成仕様です。
+* **同一署名・同一アプリケーションIDでの同時ビルド**：
+  * `settings.gradle` に `include ':wear'` を登録し、`.github/workflows/aaps-ci.yml` にて `./gradlew :app:assembleFullDebug :wear:assembleFullDebug` を単一ジョブ内で実行することで、スマホ側（`app-full-debug.apk`）と時計側（`wear-full-debug.apk`）を**完全に同一のデバッグ署名キーストアおよび同一 `applicationId`（`info.nightscout.androidaps`）**で生成・アップロードする。
+  * `wear/build.gradle.kts` の旧 `Versions.*` 参照を撤廃し、`minSdk = 26` / `targetSdk = 34` / `versionName = "3.4.2.6"`（`app/build.gradle.kts` と完全一致）へ統一。
+* **Kotlin 2.x コンパイル互換修正**：
+  * `WearModule.kt` 内の旧 `kotlin.time.Clock` 実験的プロバイダ（`NonExistentClass` 原因）を削除し、`SharedImplModule` 提供の標準 `Clock` バインディングへ統一。
+  * `TempTargetActivity.kt` および `WizardActivity.kt` 内の実験的 `when` ガード構文（`2 if !isSingleTarget ->` / `1 if hasPercentage ->`）を標準の `when` / `if` 分岐へ変換。
 
 ---
 
