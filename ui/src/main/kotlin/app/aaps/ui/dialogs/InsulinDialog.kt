@@ -722,20 +722,35 @@ class InsulinDialog : DialogFragmentWithDate() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = rh.dpToPx(10) }
             }
-            val siteScroll = android.widget.HorizontalScrollView(requireContext()).apply {
-                isHorizontalScrollBarEnabled = false
+            val chipsContainer = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-            val siteChipRow = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val customSiteEt = EditText(requireContext()).apply {
+                hint = "Custom..."
+                setTextColor(android.graphics.Color.WHITE)
+                setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
+                textSize = 12.5f
+                isSingleLine = true
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4))
+                layoutParams = LinearLayout.LayoutParams(rh.dpToPx(120), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = rh.dpToPx(6)
+                }
             }
             val chipMap = LinkedHashMap<String, TextView>()
+            var isUpdatingSiteUi = false
             fun refreshSiteChips() {
                 val activeSel = selectedBolusSite
+                val customTxt = customSiteEt.text?.toString()?.trim() ?: ""
+                val isCustomActive = customTxt.isNotEmpty() && activeSel == customTxt
                 for ((siteKey, tv) in chipMap) {
                     val actualKey = if (siteKey == "None") "" else siteKey
-                    val isSel = (activeSel == actualKey)
+                    val isSel = if (siteKey == "None") {
+                        activeSel.isEmpty() && !isCustomActive
+                    } else {
+                        !isCustomActive && (activeSel == actualKey)
+                    }
                     val isRec = (siteKey == nextBolusRec || siteKey == nextBasalRec)
                     tv.setTextColor(if (isSel) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
                     tv.background = android.graphics.drawable.GradientDrawable().apply {
@@ -747,7 +762,34 @@ class InsulinDialog : DialogFragmentWithDate() {
                         cornerRadius = rh.dpToPx(14).toFloat()
                     }
                 }
+                customSiteEt.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isCustomActive) android.graphics.Color.argb(55, 41, 182, 246) else android.graphics.Color.parseColor("#1E242B"))
+                    setStroke(
+                        rh.dpToPx(if (isCustomActive) 2 else 1),
+                        if (isCustomActive) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#38444D")
+                    )
+                    cornerRadius = rh.dpToPx(14).toFloat()
+                }
             }
+
+            customSiteEt.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (isUpdatingSiteUi) return
+                    val typed = s?.toString()?.trim() ?: ""
+                    if (typed.isNotEmpty()) {
+                        selectedBolusSite = typed
+                        selectedBasalSite = typed
+                    } else if (selectedBolusSite !in allSites) {
+                        selectedBolusSite = ""
+                        selectedBasalSite = ""
+                    }
+                    refreshSiteChips()
+                }
+            })
+
+            val allChipWidgets = ArrayList<View>()
             for (siteName in allSites) {
                 val prefix = when (siteName) {
                     nextBolusRec, nextBasalRec -> "★"
@@ -758,11 +800,14 @@ class InsulinDialog : DialogFragmentWithDate() {
                     textSize = 12f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    setPadding(rh.dpToPx(10), rh.dpToPx(5), rh.dpToPx(10), rh.dpToPx(5))
+                    setPadding(rh.dpToPx(10), rh.dpToPx(6), rh.dpToPx(10), rh.dpToPx(6))
                     layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                         marginEnd = rh.dpToPx(6)
                     }
                     setOnClickListener {
+                        isUpdatingSiteUi = true
+                        customSiteEt.setText("")
+                        isUpdatingSiteUi = false
                         val valToSet = if (siteName == "None") "" else siteName
                         selectedBolusSite = valToSet
                         selectedBasalSite = valToSet
@@ -770,13 +815,61 @@ class InsulinDialog : DialogFragmentWithDate() {
                     }
                 }
                 chipMap[siteName] = chip
-                siteChipRow.addView(chip)
+                allChipWidgets.add(chip)
+                if (siteName == "None") {
+                    allChipWidgets.add(customSiteEt)
+                }
             }
+
+            fun layoutWrappedChips(availWidthPx: Int) {
+                chipsContainer.removeAllViews()
+                val maxW = if (availWidthPx > rh.dpToPx(100)) availWidthPx else (resources.displayMetrics.widthPixels - rh.dpToPx(48))
+                var curRow = LinearLayout(requireContext()).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = rh.dpToPx(6) }
+                }
+                var curRowW = 0
+                for (w in allChipWidgets) {
+                    (w.parent as? ViewGroup)?.removeView(w)
+                    w.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                    val itemW = w.measuredWidth + rh.dpToPx(6)
+                    if (curRow.childCount > 0 && curRowW + itemW > maxW) {
+                        chipsContainer.addView(curRow)
+                        curRow = LinearLayout(requireContext()).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { bottomMargin = rh.dpToPx(6) }
+                        }
+                        curRowW = 0
+                    }
+                    curRow.addView(w)
+                    curRowW += itemW
+                }
+                if (curRow.childCount > 0) {
+                    chipsContainer.addView(curRow)
+                }
+            }
+
             refreshSiteChips()
+            layoutWrappedChips(0)
             updateSitePanelFn = { refreshSiteChips() }
-            siteScroll.addView(siteChipRow)
             siteSection.addView(siteHeaderTv)
-            siteSection.addView(siteScroll)
+            siteSection.addView(chipsContainer)
+            siteSection.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    if (siteSection.width > 0) {
+                        siteSection.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                        layoutWrappedChips(siteSection.width - siteSection.paddingLeft - siteSection.paddingRight)
+                    }
+                }
+            })
             rowsParent.addView(siteSection, insertIdx + 5)
         }
 
