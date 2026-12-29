@@ -25,8 +25,8 @@
 | `plugins/main/.../dialogs/EditQuickWizardDialog.kt` | **QuickWizard 編集ダイアログ改善**：全数値欄およびテンプレート名欄のタップ全選択・直入力反映、既存テンプレート編集時の `DUPLICATE`（複製）および `DELETE`（確認ダイアログ付き安全削除）機能追加、eCarbs `Time offset` の分単位整数フォーマット固定（`displayMinutesOnly = true` による確定・`+`/`-` 操作時の `1h` 変換防止）、修正割合（`10〜200%`）の確定時範囲外自動リセット（`100%`）＆警告トースト |
 | `settings.gradle` / `.github/workflows/aaps-ci.yml` / `wear/build.gradle.kts` | **Wear OS（スマートウォッチ）ビルド有効化＆署名統一**：`settings.gradle` へ `include ':wear'` を追加し、CI ワークフローで `:app:assembleFullDebug` と同一デバッグ署名・同一バージョン（`3.4.2.6` / `applicationId = "info.nightscout.androidaps"`）にて `:wear:assembleFullDebug` を同時ビルド・成果物アップロード化 |
 | `wear/src/.../di/WearModule.kt` / `TempTargetActivity.kt` / `WizardActivity.kt` / `EditPlusMinusViewAdapter.kt` | **Wear OS モジュール Kotlin 2.x ＆ ViewBinding コンパイル互換修正**：`wear/build.gradle.kts` への `viewBinding = true` 追加、`EditPlusMinusViewAdapter.root` の `: android.view.View` 型明示、旧 `kotlin.time.Clock` 実験的バインディング削除、および未有効化の `when` ガード構文を標準 `if` / `when` 分岐へ置換 |
-| `plugins/sync/.../wear/WearFragment.kt` / `WearPlugin.kt` / `DataLayerListenerServiceMobileHelper.kt` | **Wear プラグイン有効化時の Android 14 クラッシュ防止修正**：`WearFragment` の `@Singleton` アノテーション削除（再生成時 `IllegalStateException` 防止）、および `DataLayerListenerServiceMobileHelper` の `onServiceConnected` 内 `startForegroundService` / `startForeground` 呼び出しに対する `Throwable` 例外ガード追加（起動ループ防止） |
-| `plugins/sync/.../wear/wearintegration/DataHandlerMobile.kt` | **スマホ側 Wear OS データ送信実装（MDI 連携）**：未実装スタブを置き換え、`Repository`（`app.aaps.core.data.ue.Repository`）から最新血糖値・直近6hグラフ推移・MDI薬理計算（8.0U基準・製剤別ピーク追加型IOB＋Lantus/Tresiba持効型IOB）合算＆内訳・COB・直近6hボーラス/カーボイベントを集計し、`EventMobileToWear` 経由で時計（`:wear`）へ送信 |
+| `plugins/sync/.../wear/WearFragment.kt` / `WearPlugin.kt` / `DataLayerListenerServiceMobileHelper.kt` / `plugins/sync/src/main/AndroidManifest.xml` | **Wear プラグイン有効化時の Android 14 クラッシュ防止＆通信受信・自動プッシュ送信実装**：`WearFragment` の `@Singleton` 削除、`DataLayerListenerServiceMobileHelper` の `onServiceConnected` 内 `Throwable` 例外ガード、`AndroidManifest.xml` への `DataLayerListenerServiceMobile`（`MESSAGE_RECEIVED` / `DATA_CHANGED`）正規登録、および `WearPlugin.onStart()` での起動時・`EventNewBG`・`EventTreatmentChange` 受信時の自動プッシュ送信（`dataHandlerMobile.resendData()`）を追加 |
+| `plugins/sync/.../wear/wearintegration/DataHandlerMobile.kt` | **スマホ側 Wear OS データ送信実装（MDI 連携）**：未実装スタブを置き換え、`PersistenceLayer`（`app.aaps.core.interfaces.db.PersistenceLayer`）から最新血糖値・直近6hグラフ推移・MDI薬理計算（8.0U基準・製剤別ピーク追加型IOB＋Lantus/Tresiba持効型IOB）合算＆内訳・COB・直近6hボーラス/カーボイベントを集計し、`EventMobileToWear` 経由で時計（`:wear`）へ送信 |
 
 ---
 
@@ -202,8 +202,11 @@ TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-
 * **スマホ側 Wear プラグイン有効化時の Android 14 クラッシュ防止**：
   * `WearFragment.kt` の `@Singleton` アノテーションを削除し、タブ切替やライフサイクル再生成時の `Fragment` 再アタッチ例外を防止。
   * `WearPlugin.kt` および `DataLayerListenerServiceMobileHelper.kt`（特に非同期 `onServiceConnected` コールバック内の `startForegroundService` / `startForeground`）に `try-catch (Throwable)` ガードを適用し、Android 14 におけるフォアグラウンドサービス起動制限によるアプリ起動ループクラッシュを防止。
+* **スマホ側 Wear OS 受信窓口登録＆自動プッシュ送信（`AndroidManifest.xml` / `WearPlugin.kt`）**：
+  * `plugins/sync/src/main/AndroidManifest.xml` に `DataLayerListenerServiceMobile`（`com.google.android.gms.wearable.MESSAGE_RECEIVED` / `DATA_CHANGED`）を `<service>` 登録し、時計側からの `Re-sync` 要求を OS 経由で確実に受信可能にする。
+  * `WearPlugin.onStart()` にてプラグイン起動直後の初回送信に加え、新規血糖値受信（`EventNewBG`）および治療記録変更（`EventTreatmentChange`）を購読して `dataHandlerMobile.resendData()` を自動実行し、時計操作なしでも最新値をリアルタイム同期する。
 * **スマホ側 MDI データ送信仕様（`DataHandlerMobile.kt`）**：
-  * 時計側からの `Re-sync` 要求やスマホ側のデータ更新時に、`EventMobileToWear` 経由で `EventData.Preferences`（単位 `mg/dL` 等の設定）、`EventData.GraphData` ＆ `EventData.SingleBg`（直近6時間の血糖推移・トレンド矢印・デルタ）、`EventData.Status`（MDI 薬理計算による追加型＋持効型合計 IOB `iobSum`・内訳 `iobDetail`・`COB`・現在基礎レート）、および `EventData.TreatmentData`（直近6時間のボーラス・カーボ）を非同期（`Schedulers.io()`）で集計・送信する。
+  * `PersistenceLayer`（`app.aaps.core.interfaces.db.PersistenceLayer`）からデータを取得し、`EventMobileToWear` 経由で `EventData.Preferences`（単位 `mg/dL` 等の設定）、`EventData.GraphData` ＆ `EventData.SingleBg`（直近6時間の血糖推移・トレンド矢印・デルタ）、`EventData.Status`（MDI 薬理計算による追加型＋持効型合計 IOB `iobSum`・内訳 `iobDetail`・`COB`・現在基礎レート）、および `EventData.TreatmentData`（直近6時間のボーラス・カーボ）を非同期（`Schedulers.io()`）で集計・送信する。
 
 ---
 
