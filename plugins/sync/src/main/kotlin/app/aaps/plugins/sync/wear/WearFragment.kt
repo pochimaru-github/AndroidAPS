@@ -23,9 +23,7 @@ import app.aaps.plugins.sync.databinding.WearFragmentBinding
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
 import javax.inject.Inject
-import javax.inject.Singleton
 
-@Singleton
 class WearFragment @Inject constructor(
     private val aapsLogger: AAPSLogger,
     private val rh: ResourceHelper,
