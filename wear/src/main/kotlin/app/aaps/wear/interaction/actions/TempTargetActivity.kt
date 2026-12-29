@@ -83,60 +83,61 @@ class TempTargetActivity : ViewSelectorActivity() {
                     )
                 }
             }
-            2 if !isSingleTarget -> {
-                // Page 2: High input page (only if not single target)
-                val frameLayout = FrameLayout(applicationContext).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                }
-                val viewAdapter = EditPlusMinusViewAdapter.getViewAdapter(sp, applicationContext, frameLayout, false)
-                val unit = if (isMGDL) "mg/dl" else "mmol/l"
-                if (isMGDL) {
-                    val initValue = SafeParse.stringToDouble(highRange?.editText?.text.toString(), 101.0)
-                    highRange = PlusMinusEditText(viewAdapter, initValue, 72.0, 180.0, 1.0, DecimalFormat("0"), false, getString(R.string.action_high_unit, unit))
-                } else {
-                    val initValue = SafeParse.stringToDouble(highRange?.editText?.text.toString(), 5.6)
-                    highRange = PlusMinusEditText(viewAdapter, initValue, 4.0, 10.0, 0.1, DecimalFormat("#0.0"), false, getString(R.string.action_high_unit, unit))
-                }
-                viewAdapter.root.apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                }
-            }
             else                 -> {
-                // Page 3 (or 2 if single target): Confirm page
-                LayoutInflater.from(applicationContext).inflate(R.layout.action_confirm_ok, container, false).apply {
-                    val confirmButton = findViewById<ImageView>(R.id.confirmbutton)
-                    confirmButton.setOnClickListener { view ->
-                        // Visual feedback: scale animation
-                        view.animate()
-                            .scaleX(1.2f)
-                            .scaleY(1.2f)
-                            .setDuration(150)
-                            .start()
-
-                        // Haptic feedback
-                        view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
-
-                        val action = ActionTempTargetPreCheck(
-                            ActionTempTargetPreCheck.TempTargetCommand.MANUAL,
-                            isMGDL,
-                            SafeParse.stringToInt(time?.editText?.text.toString()),
-                            SafeParse.stringToDouble(lowRange?.editText?.text.toString()),
-                            if (isSingleTarget) SafeParse.stringToDouble(lowRange?.editText?.text.toString()) else SafeParse.stringToDouble(highRange?.editText?.text.toString())
+                if (position == 2 && !isSingleTarget) {
+                    // Page 2: High input page (only if not single target)
+                    val frameLayout = FrameLayout(applicationContext).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
                         )
-                        rxBus.send(EventWearToMobile(action))
-                        showToast(this@TempTargetActivity, R.string.action_tempt_confirmation)
-                        finishAffinity()
                     }
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
+                    val viewAdapter = EditPlusMinusViewAdapter.getViewAdapter(sp, applicationContext, frameLayout, false)
+                    val unit = if (isMGDL) "mg/dl" else "mmol/l"
+                    if (isMGDL) {
+                        val initValue = SafeParse.stringToDouble(highRange?.editText?.text.toString(), 101.0)
+                        highRange = PlusMinusEditText(viewAdapter, initValue, 72.0, 180.0, 1.0, DecimalFormat("0"), false, getString(R.string.action_high_unit, unit))
+                    } else {
+                        val initValue = SafeParse.stringToDouble(highRange?.editText?.text.toString(), 5.6)
+                        highRange = PlusMinusEditText(viewAdapter, initValue, 4.0, 10.0, 0.1, DecimalFormat("#0.0"), false, getString(R.string.action_high_unit, unit))
+                    }
+                    viewAdapter.root.apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                } else {
+                    // Page 3 (or 2 if single target): Confirm page
+                    LayoutInflater.from(applicationContext).inflate(R.layout.action_confirm_ok, container, false).apply {
+                        val confirmButton = findViewById<ImageView>(R.id.confirmbutton)
+                        confirmButton.setOnClickListener { view ->
+                            // Visual feedback: scale animation
+                            view.animate()
+                                .scaleX(1.2f)
+                                .scaleY(1.2f)
+                                .setDuration(150)
+                                .start()
+
+                            // Haptic feedback
+                            view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+
+                            val action = ActionTempTargetPreCheck(
+                                ActionTempTargetPreCheck.TempTargetCommand.MANUAL,
+                                isMGDL,
+                                SafeParse.stringToInt(time?.editText?.text.toString()),
+                                SafeParse.stringToDouble(lowRange?.editText?.text.toString()),
+                                if (isSingleTarget) SafeParse.stringToDouble(lowRange?.editText?.text.toString()) else SafeParse.stringToDouble(highRange?.editText?.text.toString())
+                            )
+                            rxBus.send(EventWearToMobile(action))
+                            showToast(this@TempTargetActivity, R.string.action_tempt_confirmation)
+                            finishAffinity()
+                        }
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    }
                 }
             }
         }
