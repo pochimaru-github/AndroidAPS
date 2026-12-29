@@ -732,11 +732,10 @@ class InsulinDialog : DialogFragmentWithDate() {
                 setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
                 textSize = 12.5f
                 isSingleLine = true
+                maxLines = 1
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4))
-                layoutParams = LinearLayout.LayoutParams(rh.dpToPx(120), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = rh.dpToPx(6)
-                }
+                setPadding(rh.dpToPx(10), rh.dpToPx(5), rh.dpToPx(10), rh.dpToPx(5))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
             val chipMap = LinkedHashMap<String, TextView>()
             var isUpdatingSiteUi = false
@@ -789,20 +788,27 @@ class InsulinDialog : DialogFragmentWithDate() {
                 }
             })
 
-            val allChipWidgets = ArrayList<View>()
-            for (siteName in allSites) {
+            fun buildSiteChip(siteName: String, isGridCell: Boolean): TextView {
                 val prefix = when (siteName) {
                     nextBolusRec, nextBasalRec -> "★"
                     else -> ""
                 }
-                val chip = TextView(requireContext()).apply {
+                return TextView(requireContext()).apply {
                     text = "$prefix$siteName"
-                    textSize = 12f
+                    textSize = 11.5f
+                    isSingleLine = true
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     gravity = Gravity.CENTER
-                    setPadding(rh.dpToPx(10), rh.dpToPx(6), rh.dpToPx(10), rh.dpToPx(6))
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        marginEnd = rh.dpToPx(6)
+                    setPadding(rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6))
+                    layoutParams = if (isGridCell) {
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    } else {
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            setPadding(rh.dpToPx(14), rh.dpToPx(6), rh.dpToPx(14), rh.dpToPx(6))
+                            marginEnd = rh.dpToPx(6)
+                        }
                     }
                     setOnClickListener {
                         isUpdatingSiteUi = true
@@ -813,63 +819,49 @@ class InsulinDialog : DialogFragmentWithDate() {
                         selectedBasalSite = valToSet
                         refreshSiteChips()
                     }
-                }
-                chipMap[siteName] = chip
-                allChipWidgets.add(chip)
-                if (siteName == "None") {
-                    allChipWidgets.add(customSiteEt)
-                }
+                }.also { chipMap[siteName] = it }
             }
 
-            fun layoutWrappedChips(availWidthPx: Int) {
-                chipsContainer.removeAllViews()
-                val maxW = if (availWidthPx > rh.dpToPx(100)) availWidthPx else (resources.displayMetrics.widthPixels - rh.dpToPx(48))
-                var curRow = LinearLayout(requireContext()).apply {
+            val gridRows = listOf(
+                listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR"),
+                listOf("Arm L", "Arm R", "Buttock L", "Buttock R"),
+                listOf("Flank L", "Flank R", "Thigh L", "Thigh R")
+            )
+            for (rowSites in gridRows) {
+                val rowLl = LinearLayout(requireContext()).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = rh.dpToPx(6) }
+                    ).apply { bottomMargin = rh.dpToPx(5) }
                 }
-                var curRowW = 0
-                for (w in allChipWidgets) {
-                    (w.parent as? ViewGroup)?.removeView(w)
-                    w.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                    val itemW = w.measuredWidth + rh.dpToPx(6)
-                    if (curRow.childCount > 0 && curRowW + itemW > maxW) {
-                        chipsContainer.addView(curRow)
-                        curRow = LinearLayout(requireContext()).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            layoutParams = LinearLayout.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
-                            ).apply { bottomMargin = rh.dpToPx(6) }
-                        }
-                        curRowW = 0
+                rowSites.forEachIndexed { colIdx, siteName ->
+                    val chip = buildSiteChip(siteName, isGridCell = true)
+                    if (colIdx < rowSites.lastIndex) {
+                        (chip.layoutParams as LinearLayout.LayoutParams).marginEnd = rh.dpToPx(5)
                     }
-                    curRow.addView(w)
-                    curRowW += itemW
+                    rowLl.addView(chip)
                 }
-                if (curRow.childCount > 0) {
-                    chipsContainer.addView(curRow)
-                }
+                chipsContainer.addView(rowLl)
             }
 
+            val bottomRow = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = rh.dpToPx(4) }
+                addView(buildSiteChip("None", isGridCell = false))
+                addView(customSiteEt)
+            }
+            chipsContainer.addView(bottomRow)
+
             refreshSiteChips()
-            layoutWrappedChips(0)
             updateSitePanelFn = { refreshSiteChips() }
             siteSection.addView(siteHeaderTv)
             siteSection.addView(chipsContainer)
-            siteSection.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-                override fun onGlobalLayout() {
-                    if (siteSection.width > 0) {
-                        siteSection.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        layoutWrappedChips(siteSection.width - siteSection.paddingLeft - siteSection.paddingRight)
-                    }
-                }
-            })
             rowsParent.addView(siteSection, insertIdx + 5)
         }
 
