@@ -24,7 +24,9 @@
 | `ui/src/.../widgets/MinutesNumberPicker.kt` | **時間（分）ピッカー拡張**：他画面互換のデフォルト（`displayMinutesOnly = false`）を維持しつつ、フラグ有効時にフォーカス喪失・確定・`+`/`-`操作時も `1h` 形式へ変換せず分単位整数（`DecimalFormat("0")`）で表示する * **ステータス欄のグレーアウト（`alpha = 0.35f`）対象行**：`displayMinutesOnly` オプションを追加 |
 | `plugins/main/.../dialogs/EditQuickWizardDialog.kt` | **QuickWizard 編集ダイアログ改善**：全数値欄およびテンプレート名欄のタップ全選択・直入力反映、既存テンプレート編集時の `DUPLICATE`（複製）および `DELETE`（確認ダイアログ付き安全削除）機能追加、eCarbs `Time offset` の分単位整数フォーマット固定（`displayMinutesOnly = true` による確定・`+`/`-` 操作時の `1h` 変換防止）、修正割合（`10〜200%`）の確定時範囲外自動リセット（`100%`）＆警告トースト |
 | `settings.gradle` / `.github/workflows/aaps-ci.yml` / `wear/build.gradle.kts` | **Wear OS（スマートウォッチ）ビルド有効化＆署名統一**：`settings.gradle` へ `include ':wear'` を追加し、CI ワークフローで `:app:assembleFullDebug` と同一デバッグ署名・同一バージョン（`3.4.2.6` / `applicationId = "info.nightscout.androidaps"`）にて `:wear:assembleFullDebug` を同時ビルド・成果物アップロード化 |
-| `wear/src/.../di/WearModule.kt` / `TempTargetActivity.kt` / `WizardActivity.kt` | **Wear OS モジュール Kotlin 2.x コンパイル互換修正**：旧 `kotlin.time.Clock` 実験的バインディング削除（`SharedImplModule` 側へ統一）、および未有効化の `when` ガード構文（`2 if ...` / `1 if ...`）を標準 `if` / `when` 分岐へ置換 |
+| `wear/src/.../di/WearModule.kt` / `TempTargetActivity.kt` / `WizardActivity.kt` / `EditPlusMinusViewAdapter.kt` | **Wear OS モジュール Kotlin 2.x ＆ ViewBinding コンパイル互換修正**：`wear/build.gradle.kts` への `viewBinding = true` 追加、`EditPlusMinusViewAdapter.root` の `: android.view.View` 型明示、旧 `kotlin.time.Clock` 実験的バインディング削除、および未有効化の `when` ガード構文を標準 `if` / `when` 分岐へ置換 |
+| `plugins/sync/.../wear/WearFragment.kt` / `WearPlugin.kt` / `DataLayerListenerServiceMobileHelper.kt` | **Wear プラグイン有効化時の Android 14 クラッシュ防止修正**：`WearFragment` の `@Singleton` アノテーション削除（再生成時 `IllegalStateException` 防止）、および `DataLayerListenerServiceMobileHelper` の `onServiceConnected` 内 `startForegroundService` / `startForeground` 呼び出しに対する `Throwable` 例外ガード追加（起動ループ防止） |
+
 
 ---
 
@@ -193,9 +195,13 @@ TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-
 * **同一署名・同一アプリケーションIDでの同時ビルド**：
   * `settings.gradle` に `include ':wear'` を登録し、`.github/workflows/aaps-ci.yml` にて `./gradlew :app:assembleFullDebug :wear:assembleFullDebug` を単一ジョブ内で実行することで、スマホ側（`app-full-debug.apk`）と時計側（`wear-full-debug.apk`）を**完全に同一のデバッグ署名キーストアおよび同一 `applicationId`（`info.nightscout.androidaps`）**で生成・アップロードする。
   * `wear/build.gradle.kts` の旧 `Versions.*` 参照を撤廃し、`minSdk = 26` / `targetSdk = 34` / `versionName = "3.4.2.6"`（`app/build.gradle.kts` と完全一致）へ統一。
-* **Kotlin 2.x コンパイル互換修正**：
+* **Kotlin 2.x ＆ ViewBinding コンパイル互換修正**：
+  * `wear/build.gradle.kts` の `buildFeatures` に `viewBinding = true` を追加し、`EditPlusMinusViewAdapter.kt` の `root` プロパティへ `: android.view.View` 型を明示指定。
   * `WearModule.kt` 内の旧 `kotlin.time.Clock` 実験的プロバイダ（`NonExistentClass` 原因）を削除し、`SharedImplModule` 提供の標準 `Clock` バインディングへ統一。
   * `TempTargetActivity.kt` および `WizardActivity.kt` 内の実験的 `when` ガード構文（`2 if !isSingleTarget ->` / `1 if hasPercentage ->`）を標準の `when` / `if` 分岐へ変換。
+* **スマホ側 Wear プラグイン有効化時の Android 14 クラッシュ防止**：
+  * `WearFragment.kt` の `@Singleton` アノテーションを削除し、タブ切替やライフサイクル再生成時の `Fragment` 再アタッチ例外を防止。
+  * `WearPlugin.kt` および `DataLayerListenerServiceMobileHelper.kt`（特に非同期 `onServiceConnected` コールバック内の `startForegroundService` / `startForeground`）に `try-catch (Throwable)` ガードを適用し、Android 14 におけるフォアグラウンドサービス起動制限によるアプリ起動ループクラッシュを防止。
 
 ---
 
