@@ -113,6 +113,7 @@ class MainApp : DaggerApplication() {
     private var handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
     private lateinit var refreshWidget: Runnable
     private val scope = CoroutineScope(Dispatchers.Default + Job())
+    @Volatile private var topActivity: android.app.Activity? = null
 
     override fun onCreate() {
         val crashPrefs = getSharedPreferences("mdi_crash_trap", MODE_PRIVATE)
@@ -192,6 +193,15 @@ class MainApp : DaggerApplication() {
         }
         disposable += compatDBHelper.dbChangeDisposable()
         registerActivityLifecycleCallbacks(activityMonitor)
+        registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) { topActivity = a }
+            override fun onActivityStarted(a: android.app.Activity) { topActivity = a }
+            override fun onActivityResumed(a: android.app.Activity) { topActivity = a }
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivityStopped(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) { if (topActivity === a) topActivity = null }
+        })
         runOnUiThread {
             themeSwitcherPlugin.setThemeMode()
             val crashPrefs = getSharedPreferences("mdi_crash_trap", MODE_PRIVATE)
@@ -200,7 +210,7 @@ class MainApp : DaggerApplication() {
                 crashPrefs.edit().remove("last_crash_trace").apply()
                 handler.postDelayed({
                     runOnUiThread {
-                        val act = activityMonitor.currentActivity
+                        val act = topActivity
                         if (act != null && !act.isFinishing) {
                             androidx.appcompat.app.AlertDialog.Builder(act)
                                 .setTitle("Crash Report (Auto-Recovered)")
