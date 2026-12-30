@@ -136,16 +136,29 @@ class LoopStatusActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                marginStart = 44
+                marginEnd = 44
+                bottomMargin = 6
+            }
+        }
+        val btnBg = {
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.parseColor("#263238"))
+                cornerRadius = 20f
+                setStroke(1, Color.parseColor("#455A64"))
+            }
         }
         val syncBtn = Button(this).apply {
-            text = "Sync"
-            textSize = 10.5f
-            setPadding(8, 0, 8, 0)
+            text = "SYNC"
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            background = btnBg()
+            setPadding(4, 0, 4, 0)
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, 44, 1f).apply {
-                marginEnd = 4
+            layoutParams = LinearLayout.LayoutParams(0, 36, 1f).apply {
+                marginEnd = 6
             }
             setOnClickListener {
                 ageTv.text = "Syncing..."
@@ -157,13 +170,15 @@ class LoopStatusActivity : AppCompatActivity() {
             }
         }
         val menuBtn = Button(this).apply {
-            text = "Menu"
-            textSize = 10.5f
-            setPadding(8, 0, 8, 0)
+            text = "MENU"
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            background = btnBg()
+            setPadding(4, 0, 4, 0)
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, 44, 1f).apply {
-                marginStart = 4
+            layoutParams = LinearLayout.LayoutParams(0, 36, 1f).apply {
+                marginStart = 6
             }
             setOnClickListener {
                 startActivity(
@@ -171,6 +186,7 @@ class LoopStatusActivity : AppCompatActivity() {
                 )
             }
         }
+
         btnRow.addView(syncBtn)
         btnRow.addView(menuBtn)
 
