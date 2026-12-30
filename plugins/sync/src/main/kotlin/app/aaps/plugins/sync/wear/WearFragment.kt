@@ -93,12 +93,11 @@ class WearFragment : DaggerFragment() {
             } else {
                 "No custom watchface loaded.\nUsing built-in AAPS Wear UI."
             }
-            AlertDialog.Builder(ctx)
+            AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Custom Watchface Info")
                 .setMessage(msg)
                 .setPositiveButton("OK", null)
                 .show()
-        }
 
         // 5. MORE WATCHFACES (id: more_custom)
         binding.moreCustom.setOnClickListener {
