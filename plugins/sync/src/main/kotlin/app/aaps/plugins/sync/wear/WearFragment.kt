@@ -26,6 +26,7 @@ import app.aaps.core.interfaces.rx.weardata.EventData
 import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 import app.aaps.core.keys.interfaces.Preferences
 import app.aaps.plugins.sync.databinding.WearFragmentBinding
+import app.aaps.plugins.sync.wear.wearintegration.DataHandlerMobile
 import dagger.android.support.DaggerFragment
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
@@ -40,6 +41,7 @@ class WearFragment : DaggerFragment() {
     @Inject lateinit var aapsSchedulers: AapsSchedulers
     @Inject lateinit var fabricPrivacy: FabricPrivacy
     @Inject lateinit var wearPlugin: WearPlugin
+    @Inject lateinit var dataHandlerMobile: DataHandlerMobile
 
     private var _binding: WearFragmentBinding? = null
     private val binding get() = _binding!!
@@ -66,13 +68,13 @@ class WearFragment : DaggerFragment() {
 
         // 1. RESEND ALL DATA
         findBtn("resend_data")?.setOnClickListener {
-            wearPlugin.forceResendData()
+            dataHandlerMobile.resendData()
             Toast.makeText(ctx, "Sending data to Wear...", Toast.LENGTH_SHORT).show()
         }
 
         // 2. OPEN SETTINGS ON WEAR
         findBtn("open_settings")?.setOnClickListener {
-            rxBus.send(EventMobileToWear(EventData.ActionOpenSettings()))
+            rxBus.send(EventMobileToWear(EventData.OpenSettings()))
             Toast.makeText(ctx, "Sent Open Settings to Wear", Toast.LENGTH_SHORT).show()
         }
 
