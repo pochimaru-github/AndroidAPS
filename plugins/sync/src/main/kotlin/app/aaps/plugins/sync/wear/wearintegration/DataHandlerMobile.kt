@@ -99,7 +99,7 @@ class DataHandlerMobile @Inject constructor(
                 sendToWear(
                     EventData.Preferences(
                         timeStamp = now,
-                        wearControl = false,
+                        wearControl = true,
                         unitsMgdl = isMgdl,
                         bolusPercentage = 100,
                         maxCarbs = 150,
