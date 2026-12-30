@@ -1,4 +1,4 @@
-# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/28最終確定版）
+# AndroidAPS MDIカスタマイズ 完全仕様書＆ファイル構成リファレンス（2026/12/30最終確定版）
 
 ## 1. 全体コンセプトとファイルマップ
 本カスタマイズは、インスリンポンプではなく**ペン型注入器による複数回注射（MDI：Multiple Daily Injections）**を運用するユーザー向けに、AndroidAPS（AAPS）のUI・薬理計算・グラフ表示・Nightscout / xDrip+ 同期を最適化したものです。
@@ -25,7 +25,7 @@
 | `plugins/main/.../dialogs/EditQuickWizardDialog.kt` | **QuickWizard 編集ダイアログ改善**：全数値欄およびテンプレート名欄のタップ全選択・直入力反映、既存テンプレート編集時の `DUPLICATE`（複製）および `DELETE`（確認ダイアログ付き安全削除）機能追加、eCarbs `Time offset` の分単位整数フォーマット固定（`displayMinutesOnly = true` による確定・`+`/`-` 操作時の `1h` 変換防止）、修正割合（`10〜200%`）の確定時範囲外自動リセット（`100%`）＆警告トースト |
 | `settings.gradle` / `.github/workflows/aaps-ci.yml` / `wear/build.gradle.kts` | **Wear OS（スマートウォッチ）ビルド有効化＆固定署名キー永続化**：`settings.gradle` へ `include ':wear'` を追加し、CI ワークフローで `actions/cache@v4` により固定 `debug.keystore` を永続キャッシュ化したうえ、`:app:assembleFullDebug` と `:wear:assembleFullDebug` を完全同一署名・同一バージョン（`3.4.2.6` / `applicationId = "info.nightscout.androidaps"`）で同時ビルド・アップロード化（アンインストール不要の上書き更新対応） |
 | `wear/src/.../di/WearModule.kt` / `TempTargetActivity.kt` / `WizardActivity.kt` / `EditPlusMinusViewAdapter.kt` | **Wear OS モジュール Kotlin 2.x ＆ ViewBinding コンパイル互換修正**：`wear/build.gradle.kts` への `viewBinding = true` 追加、`EditPlusMinusViewAdapter.root` の `: android.view.View` 型明示、旧 `kotlin.time.Clock` 実験的バインディング削除、および未有効化の `when` ガード構文を標準 `if` / `when` 分岐へ置換 |
-| `plugins/sync/.../wear/WearFragment.kt` / `WearPlugin.kt` / `DataLayerListenerServiceMobileHelper.kt` / `plugins/sync/src/main/AndroidManifest.xml` | **Wear プラグイン有効化時の Android 14 クラッシュ防止＆ノード検出・受信・自動プッシュ送信実装**：`WearFragment` の `@Singleton` 削除、`DataLayerListenerServiceMobileHelper` の `onServiceConnected` 内 `Throwable` 例外ガード、`AndroidManifest.xml` への `DataLayerListenerServiceMobile`（`MESSAGE_RECEIVED` / `DATA_CHANGED` / `CAPABILITY_CHANGED`、`pathPrefix="/"`）正規登録、および `WearPlugin.onStart()` での `Wearable.getNodeClient(context).connectedNodes` 接続ノード定期検出（15秒間隔＆即時取得）・起動時・`EventNewBG`・`EventTreatmentChange` 受信時の自動プッシュ送信（`dataHandlerMobile.resendData()`）を追加 |
+| `plugins/sync/.../wear/WearFragment.kt` / `WearPlugin.kt` / `DataLayerListenerServiceMobileHelper.kt` / `plugins/sync/src/main/AndroidManifest.xml` | **Wear プラグイン有効化時の Android 14 クラッシュ防止・UIボタン実装＆ノード検出・自動プッシュ送信**：`WearFragment` の `@Singleton` 削除＆`DaggerFragment` 化、`onViewCreated` での全6ボタン（`RESEND ALL DATA` / `OPEN SETTINGS ON WEAR` / `LOAD WATCHFACE` / `INFOS WATCHFACE` / `MORE WATCHFACES` / `EXPORT TEMPLATE`）クリック処理実装、`updateGui()` での接続時計名・CWF表示整形、`DataLayerListenerServiceMobileHelper` の `onServiceConnected` 内 `Throwable` 例外ガード、`AndroidManifest.xml` への `DataLayerListenerServiceMobile` 正規登録、および `WearPlugin.onStart()` での `Wearable.getNodeClient(context).connectedNodes` 定期検出・起動時・`EventNewBG`・`EventTreatmentChange` 受信時の自動プッシュ送信を追加 |
 | `plugins/sync/.../wear/wearintegration/DataHandlerMobile.kt` | **スマホ側 Wear OS データ送信実装（MDI 連携）**：未実装スタブを置き換え、`PersistenceLayer`（`app.aaps.core.interfaces.db.PersistenceLayer`）から最新血糖値・直近6hグラフ推移・MDI薬理計算（8.0U基準・製剤別ピーク追加型IOB＋Lantus/Tresiba持効型IOB）合算＆内訳・COB・直近6hボーラス/カーボイベントを集計し、`EventMobileToWear` 経由で時計（`:wear`）へ送信 |
 
 ---
@@ -199,8 +199,9 @@ TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-
   * `wear/build.gradle.kts` の `buildFeatures` に `viewBinding = true` を追加し、`EditPlusMinusViewAdapter.kt` の `root` プロパティへ `: android.view.View` 型を明示指定。
   * `WearModule.kt` 内の旧 `kotlin.time.Clock` 実験的プロバイダ（`NonExistentClass` 原因）を削除し、`SharedImplModule` 提供の標準 `Clock` バインディングへ統一。
   * `TempTargetActivity.kt` および `WizardActivity.kt` 内の実験的 `when` ガード構文（`2 if !isSingleTarget ->` / `1 if hasPercentage ->`）を標準の `when` / `if` 分岐へ変換。
-* **スマホ側 Wear プラグイン有効化時の Android 14 クラッシュ防止**：
-  * `WearFragment.kt` の `@Singleton` アノテーションを削除し、タブ切替やライフサイクル再生成時の `Fragment` 再アタッチ例外を防止。
+* **スマホ側 Wear プラグイン有効化時の Android 14 クラッシュ防止＆`WEAR` タブ UI 実装**：
+  * `WearFragment.kt` の `@Singleton` アノテーションを削除して `DaggerFragment`（引数なしデフォルトコンストラクタ）へ変更し、タブ切替やライフサイクル再生成時の `Fragment$InstantiationException` / 再アタッチ例外を防止。
+  * `WearFragment.onViewCreated()` に全6ボタンの操作ハンドラを実装（`RESEND ALL DATA`：`dataHandlerMobile.resendData()` 実行、`OPEN SETTINGS ON WEAR`：`EventData.OpenSettings(timeStamp = System.currentTimeMillis())` 送信、`LOAD WATCHFACE`：`ACTION_OPEN_DOCUMENT` ファイルピッカー起動、`INFOS WATCHFACE`：メタデータ確認ダイアログ表示、`MORE WATCHFACES`：外部ブラウザ起動、`EXPORT TEMPLATE`：`EventWearUpdateGui(exportFile = true)` 送信）し、`updateGui()` にて接続時計名（`Connected: <デバイス名>` / `(No Watch Connected)`）および `Custom Watchface: Default` 表記を整形。
   * `WearPlugin.kt` および `DataLayerListenerServiceMobileHelper.kt`（特に非同期 `onServiceConnected` コールバック内の `startForegroundService` / `startForeground`）に `try-catch (Throwable)` ガードを適用し、Android 14 におけるフォアグラウンドサービス起動制限によるアプリ起動ループクラッシュを防止。
 * **スマホ側 Wear OS 接続ノード検出・受信窓口登録＆自動プッシュ送信（`AndroidManifest.xml` / `WearPlugin.kt`）**：
   * `plugins/sync/src/main/AndroidManifest.xml` に `DataLayerListenerServiceMobile`（`com.google.android.gms.wearable.MESSAGE_RECEIVED` / `DATA_CHANGED` / `CAPABILITY_CHANGED`、`pathPrefix="/"`）を `<service>` 登録し、時計側からの `Re-sync` 要求を OS 経由で確実に受信可能にする。
