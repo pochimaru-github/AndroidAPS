@@ -83,6 +83,20 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name="app.aaps.ui.widget.MdiHomeWidgetProvider"
+            android:enabled="true"
+            android:exported="true"
+            android:label="AAPS MDI">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.aaps.ACTION_UPDATE_MDI_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mdi_home_widget_info" />
+        </receiver>
+
     </application>
 </manifest>
 
