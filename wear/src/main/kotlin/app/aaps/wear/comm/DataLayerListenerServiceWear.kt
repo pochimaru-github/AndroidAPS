@@ -211,12 +211,19 @@ class DataLayerListenerServiceWear : WearableListenerService() {
     private var transcriptionNodeId: String? = null
 
     private fun updateTranscriptionCapability() {
-        val capabilityInfo: CapabilityInfo = Tasks.await(
-            capabilityClient.getCapability(PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE)
-        )
-        aapsLogger.debug(LTag.WEAR, "Nodes: ${capabilityInfo.nodes.joinToString(", ") { it.displayName + "(" + it.id + ")" }}")
-        pickBestNodeId(capabilityInfo.nodes)?.let { transcriptionNodeId = it }
-        aapsLogger.debug(LTag.WEAR, "Selected node: $transcriptionNodeId")
+        try {
+            val capabilityInfo: CapabilityInfo = Tasks.await(
+                capabilityClient.getCapability(PHONE_CAPABILITY, CapabilityClient.FILTER_REACHABLE)
+            )
+            pickBestNodeId(capabilityInfo.nodes)?.let { transcriptionNodeId = it }
+            if (transcriptionNodeId == null) {
+                val connected = Tasks.await(Wearable.getNodeClient(this).connectedNodes)
+                transcriptionNodeId = connected.firstOrNull { it.isNearby }?.id ?: connected.firstOrNull()?.id
+            }
+            aapsLogger.debug(LTag.WEAR, "Selected node: $transcriptionNodeId")
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.WEAR, "updateTranscriptionCapability error: ${e.message}")
+        }
     }
 
     // Find a nearby node or pick one arbitrarily
