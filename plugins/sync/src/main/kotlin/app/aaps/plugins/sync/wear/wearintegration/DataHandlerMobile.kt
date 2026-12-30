@@ -381,6 +381,19 @@ class DataHandlerMobile @Inject constructor(
                         cob = cobVal
                     )
                 }
+
+                // 6. スマホホーム画面ウィジェット用スナップショット保存＆即時更新
+                saveWidgetSnapshotAndNotify(
+                    now = now,
+                    latest = latestEntry,
+                    iobSum = iobSumStr,
+                    iobDetail = iobDetailStr,
+                    cob = cobStr,
+                    highVal = highDisp,
+                    lowVal = lowDisp,
+                    points = graphEntries,
+                    treatments = treatList
+                )
             }
             .subscribeOn(Schedulers.io())
             .subscribe(
@@ -388,6 +401,60 @@ class DataHandlerMobile @Inject constructor(
                 { e -> aapsLogger.warn(LTag.WEAR, "DataHandlerMobile error: ${e.message}") }
             )
         )
+    }
+
+    private fun saveWidgetSnapshotAndNotify(
+        now: Long,
+        latest: EventData.SingleBg?,
+        iobSum: String,
+        iobDetail: String,
+        cob: String,
+        highVal: Double,
+        lowVal: Double,
+        points: List<EventData.SingleBg>,
+        treatments: List<EventData.TreatmentData.Treatment>
+    ) {
+        try {
+            val ptsArr = org.json.JSONArray()
+            for (p in points) {
+                ptsArr.put(org.json.JSONObject().apply {
+                    put("t", p.timeStamp)
+                    put("v", p.sgv)
+                    put("c", p.color)
+                })
+            }
+            val trArr = org.json.JSONArray()
+            for (t in treatments) {
+                trArr.put(org.json.JSONObject().apply {
+                    put("t", t.date)
+                    put("b", t.bolus)
+                    put("c", t.carbs)
+                })
+            }
+            context.getSharedPreferences("mdi_home_widget_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putLong("updated_at", now)
+                .putString("sgv", latest?.sgvString ?: "---")
+                .putString("arrow", latest?.slopeArrow ?: "→")
+                .putString("delta", latest?.delta ?: "--")
+                .putInt("color", latest?.color ?: Color.WHITE)
+                .putLong("bg_ts", latest?.timeStamp ?: 0L)
+                .putString("iob_sum", iobSum)
+                .putString("iob_detail", iobDetail)
+                .putString("cob", cob)
+                .putFloat("high", highVal.toFloat())
+                .putFloat("low", lowVal.toFloat())
+                .putString("points_json", ptsArr.toString())
+                .putString("treats_json", trArr.toString())
+                .apply()
+
+            val intent = android.content.Intent("app.aaps.ACTION_UPDATE_MDI_WIDGET").apply {
+                setPackage(context.packageName)
+            }
+            context.sendBroadcast(intent)
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.WEAR, "saveWidgetSnapshotAndNotify failed: ${e.message}")
+        }
     }
 
     fun sendTreatments() {
@@ -398,4 +465,3 @@ class DataHandlerMobile @Inject constructor(
         disposable.clear()
     }
 }
-
