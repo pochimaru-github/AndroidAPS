@@ -64,6 +64,23 @@ class DataHandlerMobile @Inject constructor(
         sendStatus()
     }
 
+    private fun sendToWear(eventData: EventData) {
+        rxBus.send(EventMobileToWear(eventData))
+        try {
+            val rxPath = context.getString(app.aaps.core.interfaces.R.string.path_rx_bridge)
+            val payloadBytes = eventData.serialize().toByteArray()
+            val nodes = com.google.android.gms.tasks.Tasks.await(
+                com.google.android.gms.wearable.Wearable.getNodeClient(context).connectedNodes
+            )
+            for (node in nodes) {
+                com.google.android.gms.wearable.Wearable.getMessageClient(context)
+                    .sendMessage(node.id, rxPath, payloadBytes)
+            }
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.WEAR, "Direct sendToWear failed: ${e.message}")
+        }
+    }
+
     fun sendStatus() {
         aapsLogger.debug(LTag.WEAR, "DataHandlerMobile: sendStatus called")
         disposable.add(
@@ -79,20 +96,18 @@ class DataHandlerMobile @Inject constructor(
                 val lowDisp: Double = if (isMgdl) lowMgdl else lowMgdl * mgdlToMmoll
 
                 // 1. Preferences 送信
-                rxBus.send(
-                    EventMobileToWear(
-                        EventData.Preferences(
-                            timeStamp = now,
-                            wearControl = false,
-                            unitsMgdl = isMgdl,
-                            bolusPercentage = 100,
-                            maxCarbs = 150,
-                            maxBolus = 20.0,
-                            insulinButtonIncrement1 = 0.5,
-                            insulinButtonIncrement2 = 1.0,
-                            carbsButtonIncrement1 = 5,
-                            carbsButtonIncrement2 = 10
-                        )
+                sendToWear(
+                    EventData.Preferences(
+                        timeStamp = now,
+                        wearControl = false,
+                        unitsMgdl = isMgdl,
+                        bolusPercentage = 100,
+                        maxCarbs = 150,
+                        maxBolus = 20.0,
+                        insulinButtonIncrement1 = 0.5,
+                        insulinButtonIncrement2 = 1.0,
+                        carbsButtonIncrement1 = 5,
+                        carbsButtonIncrement2 = 10
                     )
                 )
 
@@ -158,11 +173,11 @@ class DataHandlerMobile @Inject constructor(
                         )
                     )
                 }
-
                 if (graphEntries.isNotEmpty()) {
-                    rxBus.send(EventMobileToWear(EventData.GraphData(graphEntries)))
-                    rxBus.send(EventMobileToWear(graphEntries.last()))
+                    sendToWear(EventData.GraphData(graphEntries))
+                    sendToWear(graphEntries.last())
                 }
+
                 // 3. MDI IOB（追加型・持効型）＆ COB ＆ Status 送信
                 val from48h = now - 48 * 3600_000L
                 val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(from48h, now, true)
@@ -218,27 +233,25 @@ class DataHandlerMobile @Inject constructor(
                 val cobStr = "${decimalFormatter.to0Decimal(cobVal)}g"
                 val basalStr = "${decimalFormatter.to2Decimal(curBasal)}U/h"
 
-                rxBus.send(
-                    EventMobileToWear(
-                        EventData.Status(
-                            dataset = 1,
-                            externalStatus = "MDI Mode",
-                            iobSum = iobSumStr,
-                            iobDetail = iobDetailStr,
-                            cob = cobStr,
-                            currentBasal = basalStr,
-                            battery = "--",
-                            rigBattery = "--",
-                            openApsStatus = -1L,
-                            bgi = "--",
-                            batteryLevel = 100,
-                            patientName = "",
-                            tempTarget = "",
-                            tempTargetLevel = 0,
-                            reservoirString = "MDI",
-                            reservoir = 0.0,
-                            reservoirLevel = 100
-                        )
+                sendToWear(
+                    EventData.Status(
+                        dataset = 1,
+                        externalStatus = "MDI Mode",
+                        iobSum = iobSumStr,
+                        iobDetail = iobDetailStr,
+                        cob = cobStr,
+                        currentBasal = basalStr,
+                        battery = "--",
+                        rigBattery = "--",
+                        openApsStatus = -1L,
+                        bgi = "--",
+                        batteryLevel = 100,
+                        patientName = "",
+                        tempTarget = "",
+                        tempTargetLevel = 0,
+                        reservoirString = "MDI",
+                        reservoir = 0.0,
+                        reservoirLevel = 100
                     )
                 )
 
@@ -272,14 +285,12 @@ class DataHandlerMobile @Inject constructor(
                         )
                     )
                 }
-                rxBus.send(
-                    EventMobileToWear(
-                        EventData.TreatmentData(
-                            temps = ArrayList(),
-                            basals = ArrayList(),
-                            boluses = treatList,
-                            predictions = ArrayList()
-                        )
+                sendToWear(
+                    EventData.TreatmentData(
+                        temps = ArrayList(),
+                        basals = ArrayList(),
+                        boluses = treatList,
+                        predictions = ArrayList()
                     )
                 )
             }
