@@ -100,6 +100,11 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
     override fun onMessageReceived(messageEvent: MessageEvent) {
         super.onMessageReceived(messageEvent)
 
+        if (messageEvent.path == "/aaps_wear_screenshot") {
+            saveWearScreenshotToGallery(messageEvent.data)
+            return
+        }
+
         if (wearPlugin.isEnabled()) {
             when (messageEvent.path) {
                 rxPath          -> {
@@ -114,6 +119,40 @@ class DataLayerListenerServiceMobile : WearableListenerService() {
                     rxBus.send(command.also { it.sourceNodeId = messageEvent.sourceNodeId })
                 }
             }
+        }
+    }
+
+    private fun saveWearScreenshotToGallery(pngBytes: ByteArray) {
+        try {
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+                .format(java.util.Date())
+            val fileName = "AAPS_Wear_$stamp.png"
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(
+                    android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                    "${android.os.Environment.DIRECTORY_PICTURES}/AAPS_Wear"
+                )
+            }
+            val uri = contentResolver.insert(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                values
+            )
+            if (uri != null) {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(pngBytes)
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    android.widget.Toast.makeText(
+                        applicationContext,
+                        "Wear screenshot saved: Pictures/AAPS_Wear/$fileName",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.WEAR, "Failed to save Wear screenshot: ${e.message}")
         }
     }
 
