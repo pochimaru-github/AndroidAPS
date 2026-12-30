@@ -137,8 +137,8 @@ class LoopStatusActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginStart = 44
-                marginEnd = 44
+                marginStart = 36
+                marginEnd = 36
                 bottomMargin = 6
             }
         }
@@ -151,14 +151,14 @@ class LoopStatusActivity : AppCompatActivity() {
         }
         val syncBtn = Button(this).apply {
             text = "SYNC"
-            textSize = 10f
+            textSize = 9.5f
             setTextColor(Color.WHITE)
             background = btnBg()
-            setPadding(4, 0, 4, 0)
+            setPadding(2, 0, 2, 0)
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, 36, 1f).apply {
-                marginEnd = 6
+            layoutParams = LinearLayout.LayoutParams(0, 34, 1f).apply {
+                marginEnd = 4
             }
             setOnClickListener {
                 ageTv.text = "Syncing..."
@@ -169,16 +169,32 @@ class LoopStatusActivity : AppCompatActivity() {
                 )
             }
         }
-        val menuBtn = Button(this).apply {
-            text = "MENU"
-            textSize = 10f
-            setTextColor(Color.WHITE)
+        val shotBtn = Button(this).apply {
+            text = "SHOT"
+            textSize = 9.5f
+            setTextColor(Color.parseColor("#81D4FA"))
             background = btnBg()
-            setPadding(4, 0, 4, 0)
+            setPadding(2, 0, 2, 0)
             minHeight = 0
             minimumHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, 36, 1f).apply {
-                marginStart = 6
+            layoutParams = LinearLayout.LayoutParams(0, 34, 1f).apply {
+                marginStart = 2
+                marginEnd = 2
+            }
+            setOnClickListener {
+                captureAndSendScreenshot(root)
+            }
+        }
+        val menuBtn = Button(this).apply {
+            text = "MENU"
+            textSize = 9.5f
+            setTextColor(Color.WHITE)
+            background = btnBg()
+            setPadding(2, 0, 2, 0)
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, 34, 1f).apply {
+                marginStart = 4
             }
             setOnClickListener {
                 startActivity(
@@ -188,6 +204,7 @@ class LoopStatusActivity : AppCompatActivity() {
         }
 
         btnRow.addView(syncBtn)
+        btnRow.addView(shotBtn)
         btnRow.addView(menuBtn)
 
         root.addView(bgTv)
@@ -225,6 +242,45 @@ class LoopStatusActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         disposable.clear()
+    }
+
+    private fun captureAndSendScreenshot(targetView: View) {
+        try {
+            if (targetView.width <= 0 || targetView.height <= 0) return
+            val bmp = android.graphics.Bitmap.createBitmap(
+                targetView.width,
+                targetView.height,
+                android.graphics.Bitmap.Config.ARGB_8888
+            )
+            val canvas = Canvas(bmp)
+            targetView.draw(canvas)
+            val baos = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 95, baos)
+            val pngBytes = baos.toByteArray()
+            bmp.recycle()
+
+            ageTv.text = "Sending shot..."
+            Thread {
+                try {
+                    val nodes = com.google.android.gms.tasks.Tasks.await(
+                        com.google.android.gms.wearable.Wearable.getNodeClient(this).connectedNodes
+                    )
+                    for (node in nodes) {
+                        com.google.android.gms.wearable.Wearable.getMessageClient(this)
+                            .sendMessage(node.id, "/aaps_wear_screenshot", pngBytes)
+                    }
+                    runOnUiThread {
+                        ageTv.text = "Shot sent!"
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        ageTv.text = "Shot failed"
+                    }
+                }
+            }.start()
+        } catch (e: Exception) {
+            ageTv.text = "Shot error"
+        }
     }
 
     private fun refreshUi() {
@@ -281,8 +337,8 @@ class LoopStatusActivity : AppCompatActivity() {
             val h = height.toFloat()
             if (w <= 20f || h <= 20f) return
 
-            val padL = 34f
-            val padR = 10f
+            val padL = 46f
+            val padR = 14f
             val padT = 10f
             val padB = 14f
             val plotW = w - padL - padR
@@ -318,13 +374,13 @@ class LoopStatusActivity : AppCompatActivity() {
             canvas.drawLine(padL, yLow, w - padR, yLow, rangePaint)
             canvas.drawText(
                 String.format(Locale.US, "%.0f", highVal),
-                2f,
+                12f,
                 yHigh + 6f,
                 labelPaint
             )
             canvas.drawText(
                 String.format(Locale.US, "%.0f", lowVal),
-                2f,
+                12f,
                 yLow + 6f,
                 labelPaint
             )
