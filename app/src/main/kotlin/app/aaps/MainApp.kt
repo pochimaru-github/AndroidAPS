@@ -267,6 +267,7 @@ class MainApp : DaggerApplication() {
         refreshWidget = Runnable {
             handler.postDelayed(refreshWidget, 60000)
             Widget.updateWidget(this@MainApp, "ScheduleEveryMin")
+            app.aaps.ui.widget.MdiHomeWidgetProvider.requestUpdate(this@MainApp)
         }
         handler.postDelayed(refreshWidget, 60000)
         installCrashTrap()
