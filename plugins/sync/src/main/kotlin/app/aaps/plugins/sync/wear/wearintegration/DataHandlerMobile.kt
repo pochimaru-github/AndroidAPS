@@ -81,6 +81,71 @@ class DataHandlerMobile @Inject constructor(
         }
     }
 
+    private fun sendGlucoDataBroadcast(
+        timestamp: Long,
+        bgMgdl: Double,
+        deltaMgdl: Double,
+        directionName: String,
+        totalIob: Double,
+        bolusIob: Double,
+        basalIob: Double,
+        cob: Double
+    ) {
+        try {
+            val statusJson = org.json.JSONObject().apply {
+                put("timestamp", timestamp)
+                put("bg", bgMgdl)
+                put("delta", deltaMgdl)
+                put("direction", directionName)
+                put("iob", totalIob)
+                put("bolusIob", bolusIob)
+                put("basalIob", basalIob)
+                put("cob", cob)
+                put("source", "AndroidAPS-MDI")
+            }.toString()
+
+            val aapsIntent = android.content.Intent(
+                "info.nightscout.androidaps.status"
+            ).apply {
+                putExtra("status", statusJson)
+                putExtra("iob", totalIob)
+                putExtra("cob", cob)
+                putExtra("bg", bgMgdl)
+                putExtra("delta", deltaMgdl)
+                putExtra("direction", directionName)
+                putExtra("timestamp", timestamp)
+                addFlags(android.content.Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            }
+            context.sendBroadcast(aapsIntent)
+            context.sendBroadcast(
+                android.content.Intent(aapsIntent)
+                    .setPackage("de.michelinside.glucodatahandler")
+            )
+
+            val xdripIntent = android.content.Intent(
+                "com.eveningoutpost.dexdrip.BgEstimate"
+            ).apply {
+                putExtra("com.eveningoutpost.dexdrip.Extras.BgEstimate", bgMgdl)
+                putExtra(
+                    "com.eveningoutpost.dexdrip.Extras.BgSlopeName",
+                    directionName
+                )
+                putExtra("com.eveningoutpost.dexdrip.Extras.Time", timestamp)
+                addFlags(android.content.Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+            }
+            context.sendBroadcast(xdripIntent)
+            context.sendBroadcast(
+                android.content.Intent(xdripIntent)
+                    .setPackage("de.michelinside.glucodatahandler")
+            )
+        } catch (e: Exception) {
+            aapsLogger.warn(
+                LTag.WEAR,
+                "GlucoDataHandler broadcast failed: ${e.message}"
+            )
+        }
+    }
+
     fun sendStatus() {
         aapsLogger.debug(LTag.WEAR, "DataHandlerMobile: sendStatus called")
         disposable.add(
@@ -293,6 +358,27 @@ class DataHandlerMobile @Inject constructor(
                         predictions = ArrayList()
                     )
                 )
+
+                // 5. GlucoDataHandler へ最新血糖値・MDI IOB・COB を直接送信
+                val latestEntry = graphEntries.lastOrNull()
+                val latestRaw = bgList.lastOrNull()
+                if (latestEntry != null && latestRaw != null) {
+                    val latestMgdl = if (isMgdl) {
+                        latestRaw.value
+                    } else {
+                        latestRaw.value * mmollToMgdl
+                    }
+                    sendGlucoDataBroadcast(
+                        timestamp = latestRaw.timestamp,
+                        bgMgdl = latestMgdl,
+                        deltaMgdl = latestEntry.deltaMgdl ?: 0.0,
+                        directionName = latestRaw.trendArrow.name,
+                        totalIob = totalIob,
+                        bolusIob = bolusIob,
+                        basalIob = basalIob,
+                        cob = cobVal
+                    )
+                }
             }
             .subscribeOn(Schedulers.io())
             .subscribe(
