@@ -1,0 +1,250 @@
+package app.aaps.ui.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.widget.ImageView
+import android.widget.RemoteViews
+import app.aaps.MainActivity
+import org.json.JSONArray
+import java.util.Locale
+
+class MdiHomeWidgetProvider : AppWidgetProvider() {
+
+    companion object {
+        const val ACTION_UPDATE = "app.aaps.ACTION_UPDATE_MDI_WIDGET"
+
+        fun requestUpdate(context: Context) {
+            val intent = Intent(ACTION_UPDATE).apply {
+                setPackage(context.packageName)
+            }
+            context.sendBroadcast(intent)
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_UPDATE || intent.action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, MdiHomeWidgetProvider::class.java))
+            if (ids.isNotEmpty()) {
+                onUpdate(context, mgr, ids)
+            }
+        }
+    }
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        for (appWidgetId in appWidgetIds) {
+            val opts = appWidgetManager.getAppWidgetOptions(appWidgetId)
+            val minW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320).coerceAtLeast(220)
+            val minH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 150).coerceAtLeast(110)
+            val density = context.resources.displayMetrics.density
+            val pxW = (minW * density).toInt().coerceIn(400, 1200)
+            val pxH = (minH * density).toInt().coerceIn(220, 800)
+
+            val bmp = renderWidgetBitmap(context, pxW, pxH)
+            val views = RemoteViews(context.packageName, android.R.layout.activity_list_item)
+            views.setImageViewBitmap(android.R.id.icon, bmp)
+            views.setViewVisibility(android.R.id.text1, android.view.View.GONE)
+
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pi = PendingIntent.getActivity(
+                context,
+                appWidgetId,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(android.R.id.icon, pi)
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+    }
+    private fun renderWidgetBitmap(context: Context, widthPx: Int, heightPx: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
+
+        val prefs = context.getSharedPreferences("mdi_home_widget_prefs", Context.MODE_PRIVATE)
+        val sgv = prefs.getString("sgv", "---") ?: "---"
+        val arrow = prefs.getString("arrow", "→") ?: "→"
+        val delta = prefs.getString("delta", "--") ?: "--"
+        val bgColor = prefs.getInt("color", Color.WHITE)
+        val bgTs = prefs.getLong("bg_ts", 0L)
+        val iobSum = prefs.getString("iob_sum", "--") ?: "--"
+        val iobDetail = prefs.getString("iob_detail", "") ?: ""
+        val cob = prefs.getString("cob", "--") ?: "--"
+        val highVal = prefs.getFloat("high", 180f).toDouble()
+        val lowVal = prefs.getFloat("low", 70f).toDouble()
+        val ptsJson = prefs.getString("points_json", "[]") ?: "[]"
+        val trJson = prefs.getString("treats_json", "[]") ?: "[]"
+
+        // カード背景（半透明ダーク＋角丸）
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E6141920")
+            style = Paint.Style.FILL
+        }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#303846")
+            strokeWidth = 2f
+            style = Paint.Style.STROKE
+        }
+        val rect = RectF(2f, 2f, w - 2f, h - 2f)
+        canvas.drawRoundRect(rect, 28f, 28f, cardPaint)
+        canvas.drawRoundRect(rect, 28f, 28f, borderPaint)
+
+        val headerH = (h * 0.34f).coerceIn(58f, 110f)
+        val pad = 20f
+
+        // 左上：血糖値・矢印・デルタ・経過時間
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = bgColor
+            textSize = (headerH * 0.56f).coerceIn(30f, 56f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val bgMainText = "$sgv $arrow"
+        canvas.drawText(bgMainText, pad, headerH * 0.62f, bgPaint)
+        val bgMainW = bgPaint.measureText(bgMainText)
+
+        val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#9AA5B1")
+            textSize = (headerH * 0.27f).coerceIn(16f, 26f)
+        }
+        val ageText = if (bgTs > 0L) {
+            val mins = ((System.currentTimeMillis() - bgTs) / 60_000L).coerceAtLeast(0L)
+            "($delta)  ${mins}m"
+        } else {
+            "($delta)"
+        }
+        canvas.drawText(ageText, pad + bgMainW + 12f, headerH * 0.58f, subPaint)
+
+        // 右上：IOB（合計＋内訳）と COB
+        val iobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#29B6F6")
+            textSize = (headerH * 0.30f).coerceIn(18f, 30f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.RIGHT
+        }
+        val cobPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#FFA726")
+            textSize = (headerH * 0.30f).coerceIn(18f, 30f)
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.RIGHT
+        }
+        val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#8899A6")
+            textSize = (headerH * 0.21f).coerceIn(13f, 20f)
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("COB: $cob", w - pad, headerH * 0.44f, cobPaint)
+        val cobW = cobPaint.measureText("COB: $cob")
+        canvas.drawText("IOB: $iobSum", w - pad - cobW - 18f, headerH * 0.44f, iobPaint)
+        if (iobDetail.isNotBlank()) {
+            canvas.drawText(iobDetail, w - pad, headerH * 0.78f, detailPaint)
+        }
+
+        // 下段：直近6時間血糖推移グラフ
+        val gLeft = 48f
+        val gRight = w - 18f
+        val gTop = headerH + 6f
+        val gBottom = h - 18f
+        val gW = (gRight - gLeft).coerceAtLeast(40f)
+        val gH = (gBottom - gTop).coerceAtLeast(30f)
+
+        val now = System.currentTimeMillis()
+        val spanMs = 6 * 3600_000L
+        val startT = now - spanMs
+
+        val ptsArr = JSONArray(ptsJson)
+        var maxPt = highVal * 1.15
+        var minPt = lowVal * 0.75
+        for (i in 0 until ptsArr.length()) {
+            val v = ptsArr.getJSONObject(i).optDouble("v", 100.0)
+            if (v > maxPt) maxPt = v + 10.0
+            if (v < minPt) minPt = (v - 10.0).coerceAtLeast(30.0)
+        }
+        val spanY = (maxPt - minPt).coerceAtLeast(10.0)
+
+        fun toX(ts: Long): Float =
+            gLeft + ((ts - startT).toFloat() / spanMs.toFloat()).coerceIn(0f, 1f) * gW
+
+        fun toY(v: Double): Float =
+            gTop + (1f - ((v - minPt) / spanY).toFloat().coerceIn(0f, 1f)) * gH
+
+        val rangePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#38444D")
+            strokeWidth = 2f
+            style = Paint.Style.STROKE
+            pathEffect = DashPathEffect(floatArrayOf(8f, 8f), 0f)
+        }
+        val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#788896")
+            textSize = 18f
+            textAlign = Paint.Align.RIGHT
+        }
+        val yHigh = toY(highVal)
+        val yLow = toY(lowVal)
+        canvas.drawLine(gLeft, yHigh, gRight, yHigh, rangePaint)
+        canvas.drawLine(gLeft, yLow, gRight, yLow, rangePaint)
+        canvas.drawText(String.format(Locale.US, "%.0f", highVal), gLeft - 6f, yHigh + 6f, axisPaint)
+        canvas.drawText(String.format(Locale.US, "%.0f", lowVal), gLeft - 6f, yLow + 6f, axisPaint)
+
+        if (ptsArr.length() == 0) {
+            axisPaint.textAlign = Paint.Align.CENTER
+            canvas.drawText("Open AAPS to sync graph (6h)", gLeft + gW / 2f, (yHigh + yLow) / 2f + 6f, axisPaint)
+            return bmp
+        }
+
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#4FC3F7")
+            strokeWidth = 3.5f
+            style = Paint.Style.STROKE
+        }
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        val path = Path()
+        for (i in 0 until ptsArr.length()) {
+            val obj = ptsArr.getJSONObject(i)
+            val x = toX(obj.optLong("t"))
+            val y = toY(obj.optDouble("v"))
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        canvas.drawPath(path, linePaint)
+
+        for (i in 0 until ptsArr.length()) {
+            val obj = ptsArr.getJSONObject(i)
+            dotPaint.color = obj.optInt("c", Color.WHITE)
+            canvas.drawCircle(toX(obj.optLong("t")), toY(obj.optDouble("v")), 4f, dotPaint)
+        }
+
+        // ボーラス（青丸）・カーボ（緑丸）マーカー
+        val trArr = JSONArray(trJson)
+        for (i in 0 until trArr.length()) {
+            val obj = trArr.getJSONObject(i)
+            val tx = toX(obj.optLong("t"))
+            if (obj.optDouble("b", 0.0) > 0.0) {
+                dotPaint.color = Color.parseColor("#29B6F6")
+                canvas.drawCircle(tx, gBottom - 4f, 5.5f, dotPaint)
+            }
+            if (obj.optDouble("c", 0.0) > 0.0) {
+                dotPaint.color = Color.parseColor("#66BB6A")
+                canvas.drawCircle(tx, gTop + 6f, 5.5f, dotPaint)
+            }
+        }
+
+        return bmp
+    }
+}
