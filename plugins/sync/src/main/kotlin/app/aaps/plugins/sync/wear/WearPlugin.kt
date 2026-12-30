@@ -75,8 +75,33 @@ class WearPlugin @Inject constructor(
     var connectedDevice = "---"
     var savedCustomWatchface: CwfData? = null
 
+    private fun refreshConnectedWatchNode() {
+        try {
+            com.google.android.gms.wearable.Wearable.getNodeClient(context).connectedNodes
+                .addOnSuccessListener { nodes ->
+                    val watchName = nodes.firstOrNull()?.displayName ?: "---"
+                    if (connectedDevice != watchName) {
+                        connectedDevice = watchName
+                        rxBus.send(EventWearUpdateGui())
+                        if (watchName != "---") {
+                            dataHandlerMobile.resendData()
+                        }
+                    }
+                }
+                .addOnFailureListener { e ->
+                    aapsLogger.warn(LTag.WEAR, "NodeClient failed: ${e.message}")
+                }
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.WEAR, "Wearable NodeClient error: ${e.message}")
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        refreshConnectedWatchNode()
+        disposable += io.reactivex.rxjava3.core.Observable.interval(15, java.util.concurrent.TimeUnit.SECONDS)
+            .observeOn(aapsSchedulers.io)
+            .subscribe({ refreshConnectedWatchNode() }, fabricPrivacy::logException)
         try {
             dataLayerListenerServiceMobileHelper.startService(context)
         } catch (e: Exception) {
