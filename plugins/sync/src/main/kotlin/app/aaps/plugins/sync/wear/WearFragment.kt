@@ -98,6 +98,7 @@ class WearFragment : DaggerFragment() {
                 .setMessage(msg)
                 .setPositiveButton("OK", null)
                 .show()
+        }
 
         // 5. MORE WATCHFACES (id: more_custom)
         binding.moreCustom.setOnClickListener {
