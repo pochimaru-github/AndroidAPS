@@ -74,7 +74,7 @@ class WearFragment : DaggerFragment() {
 
         // 2. OPEN SETTINGS ON WEAR
         findBtn("open_settings")?.setOnClickListener {
-            rxBus.send(EventMobileToWear(EventData.OpenSettings()))
+            rxBus.send(EventMobileToWear(EventData.OpenSettings(timeStamp = System.currentTimeMillis())))
             Toast.makeText(ctx, "Sent Open Settings to Wear", Toast.LENGTH_SHORT).show()
         }
 
