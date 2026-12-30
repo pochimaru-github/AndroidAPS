@@ -156,18 +156,9 @@ class DataHandlerMobile @Inject constructor(
                 val mgdlToMmoll = 0.0555
                 val mmollToMgdl = 18.0182
 
-                val rawHigh = when {
-                    sp.contains("tir_high_mgdl") -> sp.getDouble("tir_high_mgdl", 180.0)
-                    sp.contains("high_bg_threshold") -> sp.getDouble("high_bg_threshold", 180.0)
-                    else -> 180.0
-                }
-                val rawLow = when {
-                    sp.contains("tir_low_mgdl") -> sp.getDouble("tir_low_mgdl", 70.0)
-                    sp.contains("low_bg_threshold") -> sp.getDouble("low_bg_threshold", 70.0)
-                    else -> 70.0
-                }
-                val highMgdl: Double = (if (rawHigh < 35.0) rawHigh * mmollToMgdl else rawHigh).coerceIn(100.0, 350.0)
-                val lowMgdl: Double = (if (rawLow < 20.0) rawLow * mmollToMgdl else rawLow).coerceIn(40.0, 140.0)
+                val graphPrefs = context.getSharedPreferences("mdi_graph_prefs", Context.MODE_PRIVATE)
+                val highMgdl: Double = graphPrefs.getFloat("tir_high_mgdl", 180f).toDouble().coerceIn(100.0, 350.0)
+                val lowMgdl: Double = graphPrefs.getFloat("tir_low_mgdl", 70f).toDouble().coerceIn(40.0, 140.0)
                 val highDisp: Double = if (isMgdl) highMgdl else highMgdl * mgdlToMmoll
                 val lowDisp: Double = if (isMgdl) lowMgdl else lowMgdl * mgdlToMmoll
 
