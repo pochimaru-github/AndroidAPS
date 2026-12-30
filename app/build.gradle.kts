@@ -103,6 +103,15 @@ fun allCommitted(): Boolean {
 android {
     namespace = "app.aaps"
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("${rootDir}/keystore/fixed-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     defaultConfig {
         minSdk = 30
         targetSdk = 34
