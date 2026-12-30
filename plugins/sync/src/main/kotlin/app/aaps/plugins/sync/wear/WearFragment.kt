@@ -59,27 +59,21 @@ class WearFragment : DaggerFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val ctx = context ?: return
-        val pkg = ctx.packageName
 
-        fun findBtn(name: String): View? {
-            val id = resources.getIdentifier(name, "id", pkg)
-            return if (id != 0) view.findViewById(id) else null
-        }
-
-        // 1. RESEND ALL DATA
-        findBtn("resend_data")?.setOnClickListener {
+        // 1. RESEND ALL DATA (id: resend)
+        binding.resend.setOnClickListener {
             dataHandlerMobile.resendData()
             Toast.makeText(ctx, "Sending data to Wear...", Toast.LENGTH_SHORT).show()
         }
 
-        // 2. OPEN SETTINGS ON WEAR
-        findBtn("open_settings")?.setOnClickListener {
+        // 2. OPEN SETTINGS ON WEAR (id: open_settings)
+        binding.openSettings.setOnClickListener {
             rxBus.send(EventMobileToWear(EventData.OpenSettings(timeStamp = System.currentTimeMillis())))
             Toast.makeText(ctx, "Sent Open Settings to Wear", Toast.LENGTH_SHORT).show()
         }
 
-        // 3. LOAD WATCHFACE
-        findBtn("load_watchface")?.setOnClickListener {
+        // 3. LOAD WATCHFACE (id: load_custom)
+        binding.loadCustom.setOnClickListener {
             try {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -91,8 +85,8 @@ class WearFragment : DaggerFragment() {
             }
         }
 
-        // 4. INFOS WATCHFACE
-        findBtn("infos_watchface")?.setOnClickListener {
+        // 4. INFOS WATCHFACE (id: infos_custom)
+        binding.infosCustom.setOnClickListener {
             val cwf = wearPlugin.savedCustomWatchface
             val msg = if (cwf != null) {
                 cwf.metadata.entries.joinToString("\n") { "${it.key.name}: ${it.value}" }
@@ -106,8 +100,8 @@ class WearFragment : DaggerFragment() {
                 .show()
         }
 
-        // 5. MORE WATCHFACES
-        findBtn("more_watchfaces")?.setOnClickListener {
+        // 5. MORE WATCHFACES (id: more_custom)
+        binding.moreCustom.setOnClickListener {
             try {
                 val uri = Uri.parse("https://readthedocs.io")
                 startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -116,8 +110,8 @@ class WearFragment : DaggerFragment() {
             }
         }
 
-        // 6. EXPORT TEMPLATE
-        findBtn("export_template")?.setOnClickListener {
+        // 6. EXPORT TEMPLATE (id: export_custom)
+        binding.exportCustom.setOnClickListener {
             rxBus.send(EventWearUpdateGui(exportFile = true))
             Toast.makeText(ctx, "Export template requested", Toast.LENGTH_SHORT).show()
         }
@@ -151,41 +145,24 @@ class WearFragment : DaggerFragment() {
     }
 
     private fun updateGui() {
-        val ctx = context ?: return
-        val pkg = ctx.packageName
-
-        val connectedId = resources.getIdentifier("connected_device", "id", pkg)
-        if (connectedId != 0) {
-            val devName = wearPlugin.connectedDevice
-            binding.root.findViewById<TextView>(connectedId)?.text =
-                if (devName.isBlank() || devName == "---") "(No Watch Connected)" else "Connected: $devName"
-        }
+        val b = _binding ?: return
+        val devName = wearPlugin.connectedDevice
+        b.connectedDevice.text =
+            if (devName.isBlank() || devName == "---") "(No Watch Connected)" else "Connected: $devName"
 
         val cwf = wearPlugin.savedCustomWatchface
-        val cwfTitleId = resources.getIdentifier("cwf_title", "id", pkg)
         if (cwf != null) {
             val metadata = cwf.metadata
             val drawable = (cwf.resData["custom_watchface.png"] as? ByteArray)?.toDrawable(resources)
-
-            val customWatchfaceId = resources.getIdentifier("custom_watchface", "id", pkg)
-            if (customWatchfaceId != 0) {
-                binding.root.findViewById<ImageView>(customWatchfaceId)?.setImageDrawable(drawable)
-            }
+            b.coverChart.setImageDrawable(drawable)
 
             var titleText = rh.gs(CwfMetadataKey.CWF_NAME.label, metadata[CwfMetadataKey.CWF_NAME])
             metadata[CwfMetadataKey.CWF_AUTHOR_VERSION]?.let { authorVersion ->
                 titleText = "${metadata[CwfMetadataKey.CWF_NAME]} ($authorVersion)"
             }
-            if (cwfTitleId != 0) {
-                binding.root.findViewById<TextView>(cwfTitleId)?.text = titleText
-            }
-
-            val authorId = resources.getIdentifier("author", "id", pkg)
-            if (authorId != 0) {
-                binding.root.findViewById<TextView>(authorId)?.text = rh.gs(CwfMetadataKey.CWF_AUTHOR.label, metadata[CwfMetadataKey.CWF_AUTHOR] ?: "")
-            }
-        } else if (cwfTitleId != 0) {
-            binding.root.findViewById<TextView>(cwfTitleId)?.text = "Custom Watchface: Default"
+            b.customName.text = titleText
+        } else {
+            b.customName.text = "Custom Watchface: Default"
         }
     }
 }
