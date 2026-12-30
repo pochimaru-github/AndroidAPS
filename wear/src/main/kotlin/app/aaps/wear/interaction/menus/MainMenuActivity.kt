@@ -31,22 +31,9 @@ class MainMenuActivity : MenuListActivity() {
 
     override fun provideElements(): List<MenuItem> =
         ArrayList<MenuItem>().apply {
-            if (!preferences.get(BooleanKey.WearControl)) {
-                add(MenuItem(R.drawable.ic_settings, getString(R.string.menu_settings)))
-                add(MenuItem(R.drawable.ic_sync, getString(R.string.menu_resync)))
-            } else {
-                add(MenuItem(R.drawable.ic_loop_closed, getString(R.string.loop_status)))
-                if (sp.getBoolean(R.string.key_show_wizard, true))
-                    add(MenuItem(R.drawable.ic_calculator, getString(R.string.menu_wizard)))
-                add(MenuItem(R.drawable.ic_e_carbs, getString(R.string.menu_ecarb)))
-                add(MenuItem(R.drawable.ic_treatment, getString(R.string.menu_treatment)))
-                add(MenuItem(R.drawable.ic_temptarget, getString(R.string.menu_tempt)))
-                add(MenuItem(R.drawable.ic_profile, getString(R.string.status_profile_switch)))
-                add(MenuItem(R.drawable.ic_settings, getString(R.string.menu_settings)))
-                add(MenuItem(R.drawable.ic_status, getString(R.string.menu_status)))
-                if (sp.getBoolean(R.string.key_prime_fill, false))
-                    add(MenuItem(R.drawable.ic_canula, getString(R.string.menu_prime_fill)))
-            }
+            add(MenuItem(R.drawable.ic_loop_closed, getString(R.string.loop_status)))
+            add(MenuItem(R.drawable.ic_settings, getString(R.string.menu_settings)))
+            add(MenuItem(R.drawable.ic_sync, getString(R.string.menu_resync)))
         }
 
     override fun doAction(position: String) {
