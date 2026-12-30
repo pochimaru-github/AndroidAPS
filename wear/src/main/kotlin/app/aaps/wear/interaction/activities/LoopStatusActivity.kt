@@ -32,15 +32,358 @@ class LoopStatusActivity : AppCompatActivity() {
 
     private val disposable = CompositeDisposable()
 
-    // Main views
-    private lateinit var loadingView: ProgressBar
-    private lateinit var contentView: ScrollView
-    private lateinit var errorView: TextView
-    private lateinit var swipeRefresh: SwipeRefreshLayout
+package app.aaps.wear.interaction.activities
 
-    // Header section
-    private lateinit var loopModeText: TextView
-    private lateinit var apsNameText: TextView
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import app.aaps.core.interfaces.logging.AAPSLogger
+import app.aaps.core.interfaces.rx.bus.RxBus
+import app.aaps.core.interfaces.rx.events.EventWearToMobile
+import app.aaps.core.interfaces.rx.weardata.EventData
+import app.aaps.wear.interaction.menus.MainMenuActivity
+import dagger.android.AndroidInjection
+import io.reactivex.rxjava3.disposables.CompositeDisposable
+import io.reactivex.rxjava3.kotlin.plusAssign
+import java.util.Locale
+import javax.inject.Inject
+
+class LoopStatusActivity : AppCompatActivity() {
+
+    @Inject lateinit var rxBus: RxBus
+    @Inject lateinit var aapsLogger: AAPSLogger
+
+    private val disposable = CompositeDisposable()
+
+    private lateinit var bgTv: TextView
+    private lateinit var ageTv: TextView
+    private lateinit var iobTv: TextView
+    private lateinit var iobSubTv: TextView
+    private lateinit var cobTv: TextView
+    private lateinit var graphView: MdiWearGraphView
+
+    companion object {
+        var cachedSingleBg: EventData.SingleBg? = null
+        var cachedStatus: EventData.Status? = null
+        var cachedGraph: List<EventData.SingleBg> = emptyList()
+        var cachedTreatments: List<EventData.TreatmentData.Treatment> = emptyList()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        AndroidInjection.inject(this)
+        super.onCreate(savedInstanceState)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            setPadding(16, 14, 16, 14)
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        bgTv = TextView(this).apply {
+            text = "--- →"
+            textSize = 24f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        ageTv = TextView(this).apply {
+            text = "Waiting for phone..."
+            textSize = 11f
+            setTextColor(Color.parseColor("#8899A6"))
+            gravity = Gravity.CENTER
+        }
+
+        val metricsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 4; bottomMargin = 4 }
+        }
+
+        val iobBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        }
+        iobTv = TextView(this).apply {
+            text = "IOB: --"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#29B6F6"))
+            gravity = Gravity.CENTER
+        }
+        iobSubTv = TextView(this).apply {
+            text = ""
+            textSize = 9.5f
+            setTextColor(Color.parseColor("#8899A6"))
+            gravity = Gravity.CENTER
+        }
+        iobBox.addView(iobTv)
+        iobBox.addView(iobSubTv)
+
+        cobTv = TextView(this).apply {
+            text = "COB: --"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFA726"))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        }
+        metricsRow.addView(iobBox)
+        metricsRow.addView(cobTv)
+
+        graphView = MdiWearGraphView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ).apply { topMargin = 2; bottomMargin = 4 }
+        }
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val syncBtn = Button(this).apply {
+            text = "Sync"
+            textSize = 10.5f
+            setPadding(8, 0, 8, 0)
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, 44, 1f).apply {
+                marginEnd = 4
+            }
+            setOnClickListener {
+                ageTv.text = "Syncing..."
+                rxBus.send(
+                    EventWearToMobile(
+                        EventData.ActionResendData("WearGraphSync")
+                    )
+                )
+            }
+        }
+        val menuBtn = Button(this).apply {
+            text = "Menu"
+            textSize = 10.5f
+            setPadding(8, 0, 8, 0)
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, 44, 1f).apply {
+                marginStart = 4
+            }
+            setOnClickListener {
+                startActivity(
+                    Intent(this@LoopStatusActivity, MainMenuActivity::class.java)
+                )
+            }
+        }
+        btnRow.addView(syncBtn)
+        btnRow.addView(menuBtn)
+
+        root.addView(bgTv)
+        root.addView(ageTv)
+        root.addView(metricsRow)
+        root.addView(graphView)
+        root.addView(btnRow)
+        setContentView(root)
+        disposable += rxBus.toObservable(EventData.SingleBg::class.java).subscribe {
+            cachedSingleBg = it
+            runOnUiThread { refreshUi() }
+        }
+        disposable += rxBus.toObservable(EventData.Status::class.java).subscribe {
+            cachedStatus = it
+            runOnUiThread { refreshUi() }
+        }
+        disposable += rxBus.toObservable(EventData.GraphData::class.java).subscribe {
+            cachedGraph = it.entries
+            runOnUiThread { refreshUi() }
+        }
+        disposable += rxBus.toObservable(EventData.TreatmentData::class.java).subscribe {
+            cachedTreatments = it.boluses
+            runOnUiThread { refreshUi() }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshUi()
+        rxBus.send(
+            EventWearToMobile(EventData.ActionResendData("WearGraphOpen"))
+        )
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        disposable.clear()
+    }
+
+    private fun refreshUi() {
+        cachedSingleBg?.let { bg ->
+            bgTv.text = "${bg.sgvString} ${bg.slopeArrow} (${bg.delta})"
+            bgTv.setTextColor(bg.color)
+            val diffMs = System.currentTimeMillis() - bg.timeStamp
+            val mins = (diffMs / 60_000L).coerceAtLeast(0L)
+            ageTv.text = "${mins}m ago"
+        }
+        cachedStatus?.let { st ->
+            iobTv.text = "IOB: ${st.iobSum}"
+            iobSubTv.text = st.iobDetail
+            cobTv.text = "COB: ${st.cob}"
+        }
+        graphView.updateData(cachedGraph, cachedTreatments)
+    }
+
+    private class MdiWearGraphView(context: Context) : View(context) {
+        private var points: List<EventData.SingleBg> = emptyList()
+        private var treatments: List<EventData.TreatmentData.Treatment> = emptyList()
+
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#4FC3F7")
+            strokeWidth = 3f
+            style = Paint.Style.STROKE
+        }
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val rangePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#38444D")
+            strokeWidth = 1.5f
+            style = Paint.Style.STROKE
+            pathEffect = DashPathEffect(floatArrayOf(6f, 6f), 0f)
+        }
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#8899A6")
+            textSize = 18f
+        }
+
+        fun updateData(
+            pts: List<EventData.SingleBg>,
+            treats: List<EventData.TreatmentData.Treatment>
+        ) {
+            points = pts
+            treatments = treats
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 20f || h <= 20f) return
+
+            val padL = 34f
+            val padR = 10f
+            val padT = 10f
+            val padB = 14f
+            val plotW = w - padL - padR
+            val plotH = h - padT - padB
+
+            val now = System.currentTimeMillis()
+            val spanMs = 6 * 3600_000L
+            val startT = now - spanMs
+
+            val sample = points.firstOrNull()
+            val highVal = sample?.high ?: 180.0
+            val lowVal = sample?.low ?: 70.0
+            val maxPt = points.maxOfOrNull { it.sgv } ?: 220.0
+            val minPt = points.minOfOrNull { it.sgv } ?: 50.0
+            val maxY = maxOf(highVal * 1.25, maxPt)
+            val minY = minOf(lowVal * 0.7, minPt)
+            val spanY = (maxY - minY).coerceAtLeast(10.0)
+
+            fun toX(ts: Long): Float {
+                val ratio = ((ts - startT).toFloat() / spanMs.toFloat())
+                    .coerceIn(0f, 1f)
+                return padL + ratio * plotW
+            }
+
+            fun toY(v: Double): Float {
+                val ratio = ((v - minY) / spanY).toFloat().coerceIn(0f, 1f)
+                return padT + (1f - ratio) * plotH
+            }
+
+            val yHigh = toY(highVal)
+            val yLow = toY(lowVal)
+            canvas.drawLine(padL, yHigh, w - padR, yHigh, rangePaint)
+            canvas.drawLine(padL, yLow, w - padR, yLow, rangePaint)
+            canvas.drawText(
+                String.format(Locale.US, "%.0f", highVal),
+                2f,
+                yHigh + 6f,
+                labelPaint
+            )
+            canvas.drawText(
+                String.format(Locale.US, "%.0f", lowVal),
+                2f,
+                yLow + 6f,
+                labelPaint
+            )
+
+            if (points.isEmpty()) {
+                canvas.drawText(
+                    "No graph data",
+                    padL + 20f,
+                    padT + plotH / 2f,
+                    labelPaint
+                )
+                return
+            }
+
+            val path = Path()
+            points.forEachIndexed { idx, p ->
+                val x = toX(p.timeStamp)
+                val y = toY(p.sgv)
+                if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            canvas.drawPath(path, linePaint)
+
+            for (p in points) {
+                dotPaint.color = p.color
+                canvas.drawCircle(toX(p.timeStamp), toY(p.sgv), 3.2f, dotPaint)
+            }
+
+            for (t in treatments) {
+                val tx = toX(t.date)
+                if (t.bolus > 0.0) {
+                    dotPaint.color = Color.parseColor("#29B6F6")
+                    canvas.drawCircle(tx, h - 6f, 4.5f, dotPaint)
+                }
+                if (t.carbs > 0.0) {
+                    dotPaint.color = Color.parseColor("#66BB6A")
+                    canvas.drawCircle(tx, padT + 4f, 4.5f, dotPaint)
+                }
+            }
+        }
+    }
+}
 
     // Loop Result section (merged loop info + oaps)
     private lateinit var loopResultCard: View
