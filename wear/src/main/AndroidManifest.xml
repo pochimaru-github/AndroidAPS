@@ -597,8 +597,15 @@
             android:label="@string/menu_status" />
         <activity
             android:name=".interaction.activities.LoopStatusActivity"
-            android:exported="false"
-            android:theme="@style/WearAppCompatDark" />
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/WearAppCompatDark">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".interaction.menus.PreferenceMenuActivity"
             android:exported="true"
@@ -676,13 +683,6 @@
             android:exported="true"
             android:icon="@drawable/ic_icon_snooze"
             android:label="@string/snooze_alert"
-            android:launchMode="singleTask">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
+            android:launchMode="singleTask" />
     </application>
 </manifest>
