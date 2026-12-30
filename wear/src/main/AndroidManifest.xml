@@ -570,12 +570,7 @@
         <activity
             android:name=".interaction.menus.MainMenuActivity"
             android:exported="true"
-            android:label="@string/label_actions_activity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:label="@string/app_name" />
         <activity
             android:name=".interaction.WatchfaceConfigurationActivity"
             android:exported="true"
