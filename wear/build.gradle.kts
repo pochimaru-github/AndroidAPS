@@ -40,6 +40,15 @@ fun generateDate(): String {
 android {
     namespace = "app.aaps.wear"
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("${rootDir}/keystore/fixed-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     defaultConfig {
         minSdk = 26
         targetSdk = 34
