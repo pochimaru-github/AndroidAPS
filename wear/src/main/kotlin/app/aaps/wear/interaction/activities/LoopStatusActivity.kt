@@ -386,12 +386,16 @@ class LoopStatusActivity : AppCompatActivity() {
             )
 
             if (points.isEmpty()) {
+                labelPaint.textAlign = Paint.Align.CENTER
+                val centerX = padL + plotW / 2f
+                val centerY = (yHigh + yLow) / 2f + 6f
                 canvas.drawText(
                     "No graph data",
-                    padL + 20f,
-                    padT + plotH / 2f,
+                    centerX,
+                    centerY,
                     labelPaint
                 )
+                labelPaint.textAlign = Paint.Align.LEFT
                 return
             }
 
