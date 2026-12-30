@@ -128,6 +128,9 @@ class LoopStatusActivity : AppCompatActivity() {
                 0,
                 1f
             ).apply { topMargin = 2; bottomMargin = 4 }
+            setOnClickListener {
+                cycleSpanHours()
+            }
         }
 
         val btnRow = LinearLayout(this).apply {
@@ -302,6 +305,16 @@ class LoopStatusActivity : AppCompatActivity() {
     private class MdiWearGraphView(context: Context) : View(context) {
         private var points: List<EventData.SingleBg> = emptyList()
         private var treatments: List<EventData.TreatmentData.Treatment> = emptyList()
+        private var spanHours: Int = 6
+
+        fun cycleSpanHours() {
+            spanHours = when (spanHours) {
+                6 -> 3
+                3 -> 1
+                else -> 6
+            }
+            invalidate()
+        }
 
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#4FC3F7")
@@ -345,14 +358,17 @@ class LoopStatusActivity : AppCompatActivity() {
             val plotH = h - padT - padB
 
             val now = System.currentTimeMillis()
-            val spanMs = 6 * 3600_000L
+            val spanMs = spanHours * 3600_000L
             val startT = now - spanMs
+
+            val visiblePoints = points.filter { it.timeStamp >= startT }
+            val visibleTreatments = treatments.filter { it.date >= startT }
 
             val sample = points.firstOrNull()
             val highVal = sample?.high ?: 180.0
             val lowVal = sample?.low ?: 70.0
-            val maxPt = points.maxOfOrNull { it.sgv } ?: 220.0
-            val minPt = points.minOfOrNull { it.sgv } ?: 50.0
+            val maxPt = visiblePoints.maxOfOrNull { it.sgv } ?: 220.0
+            val minPt = visiblePoints.minOfOrNull { it.sgv } ?: 50.0
             val maxY = maxOf(highVal * 1.25, maxPt)
             val minY = minOf(lowVal * 0.7, minPt)
             val spanY = (maxY - minY).coerceAtLeast(10.0)
@@ -385,7 +401,12 @@ class LoopStatusActivity : AppCompatActivity() {
                 labelPaint
             )
 
-            if (points.isEmpty()) {
+            // 右上に現在の表示時間バッジ（6h / 3h / 1h）を描画
+            labelPaint.textAlign = Paint.Align.RIGHT
+            canvas.drawText("${spanHours}h", w - padR - 4f, padT + 14f, labelPaint)
+            labelPaint.textAlign = Paint.Align.LEFT
+
+            if (visiblePoints.isEmpty()) {
                 labelPaint.textAlign = Paint.Align.CENTER
                 val centerX = padL + plotW / 2f
                 val centerY = (yHigh + yLow) / 2f + 6f
@@ -400,19 +421,19 @@ class LoopStatusActivity : AppCompatActivity() {
             }
 
             val path = Path()
-            points.forEachIndexed { idx, p ->
+            visiblePoints.forEachIndexed { idx, p ->
                 val x = toX(p.timeStamp)
                 val y = toY(p.sgv)
                 if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             canvas.drawPath(path, linePaint)
 
-            for (p in points) {
+            for (p in visiblePoints) {
                 dotPaint.color = p.color
-                canvas.drawCircle(toX(p.timeStamp), toY(p.sgv), 3.2f, dotPaint)
+                canvas.drawCircle(toX(p.timeStamp), toY(p.sgv), 3.5f, dotPaint)
             }
 
-            for (t in treatments) {
+            for (t in visibleTreatments) {
                 val tx = toX(t.date)
                 if (t.bolus > 0.0) {
                     dotPaint.color = Color.parseColor("#29B6F6")
