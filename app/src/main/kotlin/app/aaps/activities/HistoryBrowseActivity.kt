@@ -35,8 +35,12 @@ import app.aaps.plugins.main.general.overview.graphData.GraphData
 import com.google.android.material.datepicker.MaterialDatePicker
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.kotlin.plusAssign
+import app.aaps.core.interfaces.db.PersistenceLayer
+import com.jjoe64.graphview.series.DataPoint
+import com.jjoe64.graphview.series.PointsGraphSeries
 import java.util.Calendar
 import java.util.GregorianCalendar
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Provider
 import kotlin.math.min
@@ -57,6 +61,7 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
     @Inject lateinit var rh: ResourceHelper
     @Inject lateinit var aapsLogger: AAPSLogger
     @Inject lateinit var graphDataProvider: Provider<GraphData>
+    @Inject lateinit var persistenceLayer: PersistenceLayer
 
     private val disposable = CompositeDisposable()
 
@@ -468,6 +473,12 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         graphData.addTargetLine()
         graphData.addNowLine(dateUtil.now())
 
+        // 持効型（Lantus / Tresiba）専用オレンジ三角マーカー＋ラベル描画
+        addMdiBasalMarkersToHistoryGraph(
+            historyBrowserData.overviewData.fromTime,
+            historyBrowserData.overviewData.endTime
+        )
+
         // set manual x bounds to have nice steps
         graphData.setNumVerticalLabels()
         graphData.formatAxis(historyBrowserData.overviewData.fromTime, historyBrowserData.overviewData.endTime)
@@ -548,5 +559,77 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
     private fun updateCalcProgress(percent: Int) {
         binding.progressBar.visibility = (percent != 100).toVisibilityKeepSpace()
         binding.progressBar.progress = percent
+    }
+
+    private fun addMdiBasalMarkersToHistoryGraph(fromTime: Long, toTime: Long) {
+        try {
+            val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(fromTime, toTime, true)
+            val boluses = when (rawBoluses) {
+                is List<*> -> rawBoluses.filterIsInstance<app.aaps.core.data.model.BS>()
+                is io.reactivex.rxjava3.core.Single<*> ->
+                    (rawBoluses.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
+                else -> emptyList()
+            }
+            val basalItems = boluses.filter { b ->
+                val notes = b.notes ?: ""
+                b.isValid && b.amount > 0.0 && (
+                    notes.contains("Lantus", ignoreCase = true) ||
+                        notes.contains("Tresiba", ignoreCase = true)
+                    )
+            }.sortedBy { it.timestamp }
+
+            if (basalItems.isEmpty()) return
+
+            val orangeColor = android.graphics.Color.parseColor("#FF7043")
+            val pts = basalItems.map { DataPoint(it.timestamp.toDouble(), 14.0) }.toTypedArray()
+            val series = PointsGraphSeries(pts).apply {
+                color = orangeColor
+                setCustomShape { canvas, paint, x, y, _ ->
+                    val oldStyle = paint.style
+                    val oldColor = paint.color
+                    val oldTextSize = paint.textSize
+                    paint.style = android.graphics.Paint.Style.FILL
+                    paint.color = orangeColor
+                    val r = rh.dpToPx(6).toFloat()
+                    val path = android.graphics.Path().apply {
+                        moveTo(x, y - r)
+                        lineTo(x - r, y + r * 0.8f)
+                        lineTo(x + r, y + r * 0.8f)
+                        close()
+                    }
+                    canvas.drawPath(path, paint)
+
+                    val idx = pts.indexOfFirst { kotlin.math.abs(it.x - x) < 1.0 }
+                    val item = basalItems.minByOrNull { kotlin.math.abs(binding.bgGraph.viewport.minX + (it.timestamp - binding.bgGraph.viewport.minX) - it.timestamp) }
+                    val matched = basalItems.getOrNull(
+                        pts.indices.minByOrNull { i ->
+                            val px = binding.bgGraph.graphContentLeft +
+                                ((pts[i].x - binding.bgGraph.viewport.minX) /
+                                    (binding.bgGraph.viewport.maxX - binding.bgGraph.viewport.minX).coerceAtLeast(1.0)) *
+                                binding.bgGraph.graphContentWidth
+                            kotlin.math.abs(px - x)
+                        } ?: 0
+                    )
+                    if (matched != null) {
+                        val prefix = if ((matched.notes ?: "").contains("Tresiba", ignoreCase = true)) "Tre" else "Lan"
+                        val amtStr = if (matched.amount % 1.0 == 0.0) {
+                            String.format(Locale.US, "%.0f", matched.amount)
+                        } else {
+                            String.format(Locale.US, "%.1f", matched.amount)
+                        }
+                        paint.textSize = rh.dpToPx(10).toFloat()
+                        paint.textAlign = android.graphics.Paint.Align.RIGHT
+                        canvas.drawText("$prefix:${amtStr}U", x - r - 4f, y + r * 0.5f, paint)
+                        paint.textAlign = android.graphics.Paint.Align.LEFT
+                    }
+                    paint.style = oldStyle
+                    paint.color = oldColor
+                    paint.textSize = oldTextSize
+                }
+            }
+            binding.bgGraph.addSeries(series)
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.UI, "addMdiBasalMarkersToHistoryGraph error: ${e.message}")
+        }
     }
 }
