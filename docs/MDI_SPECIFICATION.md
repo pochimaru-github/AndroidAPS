@@ -23,9 +23,9 @@
 | `ui/src/.../dialogs/OKDialog.kt` | **共通確認ダイアログ統一**：`showConfirmation` のボタンリソースを OS 標準（`android.R.string.cancel`）から AAPS アプリ内リソース（`R.string.ok` / `R.string.cancel`）へ統一し、全画面の確認ダイアログを CARBS 画面と同じ `CANCEL` / `OK` に統一 |
 | `ui/src/.../widgets/MinutesNumberPicker.kt` | **時間（分）ピッカー拡張**：他画面互換のデフォルト（`displayMinutesOnly = false`）を維持しつつ、フラグ有効時にフォーカス喪失・確定・`+`/`-`操作時も `1h` 形式へ変換せず分単位整数（`DecimalFormat("0")`）で表示する * **ステータス欄のグレーアウト（`alpha = 0.35f`）対象行**：`displayMinutesOnly` オプションを追加 |
 | `plugins/main/.../dialogs/EditQuickWizardDialog.kt` | **QuickWizard 編集ダイアログ改善**：全数値欄およびテンプレート名欄のタップ全選択・直入力反映、既存テンプレート編集時の `DUPLICATE`（複製）および `DELETE`（確認ダイアログ付き安全削除）機能追加、eCarbs `Time offset` の分単位整数フォーマット固定（`displayMinutesOnly = true` による確定・`+`/`-` 操作時の `1h` 変換防止）、修正割合（`10〜200%`）の確定時範囲外自動リセット（`100%`）＆警告トースト |
-| `settings.gradle` / `.github/workflows/aaps-ci.yml` / `wear/build.gradle.kts` | **Wear OS（スマートウォッチ）ビルド有効化＆署名統一**：`settings.gradle` へ `include ':wear'` を追加し、CI ワークフローで `:app:assembleFullDebug` と同一デバッグ署名・同一バージョン（`3.4.2.6` / `applicationId = "info.nightscout.androidaps"`）にて `:wear:assembleFullDebug` を同時ビルド・成果物アップロード化 |
+| `settings.gradle` / `.github/workflows/aaps-ci.yml` / `wear/build.gradle.kts` | **Wear OS（スマートウォッチ）ビルド有効化＆固定署名キー永続化**：`settings.gradle` へ `include ':wear'` を追加し、CI ワークフローで `actions/cache@v4` により固定 `debug.keystore` を永続キャッシュ化したうえ、`:app:assembleFullDebug` と `:wear:assembleFullDebug` を完全同一署名・同一バージョン（`3.4.2.6` / `applicationId = "info.nightscout.androidaps"`）で同時ビルド・アップロード化（アンインストール不要の上書き更新対応） |
 | `wear/src/.../di/WearModule.kt` / `TempTargetActivity.kt` / `WizardActivity.kt` / `EditPlusMinusViewAdapter.kt` | **Wear OS モジュール Kotlin 2.x ＆ ViewBinding コンパイル互換修正**：`wear/build.gradle.kts` への `viewBinding = true` 追加、`EditPlusMinusViewAdapter.root` の `: android.view.View` 型明示、旧 `kotlin.time.Clock` 実験的バインディング削除、および未有効化の `when` ガード構文を標準 `if` / `when` 分岐へ置換 |
-| `plugins/sync/.../wear/WearFragment.kt` / `WearPlugin.kt` / `DataLayerListenerServiceMobileHelper.kt` / `plugins/sync/src/main/AndroidManifest.xml` | **Wear プラグイン有効化時の Android 14 クラッシュ防止＆通信受信・自動プッシュ送信実装**：`WearFragment` の `@Singleton` 削除、`DataLayerListenerServiceMobileHelper` の `onServiceConnected` 内 `Throwable` 例外ガード、`AndroidManifest.xml` への `DataLayerListenerServiceMobile`（`MESSAGE_RECEIVED` / `DATA_CHANGED`）正規登録、および `WearPlugin.onStart()` での起動時・`EventNewBG`・`EventTreatmentChange` 受信時の自動プッシュ送信（`dataHandlerMobile.resendData()`）を追加 |
+| `plugins/sync/.../wear/WearFragment.kt` / `WearPlugin.kt` / `DataLayerListenerServiceMobileHelper.kt` / `plugins/sync/src/main/AndroidManifest.xml` | **Wear プラグイン有効化時の Android 14 クラッシュ防止＆ノード検出・受信・自動プッシュ送信実装**：`WearFragment` の `@Singleton` 削除、`DataLayerListenerServiceMobileHelper` の `onServiceConnected` 内 `Throwable` 例外ガード、`AndroidManifest.xml` への `DataLayerListenerServiceMobile`（`MESSAGE_RECEIVED` / `DATA_CHANGED` / `CAPABILITY_CHANGED`、`pathPrefix="/"`）正規登録、および `WearPlugin.onStart()` での `Wearable.getNodeClient(context).connectedNodes` 接続ノード定期検出（15秒間隔＆即時取得）・起動時・`EventNewBG`・`EventTreatmentChange` 受信時の自動プッシュ送信（`dataHandlerMobile.resendData()`）を追加 |
 | `plugins/sync/.../wear/wearintegration/DataHandlerMobile.kt` | **スマホ側 Wear OS データ送信実装（MDI 連携）**：未実装スタブを置き換え、`PersistenceLayer`（`app.aaps.core.interfaces.db.PersistenceLayer`）から最新血糖値・直近6hグラフ推移・MDI薬理計算（8.0U基準・製剤別ピーク追加型IOB＋Lantus/Tresiba持効型IOB）合算＆内訳・COB・直近6hボーラス/カーボイベントを集計し、`EventMobileToWear` 経由で時計（`:wear`）へ送信 |
 
 ---
@@ -192,8 +192,8 @@ MDI（ペン打ち）運用において使用しないポンプ専用機能や�
 
 ### ⑧ Wear OS（スマートウォッチ）連携・ビルド仕様（`settings.gradle` / `aaps-ci.yml` / `wear/*`）
 TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-debug.apk`）をインストールし、スマホ側 AAPS と通信（`Wearable DataLayer API`）させるためのビルド・モジュール構成仕様です。
-* **同一署名・同一アプリケーションIDでの同時ビルド**：
-  * `settings.gradle` に `include ':wear'` を登録し、`.github/workflows/aaps-ci.yml` にて `./gradlew :app:assembleFullDebug :wear:assembleFullDebug` を単一ジョブ内で実行することで、スマホ側（`app-full-debug.apk`）と時計側（`wear-full-debug.apk`）を**完全に同一のデバッグ署名キーストアおよび同一 `applicationId`（`info.nightscout.androidaps`）**で生成・アップロードする。
+* **固定デバッグキーストア永続化＆同一署名での同時ビルド**：
+  * `settings.gradle` に `include ':wear'` を登録し、`.github/workflows/aaps-ci.yml` にて `actions/cache@v4`（キー `fixed-android-debug-keystore-v1`）と `keytool` により `~/.android/debug.keystore` を固定生成・永続キャッシュ化する。これにより、以後のすべての CI ビルドでスマホ側（`app-full-debug.apk`）と時計側（`wear-full-debug.apk`）が**完全に同一のデバッグ署名キーおよび同一 `applicationId`（`info.nightscout.androidaps`）**で生成され、初回ペアリング後はアンインストール不要の「更新（上書きインストール）」のみで永続的にアップデート・通信可能となる。
   * `wear/build.gradle.kts` の旧 `Versions.*` 参照を撤廃し、`minSdk = 26` / `targetSdk = 34` / `versionName = "3.4.2.6"`（`app/build.gradle.kts` と完全一致）へ統一。
 * **Kotlin 2.x ＆ ViewBinding コンパイル互換修正**：
   * `wear/build.gradle.kts` の `buildFeatures` に `viewBinding = true` を追加し、`EditPlusMinusViewAdapter.kt` の `root` プロパティへ `: android.view.View` 型を明示指定。
@@ -202,9 +202,9 @@ TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-
 * **スマホ側 Wear プラグイン有効化時の Android 14 クラッシュ防止**：
   * `WearFragment.kt` の `@Singleton` アノテーションを削除し、タブ切替やライフサイクル再生成時の `Fragment` 再アタッチ例外を防止。
   * `WearPlugin.kt` および `DataLayerListenerServiceMobileHelper.kt`（特に非同期 `onServiceConnected` コールバック内の `startForegroundService` / `startForeground`）に `try-catch (Throwable)` ガードを適用し、Android 14 におけるフォアグラウンドサービス起動制限によるアプリ起動ループクラッシュを防止。
-* **スマホ側 Wear OS 受信窓口登録＆自動プッシュ送信（`AndroidManifest.xml` / `WearPlugin.kt`）**：
-  * `plugins/sync/src/main/AndroidManifest.xml` に `DataLayerListenerServiceMobile`（`com.google.android.gms.wearable.MESSAGE_RECEIVED` / `DATA_CHANGED`）を `<service>` 登録し、時計側からの `Re-sync` 要求を OS 経由で確実に受信可能にする。
-  * `WearPlugin.onStart()` にてプラグイン起動直後の初回送信に加え、新規血糖値受信（`EventNewBG`）および治療記録変更（`EventTreatmentChange`）を購読して `dataHandlerMobile.resendData()` を自動実行し、時計操作なしでも最新値をリアルタイム同期する。
+* **スマホ側 Wear OS 接続ノード検出・受信窓口登録＆自動プッシュ送信（`AndroidManifest.xml` / `WearPlugin.kt`）**：
+  * `plugins/sync/src/main/AndroidManifest.xml` に `DataLayerListenerServiceMobile`（`com.google.android.gms.wearable.MESSAGE_RECEIVED` / `DATA_CHANGED` / `CAPABILITY_CHANGED`、`pathPrefix="/"`）を `<service>` 登録し、時計側からの `Re-sync` 要求を OS 経由で確実に受信可能にする。
+  * `WearPlugin.onStart()` にて `Wearable.getNodeClient(context).connectedNodes` による接続時計ノード名（`connectedDevice`）の即時取得および15秒間隔の定期ポーリング（`refreshConnectedWatchNode()`）を行い、接続検知時に `EventWearUpdateGui` による `WEAR` タブ表示更新と `dataHandlerMobile.resendData()` を自動実行する。あわせて新規血糖値受信（`EventNewBG`）および治療記録変更（`EventTreatmentChange`）を購読してリアルタイム同期する。
 * **スマホ側 MDI データ送信仕様（`DataHandlerMobile.kt`）**：
   * `PersistenceLayer`（`app.aaps.core.interfaces.db.PersistenceLayer`）からデータを取得し、`EventMobileToWear` 経由で `EventData.Preferences`（単位 `mg/dL` 等の設定）、`EventData.GraphData` ＆ `EventData.SingleBg`（直近6時間の血糖推移・トレンド矢印・デルタ）、`EventData.Status`（MDI 薬理計算による追加型＋持効型合計 IOB `iobSum`・内訳 `iobDetail`・`COB`・現在基礎レート）、および `EventData.TreatmentData`（直近6時間のボーラス・カーボ）を非同期（`Schedulers.io()`）で集計・送信する。
 
