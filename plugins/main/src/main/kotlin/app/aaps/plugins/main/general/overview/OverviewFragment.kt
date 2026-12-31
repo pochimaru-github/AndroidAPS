@@ -1520,33 +1520,9 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
                     .setCustomTitle(qwTitleRow)
                     .setView(container)
-                    .setPositiveButton("OK") { _, _ ->
-                        val selectedIndices = qwList.indices.filter { checkedItems.getOrElse(it) { false } }
-                        if (selectedIndices.isEmpty()) return@setPositiveButton
-                        saveQwHistoryEntry(selectedIndices)
-
-                        val selCarbs = selectedIndices.sumOf { scaledCarbs(it) }
-                        val selECarbs = selectedIndices.sumOf { scaledECarbs(it) }
-                        val totalCarbs = selCarbs + selECarbs
-                        val namesPart = selectedIndices
-                            .mapNotNull { idx ->
-                                val baseName = qwList[idx].buttonText().trim()
-                                if (baseName.isEmpty()) return@mapNotNull null
-                                val mult = itemMultipliers.getOrElse(idx) { 1.0 }
-                                if (kotlin.math.abs(mult - 1.0) > 0.001) "$baseName(${formatMult(mult)})" else baseName
-                            }
-                            .joinToString(" + ")
-                        val combinedNotes = if (selECarbs > 0) {
-                            val breakdown = "（Carbs${selCarbs}g+eCarbs${selECarbs}g）"
-                            if (namesPart.isNotEmpty()) "$namesPart$breakdown" else breakdown
-                        } else {
-                            namesPart
-                        }
-
-                        uiInteraction.runWizardDialog(childFragmentManager, totalCarbs, combinedNotes)
-                    }
-                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("CLOSE", null)
                     .create()
+
                 dialog.setCanceledOnTouchOutside(false)
                 dialog.setOnDismissListener {
                     childFragmentManager.unregisterFragmentLifecycleCallbacks(fmLifecycleCb)
