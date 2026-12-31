@@ -1,7 +1,36 @@
-            b.buttonsLayout.quickWizardButton.id -> {
-                val ctx = context ?: return
-                var qwList = quickWizard.list().toList()
-                var checkedItems = BooleanArray(qwList.size)
+package app.aaps.ui.dialogs
+
+import android.content.Context
+import android.graphics.Color
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.fragment.app.FragmentManager
+import app.aaps.core.interfaces.resources.ResourceHelper
+import app.aaps.core.interfaces.utils.fabric.FabricPrivacy
+import app.aaps.core.objects.wizard.QuickWizard
+import app.aaps.core.ui.toast.ToastUtils
+
+object QuickWizardPickerHelper {
+
+    data class SelectionResult(
+        val totalCarbs: Int,
+        val combinedNotes: String
+    )
+
+    fun show(
+        ctx: Context,
+        childFragmentManager: FragmentManager,
+        quickWizard: QuickWizard,
+        rh: ResourceHelper,
+        fabricPrivacy: FabricPrivacy,
+        managementOnly: Boolean,
+        onSelected: ((SelectionResult) -> Unit)? = null
+    ) {
+        var qwList = quickWizard.list().toList()
+        var checkedItems = BooleanArray(qwList.size)
+
                 var itemMultipliers = DoubleArray(qwList.size) { 1.0 }
                 val visibleIndices = ArrayList<Int>(qwList.indices.toList())
 
@@ -140,7 +169,9 @@
                         actionBtnWidthPx,
                         rh.dpToPx(34)
                     ).apply { marginStart = rh.dpToPx(5) }
+                    visibility = if (managementOnly) View.GONE else View.VISIBLE
                 }
+
                 fun updateHistoryBtnStyle() {
                     val hasHist = loadQwHistory().length() > 0
                     historyBtn.isEnabled = hasHist && !isSortMode
@@ -205,7 +236,7 @@
                 topRow.addView(newBtn)
 
                 val listView = android.widget.ListView(ctx).apply {
-                    choiceMode = android.widget.ListView.CHOICE_MODE_MULTIPLE
+                    choiceMode = if (managementOnly) android.widget.ListView.CHOICE_MODE_NONE else android.widget.ListView.CHOICE_MODE_MULTIPLE
                     divider = android.graphics.drawable.ColorDrawable(Color.parseColor("#2A323D"))
                     dividerHeight = rh.dpToPx(1)
                     layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -217,7 +248,9 @@
                 val totalCard = android.widget.LinearLayout(ctx).apply {
                     orientation = android.widget.LinearLayout.HORIZONTAL
                     gravity = android.view.Gravity.CENTER_VERTICAL
+                    visibility = if (managementOnly) View.GONE else View.VISIBLE
                     background = android.graphics.drawable.GradientDrawable().apply {
+
                         setColor(Color.parseColor("#18222D"))
                         cornerRadius = rh.dpToPx(8).toFloat()
                         setStroke(rh.dpToPx(1), Color.argb(120, 41, 182, 246))
@@ -411,7 +444,7 @@
                     val displayLabels = ArrayList<String>()
                     for (i in qwList.indices) {
                         val title = qwList[i].buttonText().ifBlank { "(Unnamed)" }
-                        val isChecked = checkedItems.getOrElse(i) { false }
+                        val isChecked = !managementOnly && checkedItems.getOrElse(i) { false }
                         val mult = itemMultipliers.getOrElse(i) { 1.0 }
                         val carbs = if (isChecked && kotlin.math.abs(mult - 1.0) > 0.001) scaledCarbs(i) else qwList[i].carbs()
                         val eCarbs = if (qwList[i].useEcarbs() == 0) {
@@ -462,17 +495,20 @@
                             }
                             val origIdx = visibleIndices.getOrNull(position) ?: return baseView
                             if (!isSortMode) {
-                                val isChecked = checkedItems.getOrElse(origIdx) { false }
+                                val isChecked = !managementOnly && checkedItems.getOrElse(origIdx) { false }
                                 val row = android.widget.LinearLayout(ctx).apply {
                                     orientation = android.widget.LinearLayout.HORIZONTAL
                                     gravity = android.view.Gravity.CENTER_VERTICAL
                                     minimumHeight = rh.dpToPx(40)
                                     setPadding(rh.dpToPx(8), 0, rh.dpToPx(6), 0)
                                 }
-                                val cb = android.widget.CheckBox(ctx).apply {
-                                    this.isChecked = isChecked
-                                    isFocusable = false
-                                    isClickable = false
+                                if (!managementOnly) {
+                                    val cb = android.widget.CheckBox(ctx).apply {
+                                        this.isChecked = isChecked
+                                        isFocusable = false
+                                        isClickable = false
+                                    }
+                                    row.addView(cb)
                                 }
                                 val labelTv = TextView(ctx).apply {
                                     text = displayLabels.getOrElse(position) { "" }
@@ -481,7 +517,6 @@
                                     setPadding(rh.dpToPx(6), 0, rh.dpToPx(4), 0)
                                     layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                                 }
-                                row.addView(cb)
                                 row.addView(labelTv)
 
                                 if (isChecked) {
@@ -792,9 +827,27 @@
                     }
                 }
 
+                var editingOrigIdx = -1
+
                 listView.setOnItemClickListener { _, _, pos, _ ->
                     if (isSortMode) return@setOnItemClickListener
                     val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemClickListener
+                    if (managementOnly) {
+                        if (origIdx !in qwList.indices) return@setOnItemClickListener
+                        editingOrigIdx = origIdx
+                        try {
+                            val dlgClass = Class.forName("app.aaps.ui.dialogs.EditQuickWizardDialog")
+                            val dlg = dlgClass.getDeclaredConstructor().newInstance() as androidx.fragment.app.DialogFragment
+                            dlg.arguments = (dlg.arguments ?: Bundle()).apply {
+                                putInt("position", origIdx)
+                                putInt("index", origIdx)
+                            }
+                            dlg.show(childFragmentManager, "EditQuickWizardDialog")
+                        } catch (e: Exception) {
+                            fabricPrivacy.logException(e)
+                        }
+                        return@setOnItemClickListener
+                    }
                     if (origIdx in checkedItems.indices) {
                         val nextChecked = !checkedItems[origIdx]
                         checkedItems[origIdx] = nextChecked
@@ -805,8 +858,6 @@
                     refreshFilteredList(searchBox.text?.toString() ?: "")
                     updateDialogTitle()
                 }
-
-                var editingOrigIdx = -1
 
                 listView.setOnItemLongClickListener { _, _, pos, _ ->
                     val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemLongClickListener true
@@ -884,7 +935,7 @@
                     gravity = android.view.Gravity.CENTER_VERTICAL
                     setPadding(rh.dpToPx(24), rh.dpToPx(18), rh.dpToPx(18), rh.dpToPx(4))
                     val titleTv = TextView(ctx).apply {
-                        text = "QuickWizard"
+                        text = if (managementOnly) "QuickWizard (Manage)" else "QuickWizard"
                         textSize = 20f
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -897,11 +948,13 @@
                         isFocusable = true
                         addView(
                             android.widget.ImageView(ctx).apply {
-                                setImageDrawable(OverviewMenusImpl.createCrispInfoIconDrawable(titleTv.currentTextColor, rh.dpToPx(1.5f).toFloat()))
+                                setImageResource(android.R.drawable.ic_menu_info_details)
+                                setColorFilter(titleTv.currentTextColor)
                                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                             },
                             android.widget.LinearLayout.LayoutParams(rh.dpToPx(20), rh.dpToPx(20))
                         )
+
                         setOnClickListener {
                             val helpHtml = """
                                 <b>【QuickWizard 一覧の使い方】</b><br/><br/>
@@ -923,12 +976,41 @@
                     addView(infoBtn)
                 }
 
-                val dialog = androidx.appcompat.app.AlertDialog.Builder(ctx)
+                val builder = androidx.appcompat.app.AlertDialog.Builder(ctx)
                     .setCustomTitle(qwTitleRow)
                     .setView(container)
-                    .setPositiveButton("CLOSE", null)
-                    .create()
 
+                if (managementOnly) {
+                    builder.setPositiveButton("CLOSE", null)
+                } else {
+                    builder.setPositiveButton("OK") { _, _ ->
+                        val selectedIndices = qwList.indices.filter { checkedItems.getOrElse(it) { false } }
+                        if (selectedIndices.isEmpty()) return@setPositiveButton
+                        saveQwHistoryEntry(selectedIndices)
+
+                        val selCarbs = selectedIndices.sumOf { scaledCarbs(it) }
+                        val selECarbs = selectedIndices.sumOf { scaledECarbs(it) }
+                        val totalCarbs = selCarbs + selECarbs
+                        val namesPart = selectedIndices
+                            .mapNotNull { idx ->
+                                val baseName = qwList[idx].buttonText().trim()
+                                if (baseName.isEmpty()) return@mapNotNull null
+                                val mult = itemMultipliers.getOrElse(idx) { 1.0 }
+                                if (kotlin.math.abs(mult - 1.0) > 0.001) "$baseName(${formatMult(mult)})" else baseName
+                            }
+                            .joinToString(" + ")
+                        val combinedNotes = if (selECarbs > 0) {
+                            val breakdown = "（Carbs${selCarbs}g+eCarbs${selECarbs}g）"
+                            if (namesPart.isNotEmpty()) "$namesPart$breakdown" else breakdown
+                        } else {
+                            namesPart
+                        }
+                        onSelected?.invoke(SelectionResult(totalCarbs, combinedNotes))
+                    }
+                    builder.setNegativeButton("Cancel", null)
+                }
+
+                val dialog = builder.create()
                 dialog.setCanceledOnTouchOutside(false)
                 dialog.setOnDismissListener {
                     childFragmentManager.unregisterFragmentLifecycleCallbacks(fmLifecycleCb)
@@ -939,3 +1021,6 @@
                         reloadTemplatesIfChanged()
                     }
                 }
+    }
+}
+
