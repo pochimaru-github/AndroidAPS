@@ -599,17 +599,18 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
                     }
                     canvas.drawPath(path, paint)
 
-                    val idx = pts.indexOfFirst { kotlin.math.abs(it.x - x) < 1.0 }
-                    val item = basalItems.minByOrNull { kotlin.math.abs(binding.bgGraph.viewport.minX + (it.timestamp - binding.bgGraph.viewport.minX) - it.timestamp) }
+                    val vMinX = binding.bgGraph.viewport.getMinX(false)
+                    val vMaxX = binding.bgGraph.viewport.getMaxX(false)
+                    val spanX = (vMaxX - vMinX).coerceAtLeast(1.0)
                     val matched = basalItems.getOrNull(
                         pts.indices.minByOrNull { i ->
                             val px = binding.bgGraph.graphContentLeft +
-                                ((pts[i].x - binding.bgGraph.viewport.minX) /
-                                    (binding.bgGraph.viewport.maxX - binding.bgGraph.viewport.minX).coerceAtLeast(1.0)) *
+                                ((pts[i].x - vMinX) / spanX) *
                                 binding.bgGraph.graphContentWidth
                             kotlin.math.abs(px - x)
                         } ?: 0
                     )
+
                     if (matched != null) {
                         val prefix = if ((matched.notes ?: "").contains("Tresiba", ignoreCase = true)) "Tre" else "Lan"
                         val amtStr = if (matched.amount % 1.0 == 0.0) {
