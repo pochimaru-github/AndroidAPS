@@ -196,27 +196,31 @@ class WizardDialog : DaggerDialogFragment() {
         binding.superBolusRow.visibility = useSuperBolus.toVisibility()
         binding.notesLayout.root.visibility = preferences.get(BooleanKey.OverviewShowNotesInDialogs).toVisibility()
 
-        // Treatment 画面と統一：Carbs ラベル（binding.carbsInputLabel）のすぐ右隣に角丸チップ型の QW ボタンを配置
+        // INSULIN 画面と完全統一：Carbs ラベルのすぐ右隣に Button 型の QW ボタンを配置
         val carbsLabelParent = binding.carbsInputLabel.parent as? ViewGroup
         if (carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("wizard_qw_btn") == null) {
-            val qwChip = android.widget.TextView(requireContext()).apply {
+            if (carbsLabelParent is android.widget.LinearLayout) {
+                carbsLabelParent.gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            (binding.carbsInputLabel.layoutParams as? android.widget.LinearLayout.LayoutParams)?.apply {
+                width = ViewGroup.LayoutParams.WRAP_CONTENT
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            val qwBtn = android.widget.Button(requireContext()).apply {
                 tag = "wizard_qw_btn"
                 text = "QW"
-                textSize = 11f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(android.graphics.Color.WHITE)
-                gravity = android.view.Gravity.CENTER
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.parseColor("#263238"))
-                    setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#455A64"))
-                    cornerRadius = rh.dpToPx(6).toFloat()
-                }
-                setPadding(rh.dpToPx(8), rh.dpToPx(2), rh.dpToPx(8), rh.dpToPx(2))
+                textSize = 12f
+                maxLines = 1
+                minHeight = 0
+                minimumHeight = 0
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(rh.dpToPx(6), rh.dpToPx(3), rh.dpToPx(6), rh.dpToPx(3))
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply {
-                    marginStart = rh.dpToPx(8)
+                    marginStart = rh.dpToPx(6)
                     gravity = android.view.Gravity.CENTER_VERTICAL
                 }
                 setOnClickListener {
@@ -224,7 +228,7 @@ class WizardDialog : DaggerDialogFragment() {
                 }
             }
             val labelIdx = carbsLabelParent.indexOfChild(binding.carbsInputLabel)
-            carbsLabelParent.addView(qwChip, if (labelIdx >= 0) labelIdx + 1 else 0)
+            carbsLabelParent.addView(qwBtn, if (labelIdx >= 0) labelIdx + 1 else 0)
         }
 
         val maxCarbs = constraintChecker.getMaxCarbsAllowed().value()
