@@ -24,18 +24,53 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_UPDATE = "app.aaps.ACTION_UPDATE_MDI_WIDGET"
+        private const val ACTION_TICK = "app.aaps.ACTION_TICK_MDI_WIDGET"
 
         fun requestUpdate(context: Context) {
-            val intent = Intent(ACTION_UPDATE).apply {
-                setPackage(context.packageName)
+            val appCtx = context.applicationContext
+            val mgr = AppWidgetManager.getInstance(appCtx)
+            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, MdiHomeWidgetProvider::class.java))
+            if (ids.isNotEmpty()) {
+                val intent = Intent(appCtx, MdiHomeWidgetProvider::class.java).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
+                appCtx.sendBroadcast(intent)
             }
-            context.sendBroadcast(intent)
+        }
+
+        fun scheduleNextTick(context: Context) {
+            val appCtx = context.applicationContext
+            val mgr = AppWidgetManager.getInstance(appCtx)
+            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, MdiHomeWidgetProvider::class.java))
+            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return
+            val intent = Intent(appCtx, MdiHomeWidgetProvider::class.java).apply {
+                action = ACTION_TICK
+            }
+            val pi = PendingIntent.getBroadcast(
+                appCtx,
+                9042,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (ids.isEmpty()) {
+                am.cancel(pi)
+                return
+            }
+            val triggerAt = System.currentTimeMillis() + 60_000L
+            am.set(android.app.AlarmManager.RTC, triggerAt, pi)
         }
     }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         requestUpdate(context)
+        scheduleNextTick(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        scheduleNextTick(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -51,11 +86,17 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val action = intent.action
-        if (action == ACTION_UPDATE || action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+        if (action == ACTION_UPDATE ||
+            action == ACTION_TICK ||
+            action == AppWidgetManager.ACTION_APPWIDGET_UPDATE ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED
+        ) {
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, MdiHomeWidgetProvider::class.java))
             if (ids.isNotEmpty()) {
                 onUpdate(context, mgr, ids)
+                scheduleNextTick(context)
             }
         }
     }
@@ -71,7 +112,9 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
 
             val bmp = renderWidgetBitmap(context, pxW, pxH)
             val views = RemoteViews(context.packageName, app.aaps.R.layout.mdi_home_widget_layout)
+            views.setViewVisibility(app.aaps.R.id.mdi_widget_placeholder, android.view.View.GONE)
             views.setImageViewBitmap(app.aaps.R.id.mdi_widget_image, bmp)
+
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_MAIN
