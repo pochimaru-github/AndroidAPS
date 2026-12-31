@@ -495,16 +495,25 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent">
 
-                <TextView
-                    android:id="@+id/carbs_input_label"
+                <LinearLayout
+                    android:id="@+id/carbs_label_container"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:labelFor="@id/carbs_input"
-                    android:padding="10dp"
-                    android:text="@string/carbs"
-                    android:textAppearance="@style/TextAppearance.AppCompat.Small"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/carbs_input_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:labelFor="@id/carbs_input"
+                        android:padding="10dp"
+                        android:text="@string/carbs"
+                        android:textAppearance="@style/TextAppearance.AppCompat.Small"
+                        android:textStyle="bold" />
+
+                </LinearLayout>
 
                 <app.aaps.core.ui.elements.NumberPicker
                     android:id="@+id/carbs_input"
