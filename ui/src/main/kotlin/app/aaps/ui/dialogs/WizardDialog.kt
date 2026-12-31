@@ -197,15 +197,7 @@ class WizardDialog : DaggerDialogFragment() {
         binding.notesLayout.root.visibility = preferences.get(BooleanKey.OverviewShowNotesInDialogs).toVisibility()
 
         // INSULIN 画面と完全統一：Carbs ラベルのすぐ右隣に Button 型の QW ボタンを配置
-        val carbsLabelParent = binding.carbsInputLabel.parent as? ViewGroup
-        if (carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("wizard_qw_btn") == null) {
-            if (carbsLabelParent is android.widget.LinearLayout) {
-                carbsLabelParent.gravity = android.view.Gravity.CENTER_VERTICAL
-            }
-            (binding.carbsInputLabel.layoutParams as? android.widget.LinearLayout.LayoutParams)?.apply {
-                width = ViewGroup.LayoutParams.WRAP_CONTENT
-                gravity = android.view.Gravity.CENTER_VERTICAL
-            }
+        if (binding.carbsLabelContainer.findViewWithTag<View>("wizard_qw_btn") == null) {
             val qwBtn = android.widget.Button(requireContext()).apply {
                 tag = "wizard_qw_btn"
                 text = "QW"
@@ -227,8 +219,7 @@ class WizardDialog : DaggerDialogFragment() {
                     showQuickWizardPickerDialog()
                 }
             }
-            val labelIdx = carbsLabelParent.indexOfChild(binding.carbsInputLabel)
-            carbsLabelParent.addView(qwBtn, if (labelIdx >= 0) labelIdx + 1 else 0)
+            binding.carbsLabelContainer.addView(qwBtn)
         }
 
         val maxCarbs = constraintChecker.getMaxCarbsAllowed().value()
