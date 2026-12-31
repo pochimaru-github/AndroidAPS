@@ -54,9 +54,8 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             val pxH = (minH * density).toInt().coerceIn(220, 800)
 
             val bmp = renderWidgetBitmap(context, pxW, pxH)
-            val views = RemoteViews(context.packageName, android.R.layout.activity_list_item)
-            views.setImageViewBitmap(android.R.id.icon, bmp)
-            views.setViewVisibility(android.R.id.text1, android.view.View.GONE)
+            val views = RemoteViews(context.packageName, app.aaps.R.layout.mdi_home_widget_layout)
+            views.setImageViewBitmap(app.aaps.R.id.mdi_widget_image, bmp)
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -67,7 +66,7 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(android.R.id.icon, pi)
+            views.setOnClickPendingIntent(app.aaps.R.id.mdi_widget_image, pi)
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
