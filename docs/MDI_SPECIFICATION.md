@@ -11,7 +11,7 @@
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・`グラフ表示項目ガイド` ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
 | `plugins/main/.../dialogs/WizardDialog.kt` / `app/src/main/kotlin/app/aaps/ui/dialogs/QuickWizardPickerHelper.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・**`[QW]` ボタンによる共通 `QuickWizardPickerHelper`（`managementOnly = false`：複数選択・個別倍率 `- / ×1.0 / +`・直近履歴復元 `HIST`・検索・`Total` 合算）呼び出し＆糖質・メモ・インスリン計算即時反映**・**注射部位（Site Rotation）自動提案＆折り返し全表示チップ＋カスタム部位入力欄（`[Site: ...]` メモ記録）**・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
-| `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：8行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン・`HISTORY`複数選択履歴復元対応]** / **Note[任意]** / Time / **注射部位（Site Rotation）系統別自動提案＆折り返し全表示チップ＋カスタム部位入力欄**）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
+| `plugins/main/.../dialogs/InsulinDialog.kt` / `app/src/main/kotlin/app/aaps/ui/dialogs/QuickWizardPickerHelper.kt` | **INSULIN（手動インスリン登録）画面**：8行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋`QW`ボタン（`QuickWizardPickerHelper` 共通履歴 `mdi_qw_history_prefs` 連携・個別倍率・`HISTORY`複数選択履歴復元対応）]** / **Note[任意]** / Time / **注射部位（Site Rotation）系統別自動提案＆折り返し全表示チップ＋カスタム部位入力欄**）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
@@ -87,8 +87,8 @@
 * **Follow-up Alarm（後打ちアラーム）＆ Split（2〜3回分割投与）モード**：
   * 食事摂取後の遅延投与（`Follow-up Alarm (min)`：初期値 **`45`**、チェック ON 時に数値を自動全選択、`+60m`〜`+150m` プリセットボタン）や、脂質・タンパク質が多い食事向けの 2〜3 回分割投与（各回の単位数・製剤・間隔設定）に対応。
   * **Set Split Alarms / Follow-up Alarm**：Android 標準の時計アプリ（`AlarmClock.ACTION_SET_ALARM`）へ自動登録。
-* **`[QW]` ボタンによる QuickWizard 呼び出し＆計算反映（`WizardDialog.kt` / `QuickWizardPickerHelper.kt`）**：
-  * ダイアログ下部の `OK` / `Cancel` 行左端に **`QW`** ボタン（`tag = "wizard_qw_btn"`）を配置。タップすると共通ヘルパー `QuickWizardPickerHelper.show(..., managementOnly = false)` を起動し、複数メニュー選択・個別倍率（`- / ×1.0 / +`）・直近履歴復元（`HIST`）・検索で合算した糖質量（`totalCarbs`）を `binding.carbsInput.value` へ、メニュー名・倍率・内訳を `binding.notesLayout.notes` へ自動反映し、`calculateInsulin()` で推奨インスリン量を即座に再計算する。
+* **`QW` ボタンによる共通 `QuickWizardPickerHelper` 呼び出し＆計算反映（`WizardDialog.kt` / `QuickWizardPickerHelper.kt`）**：
+  * `Carbs` ラベル（`binding.carbsInputLabel`）のすぐ右隣に角丸チップ型の **`QW`** ボタン（`tag = "wizard_qw_btn"`）を配置。タップすると別ファイルに切り出した共通ピッカー **`QuickWizardPickerHelper.show(..., managementOnly = false)`** を起動し、複数メニュー選択・個別倍率（`- / ×1.0 / +`）・直近履歴復元（`HIST`）・検索で合算した糖質量（`totalCarbs`）を `binding.carbsInput.value` へ、メニュー名・倍率・内訳（`combinedNotes`）を `binding.notesLayout.notes` へ自動反映し、`calculateInsulin()` で推奨インスリン量を即座に再計算する。
 * **注射部位（Site Rotation）自動提案＆3行×4列固定グリッド選択パネル**：
   * 共通 `SharedPreferences`（`mdi_site_rotation_prefs`）から直近の追加型投与部位と経過時間（`Site | Last: Abdomen UL (4h ago)  →  Next: Abdomen LL`）を表示し、追加型ローテーション順（`Abdomen UL` → `Abdomen LL` → `Abdomen UR` → `Abdomen LR` → `Arm L` → `Arm R`）の次回推奨部位を初期選択（`★`付き水色チップ）として自動ハイライトする。
   * 文字折り返し防止（`isSingleLine = true`）のうえ、定番12部位を **3行×4列の固定グリッド**（1行目：腹部4分割、2行目：左右腕・左右臀部、3行目：左右脇腹・左右太もも）に整然と配置し、4行目に未選択（`None`）チップ＋右横の任意カスタム部位入力欄（`Custom...`）を配置してスクロール不要で一発選択・手入力できる。追加型インスリン投与確定時は確認ダイアログのインスリンブロック内に `Site : ○○` を表示したうえ、保存メモ末尾へ **`[Site: 部位名]`** を自動追記して最新部位を更新する（`None` 選択かつカスタム欄空欄時は追記なし）。
@@ -101,7 +101,7 @@
   2. `Rapid`（同上）
   3. `Regular`（同上）
   4. `Basal`（持効型 0.5U 刻み入力・製剤名タップで **`Lantus` ⇔ `Tresiba`** 切替）
-  5. `Carbs`（`5.0g` 刻み入力・`NumberPicker` 内部 `ViewGroup` 再帰引き継ぎによる整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・`SafeParse.stringToDouble` ベースの確実な数値取得と最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで個別倍率および直近10件選択履歴の複数選択復元 `HISTORY` 対応の QuickWizard 一覧ダイアログを起動し、選択した合計糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
+  5. `Carbs`（`5.0g` 刻み入力・`NumberPicker` 内部 `ViewGroup` 再帰引き継ぎによる整数確定時0整形・数値タップ全選択・長押し `0g` リセット＋緑色トースト `Reset Carbs to 0g`・`SafeParse.stringToDouble` ベースの確実な数値取得と最大炭水化物量制約連動・カーボ単独登録対応）＋ **`QW` ボタン**（タップで `QuickWizardPickerHelper.kt` と共通ストレージ `mdi_qw_history_prefs` を共有する QuickWizard ピッカー `showQuickWizardPickerForInsulin` を起動し、複数選択・個別倍率 `- / ×1.0 / +`・直近10件選択履歴の複数選択復元 `HISTORY` で合算した糖質量 `Carbs + eCarbs` を `Carbs` 欄へ、食事名・倍率ノートを `Note` 欄へ自動セット）
   6. `Note`（任意メモ入力欄：`Optional note`・横幅 `175dp` 固定により上段の `U` / `g` / `(i)` アイコン右端ラインと統一・長文入力時の `maxLines = 3` 複数行自動折り返し・`QW` からの自動入力および手入力編集に対応）
   7. `Time (HH:MM)`（過去 18 時間遡り入力）
   8. **注射部位（Site Rotation）自動提案＆3行×4列固定グリッド選択パネル**：見やすい `14f` 太字ヘッダー（2行間の行間 `6dp`・チップ列との余白 `10dp`）で `Bolus Site`（追加型ローテーション順）および `Basal Site`（持効型ローテーション順：`Buttock L` → `Buttock R` → `Flank L` → `Flank R` → `Thigh L` → `Thigh R`）それぞれの直前部位・経過時間・次回推奨部位（`★`）を表示し、文字折り返し防止（`isSingleLine = true`）の **3行×4列固定グリッド**（1行目：腹部4分割、2行目：左右腕・左右臀部、3行目：左右脇腹・左右太もも）＋4行目 `None` チップ＆右横 `Custom...` 入力欄からスクロール不要で一発選択・任意入力が可能。確認ダイアログでは「インスリン内訳＋`Site : ○○`（改行なし1ブロック）」と「`Carbs`＋`Note`（改行なし1ブロック）」のブロック間に空行を入れて意味のまとまりごとに視認性を統一している。
@@ -143,7 +143,7 @@
 
 ---
 
-### ⑥ QuickWizard 編集＆一覧連携・HOME画面ボタン制御仕様（`MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt` / `OverviewFragment.kt`）
+### ⑥ QuickWizard 編集＆一覧連携・HOME画面ボタン制御仕様（`QuickWizardPickerHelper.kt` / `MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt` / `OverviewFragment.kt` / `WizardDialog.kt` / `InsulinDialog.kt`）
 * **QuickWizard 編集ダイアログ＆時間ピッカー（`MinutesNumberPicker.kt` / `EditQuickWizardDialog.kt`）**：
   * **ヘッダー `[i]` ヘルプガイド**：タイトル行右端に共通丸囲み `i` アイコン（`20dp`）を配置し、基本入力・eCarbs・`DUPLICATE`・`DELETE` の日本語解説ダイアログ（閉じるボタン `Close`）を表示する。
   * **タップ全選択＆直入力保存**：`buttonEdit`（テンプレート名）・`carbs`・`eCarbs`・`duration`・`time`・`correctionInput` の各 `EditText` でタップ時に全選択し、キーボードフォーカスを外さずに `OK` を押した場合も入力中の数値を直接読み取って保存する。
@@ -152,8 +152,8 @@
     * **`DELETE`（安全削除）**：AAPS 標準の確認ダイアログ（`OKDialog.showConfirmation`・タイトル `DELETE`・`CANCEL` / `OK`）を表示し、`OK` 確定時に `quickWizard.remove(position)` と緑色トースト（`Deleted ○○`）を実行して閉じる。
   * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合はキーボード確定時・フォーカス喪失時ともに即時空欄にする。
   * **修正割合（`correctionInput`）範囲外即時リセット**：`setParams` の `okBtn` を `null` 指定し、`TextInputLayout` のエラー表示（オレンジ枠）を `clearInputLayoutError` で抑止したうえで、キーボード確定キー（`Done` / `Enter`）押下時・フォーカス喪失時・ダイアログ `OK` 押下時のいずれにおいても `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`Correction must be between 10% and 200% (reset to 100%)`）を表示する。
-* **QuickWizard 共通ピッカー＆メニュー管理専用画面（`QuickWizardPickerHelper.kt` / `OverviewFragment.kt` / `WizardDialog.kt`）**：
-  * **役割分離とコード一元化（`QuickWizardPickerHelper.show`）**：HOME画面の `QuickWizard` ボタンからは `managementOnly = true`（タイトル `QuickWizard (Manage)`、チェックボックス・`HIST`・`Total` カード非表示、項目タップまたは長押しで即座に `EditQuickWizardDialog` を起動、下部ボタン `CLOSE` のみ）でメニューの登録・編集・複製・削除・並び替え専用画面として起動する。一方、`CALCULATE` 画面の `QW` ボタンからは `managementOnly = false` で呼び出し、複数選択・個別倍率・`HIST` 復元・`OK` 確定後の `SelectionResult` 返却を実行する。
+* **QuickWizard 共通ピッカー＆メニュー管理専用画面（`QuickWizardPickerHelper.kt` / `OverviewFragment.kt` / `WizardDialog.kt` / `InsulinDialog.kt`）**：
+  * **役割分離とコード一元化（`QuickWizardPickerHelper.show`）**：QuickWizard ピッカーロジックを別ファイル `app/src/main/kotlin/app/aaps/ui/dialogs/QuickWizardPickerHelper.kt` に切り出し、HOME画面の `QuickWizard` ボタンからは `managementOnly = true`（タイトル `QuickWizard (Manage)`、チェックボックス・`HIST`・`Total` カード非表示、項目タップまたは長押しで即座に `EditQuickWizardDialog` を起動、下部ボタン `CLOSE` のみ）でメニューの登録・編集・複製・削除・並び替え専用画面として起動する。一方、`CALCULATE` 画面（`WizardDialog.kt`）の `Carbs` 横 `QW` ボタンからは `managementOnly = false` で呼び出し、複数選択・個別倍率・`HIST` 復元・`OK` 確定後の `SelectionResult` 返却を実行する。また、`INSULIN` 画面（`InsulinDialog.kt`）の `Carbs` 横 `QW` ボタンからも同等の複数選択・個別倍率・`HISTORY` 復元ピッカーを起動し、同一の選択履歴ストレージ（`mdi_qw_history_prefs` / `qw_selection_history_v2`）を全画面で共有する。
   * **ダイアログタイトル `[i]` ヘルプガイド**：`AlertDialog` のカスタムタイトル右端に共通丸囲み `i` アイコン（`20dp`）を配置し、検索バー・`SORT`・`+NEW`・編集/複製/削除・`CALCULATE` 画面 `[QW]` 連携の日本語ガイド（閉じるボタン `Close`）を表示する。
   * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、幅・高さ・半透明水色枠デザインを完全統一した `HIST`（履歴0件時・`SORT` 中はグレー無効化）・`SORT` / `DONE`・`+NEW` の3ボタン（すべて固定幅 `54dp`・高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
   * **直近履歴からの複数選択復元機能（`HIST` / `INSULIN` 側 `HISTORY` 共通連携）**：
