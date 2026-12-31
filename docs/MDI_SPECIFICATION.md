@@ -15,8 +15,8 @@
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
-| `app/src/main/kotlin/app/aaps/activities/HistoryBrowseActivity.kt` | **履歴ブラウザ画面の起動安定化＆即時描画**：非推奨 API（`currentWindowMetrics`）除去、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード追加、開いた瞬間の即時グラフ描画（`updateGUI`）、天井赤線（`addRunningModes`）＆緑点二重描画（`addBucketedData`）削除、`24h` 選択時の `00:00〜24:00` 固定・時間幅切替時の時刻維持 |
-| `app/src/main/AndroidManifest.xml` | **アクティビティマニフェスト登録**：オーバーフローメニューからの遷移クラッシュ（`ActivityNotFoundException`）防止のためフルパッケージ名 `app.aaps.activities.HistoryBrowseActivity` を正規登録 |
+| `app/src/main/kotlin/app/aaps/activities/HistoryBrowseActivity.kt` | **履歴ブラウザ画面の起動安定化・即時描画＆持効型▲マーカー表示**：非推奨 API（`currentWindowMetrics`）除去、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード追加、開いた瞬間の即時グラフ描画（`updateGUI`）、天井赤線（`addRunningModes`）＆緑点二重描画（`addBucketedData`）削除、`24h` 選択時の `00:00〜24:00` 固定・時間幅切替時の時刻維持に加え、`addMdiBasalMarkersToHistoryGraph()` により選択時間内の持効型（`Lantus` / `Tresiba`）をグラフ下部（`y = 14.0`）へ専用オレンジ▲マーカー（`#FF7043`）＋ `Lan:3U` / `Tre:3U` ラベルで描画 |
+| `app/src/main/AndroidManifest.xml` / `app/src/main/kotlin/app/aaps/MainApp.kt` / `app/src/main/kotlin/app/aaps/ui/widget/MdiHomeWidgetProvider.kt` / `app/src/main/res/xml/mdi_home_widget_info.xml` | **アクティビティマニフェスト登録＆スマホホーム画面ウィジェット（`AAPS MDI`）実装**：`HistoryBrowseActivity` 正規登録に加え、ホーム画面ウィジェット `MdiHomeWidgetProvider`（`4×2` リサイズ対応）を登録。`mdi_home_widget_prefs` から最新血糖値・矢印・デルタ・経過時間・MDI IOB（合計＆内訳）・COB・直近6h血糖推移グラフ（TIR破線・ボーラス青丸・カーボ緑丸）を角丸ダークカード Bitmap に高解像度描画し、1分ごとの定期更新（`MainApp.refreshWidget`）・データ更新時即時ブロードキャスト・タップ時の `MainActivity` 起動に対応 |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・代表時刻の基準時刻一致（`maxOf`）・単一スレッド直列送信・削除済みデータの送信完全遮断 |
@@ -26,7 +26,7 @@
 | `settings.gradle` / `.github/workflows/aaps-ci.yml` / `app/build.gradle.kts` / `wear/build.gradle.kts` | **Wear OS（スマートウォッチ）ビルド有効化＆固定署名キー永続化**：`settings.gradle` へ `include ':wear'` を追加し、CI ワークフロー（`actions/cache@v4`）で `keystore/fixed-debug.keystore` を生成・永続キャッシュ化したうえ、`app/build.gradle.kts` と `wear/build.gradle.kts` の `signingConfigs.debug` 双方から同一ファイルを明示参照することで、`:app:assembleFullDebug` と `:wear:assembleFullDebug` を完全同一署名・同一バージョン（`3.4.2.6` / `applicationId = "info.nightscout.androidaps"`）で同時ビルド・アップロード化（アンインストール不要の上書き更新対応） |
 | `wear/src/.../di/WearModule.kt` / `TempTargetActivity.kt` / `WizardActivity.kt` / `EditPlusMinusViewAdapter.kt` / `LoopStatusActivity.kt` / `MainMenuActivity.kt` / `DataLayerListenerServiceWear.kt` / `wear/src/main/AndroidManifest.xml` | **Wear OS モジュール Kotlin 2.x 互換修正＆MDIグラフ・IOB・COBダッシュボード＆スクショ転送化**：`wear/build.gradle.kts` の `viewBinding = true` 追加、`EditPlusMinusViewAdapter.root` の `: android.view.View` 型明示、旧 `kotlin.time.Clock` 削除、実験的 `when` ガード構文置換に加え、`LoopStatusActivity.kt` をOpenAPSループ待機画面から「最新血糖値・デルタ・MDI IOB（合計＆内訳）・COB・血糖推移グラフ（グラフタップで `6h → 3h → 1h` 循環切替＆右上時間バッジ表示・左端ラベル見切れ防止 `padL = 46f`・ボーラス青丸／カーボ緑丸マーカー・データ空時 `No graph data` 破線間中央配置）＋ 丸画面カーブ収まり角丸 `SYNC` / `SHOT` / `MENU` ボタン（左右マージン `36px`・高さ `34px`）」の専用カスタム描画画面へ全面刷新。`SHOT` ボタン押下で現在画面を PNG キャプチャし `/aaps_wear_screenshot` 経由でスマホへ自動転送。`wear/src/main/AndroidManifest.xml` の `LAUNCHER` 起動画面へ設定し、`MainMenuActivity.kt` をMDI有効3項目（`Loop Status` / `Settings` / `Re-sync`）のみへ整理、`DataLayerListenerServiceWear.kt` にフォールバックノード検出を追加 |
 | `plugins/sync/.../wear/WearFragment.kt` / `WearPlugin.kt` / `DataLayerListenerServiceMobile.kt` / `DataLayerListenerServiceMobileHelper.kt` / `plugins/sync/src/main/AndroidManifest.xml` | **Wear プラグイン有効化時の Android 14 クラッシュ防止・UIボタン実装＆スクショ受信保存・ノード検出・自動プッシュ送信**：`WearFragment` の `@Singleton` 削除＆`DaggerFragment` 化、`onViewCreated` にて `WearFragmentBinding` 直結ID（`resend` / `open_settings` / `load_custom` / `infos_custom`［ダークテーマ `Theme_DeviceDefault_Dialog_Alert` 指定］ / `more_custom` / `export_custom`）で全6ボタン操作＆トースト通知を実装、`updateGui()` での接続時計名・CWF表示整形、`DataLayerListenerServiceMobile.kt` での `/aaps_wear_screenshot` PNG 受信＆スマホギャラリー（`Pictures/AAPS_Wear`）自動保存＆トースト通知、`DataLayerListenerServiceMobileHelper` の `onServiceConnected` 内 `Throwable` 例外ガード、`AndroidManifest.xml` へのサービス正規登録、および `WearPlugin.onStart()` での接続ノード定期検出・自動プッシュ送信を追加 |
-| `plugins/sync/.../wear/wearintegration/DataHandlerMobile.kt` | **スマホ側 Wear OS 直接送信＆TIR連動・GlucoDataHandler ブロードキャスト連携実装（MDI 連携）**：未実装スタブを置き換え、`mdi_graph_prefs`（`tir_high_mgdl` / `tir_low_mgdl`）のスマホ側TIR設定に連動したしきい値・`PersistenceLayer` からの最新血糖値・直近6hグラフ推移・MDI薬理計算（8.0U基準・製剤別ピーク追加型IOB＋Lantus/Tresiba持効型IOB）合算＆内訳・COB・直近6hボーラス/カーボイベントを集計し、`sendToWear()`（`rxBus` 送信および `Wearable.getNodeClient` / `MessageClient.sendMessage` による時計ノード直接送信）と、`sendGlucoDataBroadcast()`（`info.nightscout.androidaps.status` / `com.eveningoutpost.dexdrip.BgEstimate` による GlucoDataHandler 向け直接ブロードキャスト送信）を実行 |
+| `plugins/sync/.../wear/wearintegration/DataHandlerMobile.kt` | **スマホ側 Wear OS 直接送信・TIR連動・GlucoDataHandler ブロードキャスト＆ホームウィジェット連携実装（MDI 連携）**：未実装スタブを置き換え、`mdi_graph_prefs`（`tir_high_mgdl` / `tir_low_mgdl`）のスマホ側TIR設定に連動したしきい値・`PersistenceLayer` からの最新血糖値・直近6hグラフ推移・MDI薬理計算（8.0U基準・製剤別ピーク追加型IOB＋Lantus/Tresiba持効型IOB）合算＆内訳・COB・直近6hボーラス/カーボイベントを集計し、`sendToWear()`（時計ノード直接送信）、`sendGlucoDataBroadcast()`（GlucoDataHandler 向け直接ブロードキャスト送信）、および `saveWidgetSnapshotAndNotify()`（スマホホーム画面ウィジェット用スナップショット保存＆`ACTION_UPDATE_MDI_WIDGET` 即時更新通知）を実行 |
 
 ---
 
@@ -217,7 +217,21 @@ TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-
   * `OverviewFragment.kt` と共通の `SharedPreferences`（`mdi_graph_prefs` の `"tir_high_mgdl"` / `"tir_low_mgdl"`）からスマホ側で設定した TIR 上限・下限値を直接読み取り、時計側グラフの High/Low 破線ラインおよび色分け判定をスマホ設定へリアルタイム追従させる。
   * `PersistenceLayer`（`app.aaps.core.interfaces.db.PersistenceLayer`）からデータを取得し、`EventData.Preferences`（`wearControl = true`・単位 `mg/dL` 等の設定）、`EventData.GraphData` ＆ `EventData.SingleBg`（直近6時間の血糖推移・トレンド矢印・デルタ）、`EventData.Status`（MDI 薬理計算による追加型＋持効型合計 IOB `iobSum`・内訳 `iobDetail`・`COB`・現在基礎レート）、および `EventData.TreatmentData`（直近6時間のボーラス・カーボ）を非同期（`Schedulers.io()`）で集計する。
   * `sendToWear()` ヘルパーにて `rxBus.send(EventMobileToWear(...))` に加え、`Wearable.getNodeClient(context).connectedNodes` と `Wearable.getMessageClient(context).sendMessage(node.id, rxPath, payloadBytes)` で接続中の時計ノードへ直接送信する（フォアグラウンドサービス起動に依存しない確実なデータ到達を保証）。
-  * あわせて `sendGlucoDataBroadcast()` ヘルパーにて、GlucoDataHandler（データソース「AndroidAPS のみ」設定）向けに `info.nightscout.androidaps.status`（`status` JSON および `iob`・`cob`・`bg`・`delta`・`direction`・`timestamp`）および `com.eveningoutpost.dexdrip.BgEstimate` インテントを直接ブロードキャスト送信する。
+  * あわせて `sendGlucoDataBroadcast()` ヘルパーにて、GlucoDataHandler（データソース「AndroidAPS のみ」設定）向けに `info.nightscout.androidaps.status`（`status` JSON および `iob`・`cob`・`bg`・`delta`・`direction`・`timestamp`）および `com.eveningoutpost.dexdrip.BgEstimate` インテントを直接ブロードキャスト送信し、`saveWidgetSnapshotAndNotify()` にてスマホホーム画面ウィジェット用の最新スナップショット保存＆即時更新ブロードキャストを実行する。
+
+---
+
+### ⑨ スマホホーム画面ウィジェット仕様（`MdiHomeWidgetProvider.kt` / `mdi_home_widget_info.xml` / `AndroidManifest.xml` / `MainApp.kt`）
+スマホのホーム画面に配置して、アプリを開かずに最新血糖値・MDI IOB・COB・直近6時間グラフを常時確認できる専用ウィジェット（名称：`AAPS MDI`）です。
+* **ウィジェット構成・リサイズ仕様（`mdi_home_widget_info.xml`）**：
+  * 初期サイズ `4×2` セル（`minWidth = 250dp` / `minHeight = 110dp`）、縦横リサイズ対応（`resizeMode = "horizontal|vertical"`）。リサイズ後の実サイズ（`OPTION_APPWIDGET_MIN_WIDTH` / `MIN_HEIGHT`）に応じて高解像度 `Bitmap` を動的再描画する。
+* **表示レイアウト（`MdiHomeWidgetProvider.renderWidgetBitmap`）**：
+  * **左上**：最新血糖値（色分け：範囲内＝白／高値＝オレンジ／低値＝赤）・トレンド矢印・デルタ・経過時間（`○m`）。
+  * **右上**：MDI 合計 IOB（`IOB: ○.○○U`）・COB（`COB: ○g`）、その下段に IOB 内訳（`B:○.○ / Ba:○.○`）。
+  * **下段（直近 6時間固定グラフ）**：`mdi_graph_prefs` と連動した TIR 上下限破線、直近6時間の血糖折れ線＆カラー点、およびボーラス（水色丸）・カーボ（緑丸）マーカーを描画。
+* **更新タイミング＆タップ操作**：
+  * `DataHandlerMobile.saveWidgetSnapshotAndNotify()` によるデータ更新時の即時ブロードキャスト（`app.aaps.ACTION_UPDATE_MDI_WIDGET`）に加え、`MainApp.kt` の1分ごと定期タイマー（`refreshWidget`）でも経過時間表示を自動更新する。
+  * ウィジェット全体をタップすると `MainActivity`（AAPS 本体）が起動する。
 
 ---
 
