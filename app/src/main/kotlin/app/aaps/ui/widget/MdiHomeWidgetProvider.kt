@@ -159,19 +159,24 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
         val ptsJson = prefs.getString("points_json", "[]") ?: "[]"
         val trJson = prefs.getString("treats_json", "[]") ?: "[]"
 
-        // カード背景（半透明ダーク＋角丸）
-        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E6141920")
-            style = Paint.Style.FILL
+        // カード背景（mdi_home_widget_prefs の bg_opacity: 0〜100% で透過調整可能）
+        val opacityPct = prefs.getInt("bg_opacity", 90).coerceIn(0, 100)
+        val bgAlpha = (opacityPct * 255 / 100).coerceIn(0, 255)
+        val borderAlpha = ((opacityPct * 255 / 100) * 0.85f).toInt().coerceIn(0, 255)
+        if (bgAlpha > 0) {
+            val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(bgAlpha, 0x14, 0x19, 0x20)
+                style = Paint.Style.FILL
+            }
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(borderAlpha, 0x30, 0x38, 0x46)
+                strokeWidth = 2f
+                style = Paint.Style.STROKE
+            }
+            val rect = RectF(2f, 2f, w - 2f, h - 2f)
+            canvas.drawRoundRect(rect, 28f, 28f, cardPaint)
+            canvas.drawRoundRect(rect, 28f, 28f, borderPaint)
         }
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#303846")
-            strokeWidth = 2f
-            style = Paint.Style.STROKE
-        }
-        val rect = RectF(2f, 2f, w - 2f, h - 2f)
-        canvas.drawRoundRect(rect, 28f, 28f, cardPaint)
-        canvas.drawRoundRect(rect, 28f, 28f, borderPaint)
 
         val headerH = (h * 0.34f).coerceIn(58f, 110f)
         val pad = 20f
@@ -298,7 +303,7 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             canvas.drawCircle(toX(obj.optLong("t")), toY(obj.optDouble("v")), 4f, dotPaint)
         }
 
-        // ボーラス（青丸）・カーボ（緑丸）マーカー
+        // ボーラス（青丸）・カーボ（オレンジ丸）マーカー
         val trArr = JSONArray(trJson)
         for (i in 0 until trArr.length()) {
             val obj = trArr.getJSONObject(i)
@@ -308,7 +313,7 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
                 canvas.drawCircle(tx, gBottom - 4f, 5.5f, dotPaint)
             }
             if (obj.optDouble("c", 0.0) > 0.0) {
-                dotPaint.color = Color.parseColor("#66BB6A")
+                dotPaint.color = Color.parseColor("#FFA726")
                 canvas.drawCircle(tx, gTop + 6f, 5.5f, dotPaint)
             }
         }
