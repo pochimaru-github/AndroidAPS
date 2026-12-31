@@ -31,6 +31,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="app.aaps.ACTION_UPDATE_MDI_WIDGET" />
+                <action android:name="app.aaps.ACTION_TICK_MDI_WIDGET" />
             </intent-filter>
 
             <meta-data
