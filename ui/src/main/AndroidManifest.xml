@@ -24,6 +24,20 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
+        <receiver
+            android:name="app.aaps.ui.widget.MdiHomeWidgetProvider"
+            android:label="AAPS MDI"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.aaps.ACTION_UPDATE_MDI_WIDGET" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/mdi_home_widget_info" />
+        </receiver>
+
         <activity
             android:name=".activities.TDDStatsActivity"
             android:exported="false"
