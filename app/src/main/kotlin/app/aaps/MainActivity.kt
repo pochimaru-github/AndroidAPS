@@ -271,6 +271,11 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
                         true
                     }
 
+                    R.id.nav_widget_settings    -> {
+                        startActivity(Intent(this@MainActivity, app.aaps.ui.widget.MdiWidgetConfigActivity::class.java))
+                        true
+                    }
+
                     else                        ->
                         actionBarDrawerToggle.onOptionsItemSelected(menuItem)
                 }
