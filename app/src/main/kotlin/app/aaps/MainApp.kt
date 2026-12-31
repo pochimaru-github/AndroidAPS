@@ -59,6 +59,7 @@ import app.aaps.receivers.ChargingStateReceiver
 import app.aaps.receivers.KeepAliveWorker
 import app.aaps.receivers.TimeDateOrTZChangeReceiver
 import app.aaps.ui.activityMonitor.ActivityMonitor
+import app.aaps.ui.widget.MdiHomeWidgetProvider
 import app.aaps.ui.widget.Widget
 import app.aaps.utils.configureLeakCanary
 import com.google.firebase.Firebase
@@ -104,10 +105,12 @@ class MainApp : DaggerApplication() {
     @Inject lateinit var processLifecycleListener: Provider<ProcessLifecycleListener>
     @Inject lateinit var themeSwitcherPlugin: ThemeSwitcherPlugin
     @Inject lateinit var localAlertUtils: LocalAlertUtils
-    @Inject lateinit var rh: Provider<ResourceHelper>
     @Inject lateinit var loop: Loop
     @Inject lateinit var profileFunction: ProfileFunction
     @Inject lateinit var fabricPrivacy: FabricPrivacy
+    @Inject lateinit var rxBus: app.aaps.core.interfaces.rx.bus.RxBus
+    @Inject lateinit var iobCobCalculator: app.aaps.core.interfaces.iob.IobCobCalculator
+    @Inject lateinit var decimalFormatter: app.aaps.core.interfaces.utils.DecimalFormatter
     lateinit var appComponent: AppComponent
 
     private var handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
@@ -267,9 +270,13 @@ class MainApp : DaggerApplication() {
         refreshWidget = Runnable {
             handler.postDelayed(refreshWidget, 60000)
             Widget.updateWidget(this@MainApp, "ScheduleEveryMin")
-            app.aaps.ui.widget.MdiHomeWidgetProvider.requestUpdate(this@MainApp)
+            updateMdiHomeWidgetSnapshot()
         }
-        handler.postDelayed(refreshWidget, 60000)
+        handler.post(refreshWidget)
+        disposable += rxBus.toObservable(app.aaps.core.interfaces.rx.events.EventNewBG::class.java)
+            .subscribe({ handler.post { updateMdiHomeWidgetSnapshot() } }, {})
+        disposable += rxBus.toObservable(app.aaps.core.interfaces.rx.events.EventTreatmentChange::class.java)
+            .subscribe({ handler.post { updateMdiHomeWidgetSnapshot() } }, {})
         installCrashTrap()
         config.appInitialized = true
         aapsLogger.debug("doInit end")
@@ -553,6 +560,144 @@ class MainApp : DaggerApplication() {
             }
         } catch (e: Exception) {
             aapsLogger.error("setupRemoteConfig error bypassed", e)
+        }
+    }
+
+    private fun updateMdiHomeWidgetSnapshot() {
+        try {
+            val now = System.currentTimeMillis()
+            val units = profileFunction.getUnits()
+            val isMgdl = (units == GlucoseUnit.MGDL)
+            val mgdlToMmoll = 0.0555
+            val mmollToMgdl = 18.0182
+
+            val graphPrefs = getSharedPreferences("mdi_graph_prefs", MODE_PRIVATE)
+            val highMgdl = graphPrefs.getFloat("tir_high_mgdl", 180f).toDouble().coerceIn(100.0, 350.0)
+            val lowMgdl = graphPrefs.getFloat("tir_low_mgdl", 70f).toDouble().coerceIn(40.0, 140.0)
+            val highDisp = if (isMgdl) highMgdl else highMgdl * mgdlToMmoll
+            val lowDisp = if (isMgdl) lowMgdl else lowMgdl * mgdlToMmoll
+
+            val from6h = now - 6 * 3600_000L
+            val bgList = persistenceLayer.getBgReadingsDataFromTimeToTime(from6h, now, false)
+                .filter { it.value > 0.0 }
+                .sortedBy { it.timestamp }
+
+            val ptsArr = org.json.JSONArray()
+            var latestSgv = "---"
+            var latestArrow = "→"
+            var latestDelta = "--"
+            var latestColor = android.graphics.Color.WHITE
+            var latestTs = 0L
+
+            for (i in bgList.indices) {
+                val r = bgList[i]
+                val prev = if (i > 0) bgList[i - 1] else null
+                val mgdl = if (isMgdl) r.value else r.value * mmollToMgdl
+                val col = when {
+                    mgdl > highMgdl -> android.graphics.Color.parseColor("#FF9800")
+                    mgdl < lowMgdl  -> android.graphics.Color.parseColor("#F44336")
+                    else            -> android.graphics.Color.WHITE
+                }
+                ptsArr.put(JSONObject().apply {
+                    put("t", r.timestamp)
+                    put("v", r.value)
+                    put("c", col)
+                })
+                if (i == bgList.lastIndex) {
+                    latestTs = r.timestamp
+                    latestColor = col
+                    latestSgv = if (isMgdl) String.format(java.util.Locale.US, "%.0f", r.value) else String.format(java.util.Locale.US, "%.1f", r.value)
+                    latestArrow = when (r.trendArrow.name) {
+                        "TRIPLE_UP", "DOUBLE_UP" -> "⇈"
+                        "SINGLE_UP"              -> "↑"
+                        "FORTY_FIVE_UP"          -> "↗"
+                        "FORTY_FIVE_DOWN"        -> "↘"
+                        "SINGLE_DOWN"            -> "↓"
+                        "DOUBLE_DOWN", "TRIPLE_DOWN" -> "⇊"
+                        else                     -> "→"
+                    }
+                    latestDelta = if (prev != null) {
+                        val pMg = if (isMgdl) prev.value else prev.value * mmollToMgdl
+                        val dDisp = if (isMgdl) (mgdl - pMg) else (mgdl - pMg) * mgdlToMmoll
+                        val sign = if (dDisp >= 0.0) "+" else ""
+                        if (isMgdl) String.format(java.util.Locale.US, "%s%.0f", sign, dDisp) else String.format(java.util.Locale.US, "%s%.1f", sign, dDisp)
+                    } else "--"
+                }
+            }
+
+            val from48h = now - 48 * 3600_000L
+            val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(from48h, now, true)
+            val boluses: List<app.aaps.core.data.model.BS> = when (rawBoluses) {
+                is List<*> -> rawBoluses.filterIsInstance<app.aaps.core.data.model.BS>()
+                is io.reactivex.rxjava3.core.Single<*> -> (rawBoluses.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
+                else -> emptyList()
+            }
+            val carbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(from48h, now, true)
+
+            fun calcInsulinIob(dose: Double, elapsedMin: Double, diaMin: Double, peakMin: Double): Double {
+                if (elapsedMin < 0.0 || elapsedMin >= diaMin || dose <= 0.0) return 0.0
+                val tau = peakMin * (1.0 - peakMin / diaMin) / (1.0 - 2.0 * peakMin / diaMin)
+                val a = 2.0 * tau / diaMin
+                val s = 1.0 / (1.0 - a + (1.0 + a) * kotlin.math.exp(-diaMin / tau))
+                val iobFrac = 1.0 - s * (1.0 - a) * ((elapsedMin * elapsedMin / (tau * diaMin * (1.0 - a)) - elapsedMin / tau - 1.0) * kotlin.math.exp(-elapsedMin / tau) + 1.0)
+                return dose * kotlin.math.max(0.0, kotlin.math.min(1.0, iobFrac))
+            }
+
+            var bolusIob = 0.0
+            var basalIob = 0.0
+            val trArr = JSONArray()
+            for (b in boluses) {
+                if (!b.isValid || b.amount <= 0.0) continue
+                val elapsedMin = (now - b.timestamp) / 60_000.0
+                val notes = b.notes ?: ""
+                val isBasal = notes.contains("Lantus", ignoreCase = true) || notes.contains("Tresiba", ignoreCase = true)
+                when {
+                    notes.contains("Lantus", ignoreCase = true) -> basalIob += b.amount * kotlin.math.max(0.0, 1.0 - elapsedMin / (24.0 * 60.0))
+                    notes.contains("Tresiba", ignoreCase = true) -> basalIob += b.amount * kotlin.math.max(0.0, 1.0 - elapsedMin / (42.0 * 60.0))
+                    notes.contains("Regular", ignoreCase = true) || notes.contains("Humulin", ignoreCase = true) -> bolusIob += calcInsulinIob(b.amount, elapsedMin, 360.0, 120.0)
+                    notes.contains("Rapid", ignoreCase = true) && !notes.contains("Ultra", ignoreCase = true) -> bolusIob += calcInsulinIob(b.amount, elapsedMin, 240.0, 75.0)
+                    else -> bolusIob += calcInsulinIob(b.amount, elapsedMin, 210.0, 55.0)
+                }
+                if (!isBasal && b.timestamp >= from6h) {
+                    trArr.put(JSONObject().apply {
+                        put("t", b.timestamp)
+                        put("b", b.amount)
+                        put("c", 0.0)
+                    })
+                }
+            }
+            for (cItem in carbs) {
+                if (!cItem.isValid || cItem.timestamp < from6h || cItem.amount <= 0.0) continue
+                trArr.put(JSONObject().apply {
+                    put("t", cItem.timestamp)
+                    put("b", 0.0)
+                    put("c", cItem.amount)
+                })
+            }
+
+            val totalIob = bolusIob + basalIob
+            val cobVal = iobCobCalculator.getCobInfo("MainAppWidget").displayCob ?: 0.0
+
+            getSharedPreferences("mdi_home_widget_prefs", MODE_PRIVATE)
+                .edit()
+                .putLong("updated_at", now)
+                .putString("sgv", latestSgv)
+                .putString("arrow", latestArrow)
+                .putString("delta", latestDelta)
+                .putInt("color", latestColor)
+                .putLong("bg_ts", latestTs)
+                .putString("iob_sum", "${decimalFormatter.to2Decimal(totalIob)}U")
+                .putString("iob_detail", "(B:${decimalFormatter.to1Decimal(bolusIob)} / Ba:${decimalFormatter.to1Decimal(basalIob)})")
+                .putString("cob", "${decimalFormatter.to0Decimal(cobVal)}g")
+                .putFloat("high", highDisp.toFloat())
+                .putFloat("low", lowDisp.toFloat())
+                .putString("points_json", ptsArr.toString())
+                .putString("treats_json", trArr.toString())
+                .apply()
+
+            MdiHomeWidgetProvider.requestUpdate(this)
+        } catch (e: Exception) {
+            aapsLogger.warn(LTag.CORE, "updateMdiHomeWidgetSnapshot failed: ${e.message}")
         }
     }
 
