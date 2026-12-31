@@ -44,6 +44,11 @@
         android:orderInCategory="1"
         app:showAsAction="never"
         android:title="@string/nav_profile_helper" />
+    <item
+        android:id="@+id/nav_widget_settings"
+        android:orderInCategory="1"
+        app:showAsAction="never"
+        android:title="Widget Settings" />
     <group android:id="@+id/about_exit">
         <item
             android:id="@+id/nav_about"
