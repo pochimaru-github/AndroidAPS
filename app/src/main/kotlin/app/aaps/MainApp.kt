@@ -111,6 +111,7 @@ class MainApp : DaggerApplication() {
     @Inject lateinit var rxBus: app.aaps.core.interfaces.rx.bus.RxBus
     @Inject lateinit var iobCobCalculator: app.aaps.core.interfaces.iob.IobCobCalculator
     @Inject lateinit var decimalFormatter: app.aaps.core.interfaces.utils.DecimalFormatter
+    @Inject lateinit var rh: Provider<ResourceHelper>
     lateinit var appComponent: AppComponent
 
     private var handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
@@ -645,7 +646,7 @@ class MainApp : DaggerApplication() {
 
             var bolusIob = 0.0
             var basalIob = 0.0
-            val trArr = JSONArray()
+            val trArr = org.json.JSONArray()
             for (b in boluses) {
                 if (!b.isValid || b.amount <= 0.0) continue
                 val elapsedMin = (now - b.timestamp) / 60_000.0
