@@ -473,17 +473,17 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
         graphData.addTargetLine()
         graphData.addNowLine(dateUtil.now())
 
-        // 持効型（Lantus / Tresiba）専用オレンジ三角マーカー＋ラベル描画
-        addMdiBasalMarkersToHistoryGraph(
-            historyBrowserData.overviewData.fromTime,
-            historyBrowserData.overviewData.endTime
-        )
-
         // set manual x bounds to have nice steps
         graphData.setNumVerticalLabels()
         graphData.formatAxis(historyBrowserData.overviewData.fromTime, historyBrowserData.overviewData.endTime)
 
         graphData.performUpdate()
+
+        // 持効型（Lantus / Tresiba）専用オレンジ三角マーカー＋ラベル描画（performUpdate後にオーバーレイ描画）
+        addMdiBasalMarkersToHistoryGraph(
+            historyBrowserData.overviewData.fromTime,
+            historyBrowserData.overviewData.endTime
+        )
 
         // 2nd graphs
         prepareGraphsIfNeeded(menuChartSettings.size)
@@ -563,72 +563,108 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
 
     private fun addMdiBasalMarkersToHistoryGraph(fromTime: Long, toTime: Long) {
         try {
-            val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(fromTime, toTime, true)
-            val boluses = when (rawBoluses) {
-                is List<*> -> rawBoluses.filterIsInstance<app.aaps.core.data.model.BS>()
-                is io.reactivex.rxjava3.core.Single<*> ->
-                    (rawBoluses.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
-                else -> emptyList()
-            }
-            val basalItems = boluses.filter { b ->
-                val notes = b.notes ?: ""
-                b.isValid && b.amount > 0.0 && (
-                    notes.contains("Lantus", ignoreCase = true) ||
-                        notes.contains("Tresiba", ignoreCase = true)
-                    )
-            }.sortedBy { it.timestamp }
-
-            if (basalItems.isEmpty()) return
-
-            val orangeColor = android.graphics.Color.parseColor("#FF7043")
-            val pts = basalItems.map { DataPoint(it.timestamp.toDouble(), 14.0) }.toTypedArray()
-            val series = PointsGraphSeries(pts).apply {
-                color = orangeColor
-                setCustomShape { canvas, paint, x, y, _ ->
-                    val oldStyle = paint.style
-                    val oldColor = paint.color
-                    val oldTextSize = paint.textSize
-                    paint.style = android.graphics.Paint.Style.FILL
-                    paint.color = orangeColor
-                    val r = rh.dpToPx(6).toFloat()
-                    val path = android.graphics.Path().apply {
-                        moveTo(x, y - r)
-                        lineTo(x - r, y + r * 0.8f)
-                        lineTo(x + r, y + r * 0.8f)
-                        close()
-                    }
-                    canvas.drawPath(path, paint)
-
-                    val vMinX = binding.bgGraph.viewport.getMinX(false)
-                    val vMaxX = binding.bgGraph.viewport.getMaxX(false)
-                    val spanX = (vMaxX - vMinX).coerceAtLeast(1.0)
-                    val matched = basalItems.getOrNull(
-                        pts.indices.minByOrNull { i ->
-                            val px = binding.bgGraph.graphContentLeft +
-                                ((pts[i].x - vMinX) / spanX) *
-                                binding.bgGraph.graphContentWidth
-                            kotlin.math.abs(px - x)
-                        } ?: 0
-                    )
-
-                    if (matched != null) {
-                        val prefix = if ((matched.notes ?: "").contains("Tresiba", ignoreCase = true)) "Tre" else "Lan"
-                        val amtStr = if (matched.amount % 1.0 == 0.0) {
-                            String.format(Locale.US, "%.0f", matched.amount)
-                        } else {
-                            String.format(Locale.US, "%.1f", matched.amount)
+            val events = ArrayList<app.aaps.core.data.model.TE>()
+            for (m in persistenceLayer.javaClass.methods) {
+                val pTypes = m.parameterTypes
+                val isLong0 = pTypes.isNotEmpty() && (pTypes[0] == Long::class.javaPrimitiveType || pTypes[0] == java.lang.Long::class.java)
+                val isLong1 = pTypes.size >= 2 && (pTypes[1] == Long::class.javaPrimitiveType || pTypes[1] == java.lang.Long::class.java)
+                if (m.name.contains("TherapyEvent", ignoreCase = true) && isLong0 && isLong1) {
+                    try {
+                        val rawRes = when (pTypes.size) {
+                            2 -> m.invoke(persistenceLayer, fromTime, toTime)
+                            3 -> if (pTypes[2] == Boolean::class.javaPrimitiveType || pTypes[2] == java.lang.Boolean::class.java)
+                                m.invoke(persistenceLayer, fromTime, toTime, false)
+                            else null
+                            else -> null
                         }
-                        paint.textSize = rh.dpToPx(10).toFloat()
-                        paint.textAlign = android.graphics.Paint.Align.RIGHT
-                        canvas.drawText("$prefix:${amtStr}U", x - r - 4f, y + r * 0.5f, paint)
-                        paint.textAlign = android.graphics.Paint.Align.LEFT
-                    }
-                    paint.style = oldStyle
-                    paint.color = oldColor
-                    paint.textSize = oldTextSize
+                        val listRes = when (rawRes) {
+                            is List<*> -> rawRes
+                            is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                            is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                            is io.reactivex.rxjava3.core.Flowable<*> -> rawRes.blockingFirst() as? List<*>
+                            is io.reactivex.rxjava3.core.Observable<*> -> rawRes.blockingFirst() as? List<*>
+                            else -> null
+                        }
+                        if (!listRes.isNullOrEmpty()) {
+                            events.addAll(listRes.filterIsInstance<app.aaps.core.data.model.TE>())
+                            break
+                        }
+                    } catch (_: Exception) {}
                 }
             }
-            binding.bgGraph.addSeries(series)
+
+            val basalItems = events.mapNotNull { ev ->
+                val noteStr = ev.note ?: return@mapNotNull null
+                val isLantus = noteStr.startsWith("Lantus:", ignoreCase = true)
+                val isTresiba = noteStr.startsWith("Tresiba:", ignoreCase = true)
+                if (!isLantus && !isTresiba) return@mapNotNull null
+                val afterColon = noteStr.substringAfter(":").trim()
+                val units = Regex("""[0-9]+(\.[0-9]+)?""").find(afterColon)?.value?.toDoubleOrNull() ?: 0.0
+                if (units <= 0.0) return@mapNotNull null
+                Triple(ev.timestamp, if (isTresiba) "Tre" else "Lan", units)
+            }.sortedBy { it.first }
+
+            binding.bgGraph.post {
+                if (!::binding.isInitialized || destroyed) return@post
+                val parent = binding.bgGraph.parent as? ViewGroup ?: return@post
+                parent.findViewWithTag<android.view.View>("mdi_history_basal_overlay")?.let { parent.removeView(it) }
+                if (basalItems.isEmpty()) return@post
+
+                val vMinX = binding.bgGraph.viewport.getMinX(false)
+                val vMaxX = binding.bgGraph.viewport.getMaxX(false)
+                val spanX = (vMaxX - vMinX).coerceAtLeast(1.0)
+                val contentLeft = binding.bgGraph.left + binding.bgGraph.graphContentLeft
+                val contentWidth = binding.bgGraph.graphContentWidth.toFloat()
+                val contentBottom = binding.bgGraph.top + binding.bgGraph.graphContentTop + binding.bgGraph.graphContentHeight
+                if (contentWidth <= 0f) return@post
+
+                val overlay = object : android.view.View(this) {
+                    private val orangeColor = android.graphics.Color.parseColor("#FF7043")
+                    private val triPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = orangeColor
+                        style = android.graphics.Paint.Style.FILL
+                    }
+                    private val txtPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = orangeColor
+                        textSize = rh.dpToPx(11).toFloat()
+                        isFakeBoldText = true
+                        textAlign = android.graphics.Paint.Align.CENTER
+                    }
+
+                    override fun onDraw(canvas: android.graphics.Canvas) {
+                        super.onDraw(canvas)
+                        val r = rh.dpToPx(5.5f).toFloat()
+                        val yTri = contentBottom - rh.dpToPx(18).toFloat()
+                        val yTxt = contentBottom - rh.dpToPx(4).toFloat()
+                        for ((ts, prefix, units) in basalItems) {
+                            if (ts.toDouble() !in vMinX..vMaxX) continue
+                            val ratio = ((ts.toDouble() - vMinX) / spanX).toFloat()
+                            val px = contentLeft + ratio * contentWidth
+                            val path = android.graphics.Path().apply {
+                                moveTo(px, yTri - r)
+                                lineTo(px - r, yTri + r * 0.8f)
+                                lineTo(px + r, yTri + r * 0.8f)
+                                close()
+                            }
+                            canvas.drawPath(path, triPaint)
+                            val amtStr = if (units % 1.0 == 0.0) {
+                                String.format(Locale.US, "%.0f", units)
+                            } else {
+                                String.format(Locale.US, "%.1f", units)
+                            }
+                            canvas.drawText("$prefix:${amtStr}U", px, yTxt, txtPaint)
+                        }
+                    }
+                }.apply {
+                    tag = "mdi_history_basal_overlay"
+                    isClickable = false
+                    isFocusable = false
+                }
+                parent.addView(
+                    overlay,
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+            }
         } catch (e: Exception) {
             aapsLogger.warn(LTag.UI, "addMdiBasalMarkersToHistoryGraph error: ${e.message}")
         }
