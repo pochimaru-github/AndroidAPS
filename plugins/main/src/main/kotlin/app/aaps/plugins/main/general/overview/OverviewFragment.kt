@@ -594,14 +594,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             b.buttonsLayout.wizardButton.id -> uiInteraction.runWizardDialog(childFragmentManager)
             b.buttonsLayout.quickWizardButton.id -> {
                 val ctx = context ?: return
-                app.aaps.ui.dialogs.QuickWizardPickerHelper.show(
-                    ctx = ctx,
-                    childFragmentManager = childFragmentManager,
-                    quickWizard = quickWizard,
-                    rh = rh,
-                    fabricPrivacy = fabricPrivacy,
-                    managementOnly = true
-                )
+                try {
+                    val helperCls = Class.forName("app.aaps.ui.dialogs.QuickWizardPickerHelper")
+                    val instance = helperCls.getField("INSTANCE").get(null)
+                    val showMethod = helperCls.methods.first { it.name == "show" }
+                    showMethod.invoke(
+                        instance,
+                        ctx,
+                        childFragmentManager,
+                        quickWizard,
+                        rh,
+                        fabricPrivacy,
+                        true,
+                        null
+                    )
+                } catch (e: Exception) {
+                    fabricPrivacy.logException(e)
+                }
             }
         }
     }
