@@ -297,30 +297,8 @@ class OverviewMenusImpl @Inject constructor(
                     itemRow++
                 }
             }
-
-            // ウィジェット背景透過設定ボタン（mdi_home_widget_prefs の bg_opacity: 0〜100%）
-            val widgetSettingsBtn = Button(v.context).apply {
-                text = "Widget Transparency (0–100%)"
-                isAllCaps = false
-                textSize = 13f
-                setPadding(rh.dpToPx(12), rh.dpToPx(6), rh.dpToPx(12), rh.dpToPx(6))
-                setOnClickListener {
-                    popup.dismiss()
-                    showWidgetTransparencyDialog(v.context)
-                }
-            }
-            val widgetBtnParams = GridLayout.LayoutParams(
-                GridLayout.spec(itemRow, 1),
-                GridLayout.spec(0, MAX_GRAPHS)
-            ).apply {
-                topMargin = rh.dpToPx(8)
-                bottomMargin = rh.dpToPx(4)
-                setGravity(Gravity.FILL_HORIZONTAL)
-            }
-            layout.addView(widgetSettingsBtn, widgetBtnParams)
-            itemRow++
-
             popup.contentView = horizontalScrollView
+
             // Permettre la fermeture de la PopupWindow en touchant en dehors
             popup.isOutsideTouchable = true
             popup.isFocusable = true
