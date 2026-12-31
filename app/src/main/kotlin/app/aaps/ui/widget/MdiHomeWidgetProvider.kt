@@ -159,13 +159,19 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
         val ptsJson = prefs.getString("points_json", "[]") ?: "[]"
         val trJson = prefs.getString("treats_json", "[]") ?: "[]"
 
-        // カード背景（mdi_home_widget_prefs の bg_opacity: 0〜100% で透過調整可能）
+        // カード背景（mdi_home_widget_prefs の bg_color_rgb と bg_opacity: 0〜100% で色＆透過調整可能）
+        val bgRgbHex = prefs.getString("bg_color_rgb", "#141920") ?: "#141920"
+        val baseRgb = try {
+            Color.parseColor(bgRgbHex)
+        } catch (_: Exception) {
+            Color.parseColor("#141920")
+        }
         val opacityPct = prefs.getInt("bg_opacity", 90).coerceIn(0, 100)
         val bgAlpha = (opacityPct * 255 / 100).coerceIn(0, 255)
         val borderAlpha = ((opacityPct * 255 / 100) * 0.85f).toInt().coerceIn(0, 255)
         if (bgAlpha > 0) {
             val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(bgAlpha, 0x14, 0x19, 0x20)
+                color = Color.argb(bgAlpha, Color.red(baseRgb), Color.green(baseRgb), Color.blue(baseRgb))
                 style = Paint.Style.FILL
             }
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
