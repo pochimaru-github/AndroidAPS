@@ -443,47 +443,4 @@ class OverviewMenusImpl @Inject constructor(
         else -> ""
     }
 
-    private fun showWidgetTransparencyDialog(context: Context) {
-        val prefs = context.getSharedPreferences("mdi_home_widget_prefs", Context.MODE_PRIVATE)
-        val currentOpacity = prefs.getInt("bg_opacity", 90).coerceIn(0, 100)
-
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(rh.dpToPx(24), rh.dpToPx(16), rh.dpToPx(24), rh.dpToPx(8))
-        }
-        val valueLabel = TextView(context).apply {
-            text = "Background Opacity: $currentOpacity% (0% = Transparent)"
-            textSize = 15f
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 0, 0, rh.dpToPx(12))
-        }
-        val seekBar = android.widget.SeekBar(context).apply {
-            max = 100
-            progress = currentOpacity
-            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                    valueLabel.text = "Background Opacity: $progress% (0% = Transparent)"
-                }
-                override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
-            })
-        }
-        container.addView(valueLabel)
-        container.addView(seekBar)
-
-        androidx.appcompat.app.AlertDialog.Builder(context)
-            .setTitle("AAPS MDI Widget Background")
-            .setView(container)
-            .setPositiveButton("OK") { _, _ ->
-                prefs.edit().putInt("bg_opacity", seekBar.progress).apply()
-                val updateIntent = android.content.Intent("app.aaps.ACTION_UPDATE_MDI_WIDGET").apply {
-                    setPackage(context.packageName)
-                }
-                context.sendBroadcast(updateIntent)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
 }
-
