@@ -134,6 +134,9 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(app.aaps.R.id.mdi_widget_image, pi)
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
+        if (appWidgetIds.isNotEmpty()) {
+            scheduleNextTick(context)
+        }
     }
 
     private fun renderWidgetBitmap(context: Context, widthPx: Int, heightPx: Int): Bitmap {
