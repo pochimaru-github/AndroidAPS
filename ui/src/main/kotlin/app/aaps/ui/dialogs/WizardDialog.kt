@@ -196,28 +196,35 @@ class WizardDialog : DaggerDialogFragment() {
         binding.superBolusRow.visibility = useSuperBolus.toVisibility()
         binding.notesLayout.root.visibility = preferences.get(BooleanKey.OverviewShowNotesInDialogs).toVisibility()
 
-        // [QW] QuickWizard 呼び出しボタンを OK/Cancel 行の左端に配置
-        val okCancelRow = binding.okcancel.cancel.parent as? ViewGroup
-        if (okCancelRow != null && okCancelRow.findViewWithTag<View>("wizard_qw_btn") == null) {
-            val qwBtn = com.google.android.material.button.MaterialButton(
-                requireContext(),
-                null,
-                com.google.android.material.R.attr.materialButtonOutlinedStyle
-            ).apply {
+        // Treatment 画面と統一：Carbs ラベル（binding.carbsInputLabel）のすぐ右隣に角丸チップ型の QW ボタンを配置
+        val carbsLabelParent = binding.carbsInputLabel.parent as? ViewGroup
+        if (carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("wizard_qw_btn") == null) {
+            val qwChip = android.widget.TextView(requireContext()).apply {
                 tag = "wizard_qw_btn"
                 text = "QW"
-                setTextColor(binding.okcancel.ok.currentTextColor)
-                strokeWidth = 0
-                setPadding(rh.dpToPx(12), 0, rh.dpToPx(12), 0)
+                textSize = 11f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(android.graphics.Color.WHITE)
+                gravity = android.view.Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.parseColor("#263238"))
+                    setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#455A64"))
+                    cornerRadius = rh.dpToPx(6).toFloat()
+                }
+                setPadding(rh.dpToPx(8), rh.dpToPx(2), rh.dpToPx(8), rh.dpToPx(2))
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = rh.dpToPx(8)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
                 setOnClickListener {
                     showQuickWizardPickerDialog()
                 }
             }
-            val spacer = View(requireContext()).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, 0, 1f)
-            }
-            okCancelRow.addView(qwBtn, 0)
-            okCancelRow.addView(spacer, 1)
+            val labelIdx = carbsLabelParent.indexOfChild(binding.carbsInputLabel)
+            carbsLabelParent.addView(qwChip, if (labelIdx >= 0) labelIdx + 1 else 0)
         }
 
         val maxCarbs = constraintChecker.getMaxCarbsAllowed().value()
