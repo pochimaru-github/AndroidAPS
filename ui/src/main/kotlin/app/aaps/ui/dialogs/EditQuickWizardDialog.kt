@@ -139,6 +139,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         val helpHtml = """
                             <b>【QuickWizard テンプレート編集ガイド】</b><br/><br/>
                             ・<b>基本入力</b>：テンプレート名・糖質量（Carbs）・補正割合（Corr：10〜200%、範囲外確定時は100%へ自動補正）を設定できます。各入力欄はタップで全選択されます。<br/>
+                            ・<b>★ Favorite（お気に入り）</b>：チェックを入れると QuickWizard 一覧の最上部に優先表示されます。<br/>
                             ・<b>Add eCarbs（遅延糖質）</b>：脂質・タンパク質が多い食事向けに、遅れて吸収される糖質と開始オフセット（分単位表示固定）を設定できます。<br/>
                             ・<b>DUPLICATE（複製）</b>：既存テンプレート編集時、現在の設定を引き継いだまま新規作成モード（末尾に Copy 付与）へ切り替えます。<br/>
                             ・<b>DELETE（削除）</b>：既存テンプレート編集時、確認ダイアログを経てテンプレートを削除します。
@@ -207,12 +208,46 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             return true
         }
 
+        fun makeQwStableKey(name: String, c: Int, useEc: Int, c2: Int): String =
+            "${name.trim()}|$c|$useEc|$c2"
+
+        val favPrefs = requireContext().getSharedPreferences("mdi_qw_history_prefs", Context.MODE_PRIVATE)
+        val initialFavSet = (favPrefs.getStringSet("qw_favorite_keys_v1", emptySet()) ?: emptySet()).toMutableSet()
+        val oldEntryKey = if (position in 0 until quickWizard.size()) {
+            makeQwStableKey(entry.buttonText(), entry.carbs(), entry.useEcarbs(), entry.carbs2())
+        } else {
+            ""
+        }
+
+        val favoriteCheckBox = android.widget.CheckBox(requireContext()).apply {
+            text = "★ Favorite (Show at top of list)"
+            textSize = 14f
+            setTextColor(android.graphics.Color.parseColor("#FFD54F"))
+            isChecked = oldEntryKey.isNotEmpty() && oldEntryKey in initialFavSet
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (4 * resources.displayMetrics.density).toInt()
+                bottomMargin = (4 * resources.displayMetrics.density).toInt()
+            }
+        }
+        (binding.buttonEdit.parent as? ViewGroup)?.let { nameParent ->
+            val editIdx = nameParent.indexOfChild(binding.buttonEdit)
+            if (editIdx >= 0) {
+                nameParent.addView(favoriteCheckBox, editIdx + 1)
+            } else {
+                nameParent.addView(favoriteCheckBox)
+            }
+        }
+
         binding.buttonEdit.setSelectAllOnFocus(true)
         binding.buttonEdit.setOnFocusChangeListener { v, hasFocus ->
             if (hasFocus && v is android.widget.EditText) {
                 v.post { v.selectAll() }
             }
         }
+
         binding.buttonEdit.setOnClickListener { v ->
             if (v is android.widget.EditText) {
                 v.selectAll()
@@ -310,9 +345,27 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     aapsLogger.error("Unhandled exception", e)
                 }
 
+                val updatedFavSet = (favPrefs.getStringSet("qw_favorite_keys_v1", emptySet()) ?: emptySet()).toMutableSet()
+                if (oldEntryKey.isNotEmpty()) {
+                    updatedFavSet.remove(oldEntryKey)
+                }
+                val newEntryKey = makeQwStableKey(
+                    buttonText,
+                    carbs,
+                    checkBoxToRadioNumbers(useECarbs),
+                    carbs2
+                )
+                if (favoriteCheckBox.isChecked) {
+                    updatedFavSet.add(newEntryKey)
+                } else {
+                    updatedFavSet.remove(newEntryKey)
+                }
+                favPrefs.edit().putStringSet("qw_favorite_keys_v1", updatedFavSet).apply()
+
                 quickWizard.addOrUpdate(entry)
                 rxBus.send(EventQuickWizardChange())
                 dismiss()
+
             } else {
                 ToastUtils.warnToast(context, R.string.change_your_input)
             }
@@ -352,6 +405,11 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             "Delete template \"$targetName\"?",
                             Runnable {
                                 if (position in 0 until quickWizard.size()) {
+                                    if (oldEntryKey.isNotEmpty()) {
+                                        val afterDelFav = (favPrefs.getStringSet("qw_favorite_keys_v1", emptySet()) ?: emptySet()).toMutableSet()
+                                        afterDelFav.remove(oldEntryKey)
+                                        favPrefs.edit().putStringSet("qw_favorite_keys_v1", afterDelFav).apply()
+                                    }
                                     quickWizard.remove(position)
                                     rxBus.send(EventQuickWizardChange())
                                     ToastUtils.okToast(ctx, "Deleted $targetName")
