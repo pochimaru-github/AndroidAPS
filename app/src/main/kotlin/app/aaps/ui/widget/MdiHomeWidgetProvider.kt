@@ -303,21 +303,36 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             canvas.drawCircle(toX(obj.optLong("t")), toY(obj.optDouble("v")), 4f, dotPaint)
         }
 
-        // ボーラス（青丸）・カーボ（オレンジ丸）マーカー
+        // ボーラス（上・水色三角▲）・カーボ（下・オレンジ三角▲）マーカー（ダッシュボード統一）
         val trArr = JSONArray(trJson)
+        val triHalfW = 6.5f
+        val triH = 10f
         for (i in 0 until trArr.length()) {
             val obj = trArr.getJSONObject(i)
             val tx = toX(obj.optLong("t"))
             if (obj.optDouble("b", 0.0) > 0.0) {
                 dotPaint.color = Color.parseColor("#29B6F6")
-                canvas.drawCircle(tx, gBottom - 4f, 5.5f, dotPaint)
+                val topY = gTop + 2f
+                val path = Path().apply {
+                    moveTo(tx, topY)
+                    lineTo(tx - triHalfW, topY + triH)
+                    lineTo(tx + triHalfW, topY + triH)
+                    close()
+                }
+                canvas.drawPath(path, dotPaint)
             }
             if (obj.optDouble("c", 0.0) > 0.0) {
                 dotPaint.color = Color.parseColor("#FFA726")
-                canvas.drawCircle(tx, gTop + 6f, 5.5f, dotPaint)
+                val botY = gBottom - 2f
+                val path = Path().apply {
+                    moveTo(tx, botY - triH)
+                    lineTo(tx - triHalfW, botY)
+                    lineTo(tx + triHalfW, botY)
+                    close()
+                }
+                canvas.drawPath(path, dotPaint)
             }
         }
-
         return bmp
     }
 }
