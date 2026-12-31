@@ -603,8 +603,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     managementOnly = true
                 )
             }
-
-            }
         }
     }
 
