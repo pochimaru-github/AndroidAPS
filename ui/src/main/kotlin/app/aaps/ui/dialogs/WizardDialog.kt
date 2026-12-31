@@ -83,6 +83,7 @@ class WizardDialog : DaggerDialogFragment() {
     @Inject lateinit var bolusWizardProvider: Provider<BolusWizard>
     @Inject lateinit var lastBgData: LastBgData
     @Inject lateinit var commandQueue: app.aaps.core.interfaces.queue.CommandQueue
+    @Inject lateinit var quickWizard: app.aaps.core.objects.wizard.QuickWizard
 
     private val handler = Handler(HandlerThread(this::class.simpleName + "Handler").also { it.start() }.looper)
 
@@ -194,6 +195,30 @@ class WizardDialog : DaggerDialogFragment() {
         binding.sbCheckbox.visibility = useSuperBolus.toVisibility()
         binding.superBolusRow.visibility = useSuperBolus.toVisibility()
         binding.notesLayout.root.visibility = preferences.get(BooleanKey.OverviewShowNotesInDialogs).toVisibility()
+
+        // [QW] QuickWizard 呼び出しボタンを OK/Cancel 行の左端に配置
+        val okCancelRow = binding.okcancel.cancel.parent as? ViewGroup
+        if (okCancelRow != null && okCancelRow.findViewWithTag<View>("wizard_qw_btn") == null) {
+            val qwBtn = com.google.android.material.button.MaterialButton(
+                requireContext(),
+                null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
+                tag = "wizard_qw_btn"
+                text = "QW"
+                setTextColor(binding.okcancel.ok.currentTextColor)
+                strokeWidth = 0
+                setPadding(rh.dpToPx(12), 0, rh.dpToPx(12), 0)
+                setOnClickListener {
+                    showQuickWizardPickerDialog()
+                }
+            }
+            val spacer = View(requireContext()).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, 0, 1f)
+            }
+            okCancelRow.addView(qwBtn, 0)
+            okCancelRow.addView(spacer, 1)
+        }
 
         val maxCarbs = constraintChecker.getMaxCarbsAllowed().value()
         val maxCorrection = constraintChecker.getMaxBolusAllowed().value()
@@ -1948,4 +1973,44 @@ class WizardDialog : DaggerDialogFragment() {
             }
         }
     }
+
+    private fun showQuickWizardPickerDialog() {
+        val count = quickWizard.size()
+        if (count <= 0) {
+            ToastUtils.warnToast(ctx, "No QuickWizard items registered")
+            return
+        }
+        val items = (0 until count).map { idx ->
+            val e = quickWizard[idx]
+            val name = e.buttonText().ifBlank { "Item ${idx + 1}" }
+            val carbs = e.carbs()
+            val pct = e.percentage()
+            if (pct != 100) "$name  (${carbs}g / ${pct}%)" else "$name  (${carbs}g)"
+        }.toTypedArray()
+
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle("QuickWizard")
+            .setItems(items) { _, which ->
+                val selected = quickWizard[which]
+                val carbsVal = selected.carbs().toDouble()
+                val carbTimeVal = selected.carbTime().toDouble()
+                val pctVal = selected.percentage()
+                val titleText = selected.buttonText()
+
+                binding.carbsInput.value = carbsVal
+                binding.carbTimeInput.value = carbTimeVal
+                if (titleText.isNotBlank()) {
+                    binding.notesLayout.notes.setText(titleText)
+                }
+                if (pctVal != 100) {
+                    binding.correctionPercent.isChecked = true
+                    binding.correctionInput.value = pctVal.toDouble()
+                }
+                calculateInsulin()
+                ToastUtils.okToast(ctx, "Applied: $titleText (${selected.carbs()}g)")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
 }
+
