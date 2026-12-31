@@ -50,6 +50,15 @@
             android:name="app.aaps.activities.PreferencesActivity"
             android:exported="false" />
 
+        <activity
+            android:name="app.aaps.ui.widget.MdiWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.AppCompat.DayNight.DialogWhenLarge">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name="app.aaps.MainService"
             android:enabled="true"
