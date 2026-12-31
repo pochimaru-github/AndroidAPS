@@ -1975,42 +1975,20 @@ class WizardDialog : DaggerDialogFragment() {
     }
 
     private fun showQuickWizardPickerDialog() {
-        val count = quickWizard.size()
-        if (count <= 0) {
-            ToastUtils.warnToast(ctx, "No QuickWizard items registered")
-            return
-        }
-        val items = (0 until count).map { idx ->
-            val e = quickWizard[idx]
-            val name = e.buttonText().ifBlank { "Item ${idx + 1}" }
-            val carbs = e.carbs()
-            val pct = e.percentage()
-            if (pct != 100) "$name  (${carbs}g / ${pct}%)" else "$name  (${carbs}g)"
-        }.toTypedArray()
-
-        androidx.appcompat.app.AlertDialog.Builder(requireContext())
-            .setTitle("QuickWizard")
-            .setItems(items) { _, which ->
-                val selected = quickWizard[which]
-                val carbsVal = selected.carbs().toDouble()
-                val carbTimeVal = selected.carbTime().toDouble()
-                val pctVal = selected.percentage()
-                val titleText = selected.buttonText()
-
-                binding.carbsInput.value = carbsVal
-                binding.carbTimeInput.value = carbTimeVal
-                if (titleText.isNotBlank()) {
-                    binding.notesLayout.notes.setText(titleText)
-                }
-                if (pctVal != 100) {
-                    binding.correctionPercent.isChecked = true
-                    binding.correctionInput.value = pctVal.toDouble()
-                }
-                calculateInsulin()
-                ToastUtils.okToast(ctx, "Applied: $titleText (${selected.carbs()}g)")
+        QuickWizardPickerHelper.show(
+            ctx = requireContext(),
+            childFragmentManager = childFragmentManager,
+            quickWizard = quickWizard,
+            rh = rh,
+            fabricPrivacy = fabricPrivacy,
+            managementOnly = false
+        ) { result ->
+            binding.carbsInput.value = result.totalCarbs.toDouble()
+            if (result.combinedNotes.isNotBlank()) {
+                binding.notesLayout.notes.setText(result.combinedNotes)
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            calculateInsulin()
+            ToastUtils.okToast(ctx, "Applied: ${result.totalCarbs}g")
+        }
     }
 }
-
