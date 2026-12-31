@@ -50,10 +50,13 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        val mgr = AppWidgetManager.getInstance(context)
-        val ids = mgr.getAppWidgetIds(ComponentName(context, MdiHomeWidgetProvider::class.java))
-        if (ids.isNotEmpty()) {
-            onUpdate(context, mgr, ids)
+        val action = intent.action
+        if (action == ACTION_UPDATE || action == AppWidgetManager.ACTION_APPWIDGET_UPDATE) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, MdiHomeWidgetProvider::class.java))
+            if (ids.isNotEmpty()) {
+                onUpdate(context, mgr, ids)
+            }
         }
     }
 
@@ -71,7 +74,9 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             views.setImageViewBitmap(app.aaps.R.id.mdi_widget_image, bmp)
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                action = Intent.ACTION_MAIN
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
             }
             val pi = PendingIntent.getActivity(
                 context,
@@ -79,10 +84,12 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            views.setOnClickPendingIntent(app.aaps.R.id.mdi_widget_root, pi)
             views.setOnClickPendingIntent(app.aaps.R.id.mdi_widget_image, pi)
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
+
     private fun renderWidgetBitmap(context: Context, widthPx: Int, heightPx: Int): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
