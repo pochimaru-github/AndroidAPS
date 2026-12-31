@@ -619,13 +619,13 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
                 if (contentWidth <= 0f) return@post
 
                 val overlay = object : android.view.View(this) {
-                    private val orangeColor = android.graphics.Color.parseColor("#FF7043")
+                    private val basalColor = android.graphics.Color.parseColor("#29B6F6")
                     private val triPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                        color = orangeColor
+                        color = basalColor
                         style = android.graphics.Paint.Style.FILL
                     }
                     private val txtPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                        color = orangeColor
+                        color = basalColor
                         textSize = rh.dpToPx(11).toFloat()
                         isFakeBoldText = true
                         textAlign = android.graphics.Paint.Align.CENTER
