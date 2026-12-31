@@ -106,15 +106,18 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             val opts = appWidgetManager.getAppWidgetOptions(appWidgetId)
             val minW = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320).coerceAtLeast(220)
             val minH = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 150).coerceAtLeast(110)
-            val density = context.resources.displayMetrics.density
-            val pxW = (minW * density).toInt().coerceIn(400, 1200)
-            val pxH = (minH * density).toInt().coerceIn(220, 800)
+            val ratio = (minH.toFloat() / minW.toFloat()).coerceIn(0.35f, 0.85f)
+            val pxW = 640
+            val pxH = (pxW * ratio).toInt().coerceIn(220, 420)
 
-            val bmp = renderWidgetBitmap(context, pxW, pxH)
             val views = RemoteViews(context.packageName, app.aaps.R.layout.mdi_home_widget_layout)
-            views.setViewVisibility(app.aaps.R.id.mdi_widget_placeholder, android.view.View.GONE)
-            views.setImageViewBitmap(app.aaps.R.id.mdi_widget_image, bmp)
-
+            try {
+                val bmp = renderWidgetBitmap(context, pxW, pxH)
+                views.setViewVisibility(app.aaps.R.id.mdi_widget_placeholder, android.view.View.GONE)
+                views.setImageViewBitmap(app.aaps.R.id.mdi_widget_image, bmp)
+            } catch (_: Throwable) {
+                views.setViewVisibility(app.aaps.R.id.mdi_widget_placeholder, android.view.View.VISIBLE)
+            }
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 action = Intent.ACTION_MAIN
