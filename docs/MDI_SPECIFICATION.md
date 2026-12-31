@@ -16,7 +16,7 @@
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
 | `app/src/main/kotlin/app/aaps/activities/HistoryBrowseActivity.kt` | **履歴ブラウザ画面の起動安定化・即時描画＆持効型▲マーカー表示**：非推奨 API（`currentWindowMetrics`）除去、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード追加、開いた瞬間の即時グラフ描画（`updateGUI`）、天井赤線（`addRunningModes`）＆緑点二重描画（`addBucketedData`）削除、`24h` 選択時の `00:00〜24:00` 固定・時間幅切替時の時刻維持に加え、`addMdiBasalMarkersToHistoryGraph()` により選択時間内の持効型（`Lantus` / `Tresiba`）をグラフ下部（`y = 14.0`）へ専用オレンジ▲マーカー（`#FF7043`）＋ `Lan:3U` / `Tre:3U` ラベルで描画 |
-| `app/src/main/AndroidManifest.xml` / `app/src/main/kotlin/app/aaps/MainApp.kt` / `app/src/main/kotlin/app/aaps/ui/widget/MdiHomeWidgetProvider.kt` / `app/src/main/res/layout/mdi_home_widget_layout.xml` / `app/src/main/res/xml/mdi_home_widget_info.xml` | **アクティビティマニフェスト登録＆スマホホーム画面ウィジェット（`AAPS MDI`）実装**：`HistoryBrowseActivity` 正規登録に加え、ホーム画面ウィジェット `MdiHomeWidgetProvider`（`4×2` リサイズ対応・専用フルサイズレイアウト `mdi_home_widget_layout.xml` 使用）を登録。`mdi_home_widget_prefs` から最新血糖値・矢印・デルタ・経過時間・MDI IOB（合計＆内訳）・COB・直近6h血糖推移グラフ（TIR破線・ボーラス青丸・カーボ緑丸）を角丸ダークカード Bitmap に高解像度描画し、1分ごとの定期更新（`MainApp.refreshWidget`）・データ更新時即時ブロードキャスト・タップ時の `MainActivity` 起動に対応 |
+| `app/src/main/AndroidManifest.xml` / `app/src/main/kotlin/app/aaps/MainApp.kt` / `app/src/main/kotlin/app/aaps/ui/widget/MdiHomeWidgetProvider.kt` / `app/src/main/res/layout/mdi_home_widget_layout.xml` / `app/src/main/res/xml/mdi_home_widget_info.xml` | **アクティビティマニフェスト登録＆スマホホーム画面ウィジェット（`AAPS MDI`）実装**：`HistoryBrowseActivity` 正規登録に加え、ホーム画面ウィジェット `MdiHomeWidgetProvider`（`4×2` リサイズ対応・`previewLayout` ピッカープレビュー対応・専用フルサイズレイアウト `mdi_home_widget_layout.xml` 使用）を登録。`mdi_home_widget_prefs` から最新血糖値・矢印・デルタ・経過時間・MDI IOB（合計＆内訳）・COB・直近6h血糖推移グラフ（TIR破線・ボーラス青丸・カーボ緑丸）を角丸ダークカード Bitmap に高解像度描画し、データ更新時の明示的 `APPWIDGET_UPDATE` 即時送信・`AlarmManager` による60秒間隔の定期ティック更新（`ACTION_TICK_MDI_WIDGET`）・端末時刻変更時の自動再描画・タップ時の `MainActivity` 起動に対応 |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・代表時刻の基準時刻一致（`maxOf`）・単一スレッド直列送信・削除済みデータの送信完全遮断 |
@@ -227,14 +227,18 @@ TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-
 ### ⑨ スマホホーム画面ウィジェット仕様（`MdiHomeWidgetProvider.kt` / `mdi_home_widget_layout.xml` / `mdi_home_widget_info.xml` / `AndroidManifest.xml` / `MainApp.kt`）
 スマホのホーム画面に配置して、アプリを開かずに最新血糖値・MDI IOB・COB・直近6時間グラフを常時確認できる専用ウィジェット（名称：`AAPS MDI`）です。
 * **ウィジェット構成・フルサイズ描画＆リサイズ仕様（`mdi_home_widget_layout.xml` / `mdi_home_widget_info.xml`）**：
-  * 初期サイズ `4×2` セル（`minWidth = 250dp` / `minHeight = 110dp`）、縦横リサイズ対応（`resizeMode = "horizontal|vertical"`）。専用レイアウト `mdi_home_widget_layout.xml`（`ImageView` `mdi_widget_image` を `match_parent` / `fitXY` 配置）を用いることでアイコン枠への縮小を防ぎ、リサイズ後の実サイズ（`OPTION_APPWIDGET_MIN_WIDTH` / `MIN_HEIGHT`）に応じて高解像度 `Bitmap` を枠いっぱいに動的再描画する。
+  * **XML 名前空間の厳格指定**：`mdi_home_widget_info.xml` および `mdi_home_widget_layout.xml` のルートタグは必ず正規の Android 名前空間（`http://` に続けて `https://android.com` を連結した文字列）を指定する。名前空間が不完全だと `minWidth` や `targetCellWidth` が Android システムに無視され `1×1` と誤認識されるため注意すること。
+  * **サイズ＆ピッカープレビュー**：初期サイズ `4×2` セル（`targetCellWidth = "4"`, `targetCellHeight = "2"`, `minWidth = 250dp`, `minHeight = 110dp`）、縦横リサイズ対応（`minResizeWidth = 180dp`, `minResizeHeight = 90dp`, `resizeMode = "horizontal|vertical"`）。`android:previewLayout="@layout/mdi_home_widget_layout"` を指定し、ウィジェット選択ピッカー上でも `4×2` プレビューを表示する。
+  * **専用レイアウト描画**：`mdi_home_widget_layout.xml`（描画用 `ImageView` `mdi_widget_image` を `match_parent` / `fitXY` 配置＋初期プレースホルダー `TextView` `mdi_widget_placeholder`）を用い、Bitmap 描画完了時にプレースホルダーを `View.GONE` に切り替えることでアイコン枠への縮小を防ぎ、リサイズ後の実サイズ（`OPTION_APPWIDGET_MIN_WIDTH` / `MIN_HEIGHT`）に応じて高解像度 `Bitmap` を枠いっぱいに動的再描画する。
 * **表示レイアウト（`MdiHomeWidgetProvider.renderWidgetBitmap`）**：
   * **左上**：最新血糖値（色分け：範囲内＝白／高値＝オレンジ／低値＝赤）・トレンド矢印・デルタ・経過時間（`○m`）。
   * **右上**：MDI 合計 IOB（`IOB: ○.○○U`）・COB（`COB: ○g`）、その下段に IOB 内訳（`B:○.○ / Ba:○.○`）。
   * **下段（直近 6時間固定グラフ）**：`mdi_graph_prefs` と連動した TIR 上下限破線、直近6時間の血糖折れ線＆カラー点、およびボーラス（水色丸）・カーボ（緑丸）マーカーを描画。
-* **更新タイミング＆タップ操作**：
-  * `DataHandlerMobile.saveWidgetSnapshotAndNotify()` によるデータ更新時の即時ブロードキャスト（`app.aaps.ACTION_UPDATE_MDI_WIDGET`）に加え、`MainApp.kt` の1分ごと定期タイマー（`refreshWidget`）でも経過時間表示を自動更新する。
-  * ウィジェット全体をタップすると `MainActivity`（AAPS 本体）が起動する。
+* **更新タイミング＆タップ操作（`MdiHomeWidgetProvider.kt` / `AndroidManifest.xml` / `MainApp.kt`）**：
+  * **データ更新時の即時反映（`requestUpdate`）**：`DataHandlerMobile.saveWidgetSnapshotAndNotify()` 等から `MdiHomeWidgetProvider.requestUpdate(context)` が呼ばれた際、暗黙的ブロードキャスト制限を回避するため明示的 `ComponentName` 指定の `AppWidgetManager.ACTION_APPWIDGET_UPDATE` を送信して即座に再描画する。
+  * **60秒間隔の自動ティック更新（`scheduleNextTick`）**：ウィジェット配置中（`onEnabled` / `onUpdate`）は `AlarmManager` により60秒間隔で `app.aaps.ACTION_TICK_MDI_WIDGET`（`AndroidManifest.xml` の `<receiver>` に登録済み）を発火し、経過時間（`○m`）および直近6時間グラフの時間軸を自動更新する。ウィジェットがすべて削除された際（`onDisabled`）はアラームを自動キャンセルする。
+  * **システム定期更新＆時刻変更追従**：`updatePeriodMillis = "1800000"`（30分）、端末時刻・タイムゾーン変更（`ACTION_TIME_CHANGED` / `ACTION_TIMEZONE_CHANGED`）、および `MainApp.kt` の定期タイマー（`refreshWidget`）でも自動再描画を実行する。
+  * **タップ起動**：ウィジェット全体をタップすると `MainActivity`（AAPS 本体）が起動する。
 
 ---
 
