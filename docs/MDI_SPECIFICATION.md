@@ -226,12 +226,6 @@ TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-
 
 ---
 
-### ⑨ スマホホーム画面ウィジェット仕様（`MdiHomeWidgetProvider.kt` / `mdi_home_widget_layout.xml` / `mdi_home_widget_info.xml` / `mdi_widget_preview.xml` / `OverviewMenusImpl.kt` / `AndroidManifest.xml` / `MainApp.kt`）
-スマホのホーム画面に配置して、アプリを開かずに最新血糖値・MDI IOB・COB・直近6時間グラフを常時確認できる専用ウィジェット（名称：`AAPS MDI`）です。
-* **ウィジェット構成・サイズ認識＆専用グラフプレビュー（`mdi_home_widget_layout.xml` / `mdi_home_widget_info.xml` / `mdi_widget_preview.xml`）**：
-  * **XML 名前空間の厳格指定**：全 XML ファイル（`mdi_home_widget_info.xml`・`mdi_home_widget_layout.xml`・`mdi_widget_preview.xml`・`AndroidManifest.xml`）のルートタグには必ず正規の Android スキーマ名前空間（`https://android.com`）を指定する。名前空間が不完全だとランチャー側の属性解析（`minWidth`・`layout_width` 等）が失敗し、`1×1` 誤認識や「ウィジェットを表示できません」エラーの原因になる。
-  * **サイズ＆専用プレビュー画像**：既存標準ウィジェットと同一形式で `initialKeyguardLayout="@layout/mdi_home_widget_layout"`・`initialLayout="@layout/mdi_home_widget_layout"`・`minWidth="250dp"`・`minHeight="110dp"`（初期サイズ `4×2` セル）、縦横リサイズ対応（`minResizeWidth="180dp"`, `minResizeHeight="90dp"`, `resizeMode="horizontal|vertical"`）を指定する。ピッカープレビューには専用ベクター画像 `android:previewImage="@drawable/mdi_widget_preview"`（上側ボーラス水色三角▲・下側カーボオレンジ三角▲のグラフ図）を指定し、標準ウィジェットと明確に区別する。
-  * **透過対応レイアウト＆Binderサイズ上限対策描画**：`mdi_home_widget_layout.xml` のルート `FrameLayout` は `android:background="@android:color/transparent"` とし、描画用 `ImageView`（`mdi_widget_image`）と初期プレースホルダー `TextView`（`mdi_widget_placeholder`）を配置する。`MdiHomeWidgetProvider.onUpdate()` では `RemoteViews` の Binder トランザクション上限（約1MB）超過による表示エラーを防ぐため、ウィジェット縦横比を維持したまま横幅 `pxW = 640`（高さ `220〜420px`）の軽量高精細 `Bitmap` を生成し、`try-catch` 保護付きで描画する。
 ### ⑨ スマホホーム画面ウィジェット仕様（`MdiHomeWidgetProvider.kt` / `MdiWidgetConfigActivity.kt` / `mdi_home_widget_layout.xml` / `mdi_home_widget_info.xml` / `mdi_widget_preview.xml` / `MainActivity.kt` / `menu_main.xml` / `AndroidManifest.xml` / `MainApp.kt`）
 スマホのホーム画面に配置して、アプリを開かずに最新血糖値・MDI IOB・COB・直近6時間グラフを常時確認できる専用ウィジェット（名称：`AAPS MDI`）です。
 * **ウィジェット構成・サイズ認識＆専用グラフプレビュー（`mdi_home_widget_layout.xml` / `mdi_home_widget_info.xml` / `mdi_widget_preview.xml`）**：
