@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<appwidget-provider xmlns:android="http://android.com"
+<appwidget-provider xmlns:android="http://android.com/apk/res/android"
     android:initialLayout="@layout/mdi_home_widget_layout"
+    android:previewLayout="@layout/mdi_home_widget_layout"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="180dp"
