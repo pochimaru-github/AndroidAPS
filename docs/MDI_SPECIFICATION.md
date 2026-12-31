@@ -5,18 +5,18 @@
 
 | 対象ファイル（相対パス） | 主な役割・カスタマイズ内容 |
 | :--- | :--- |
-| `plugins/main/.../overview/OverviewFragment.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準・終了予定時刻 `→ HH:mm` 表示］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード4ページ［統計＋24h推移＋時間帯別食後傾向＋AGP］＆基準日ナビ）、QuickWizard一覧表示＆検索バー＆**直近履歴復元（`HIST`）**＆並び替え（`SORT`）＆**項目別個別倍率指定（`-`/`+` 0.25刻み＆直接入力比例計算）**＆項目長押し編集起動＆編集後即時リロード、HOME画面 `TREATMENT`・`CALIBRATION` ボタン静的グレーアウト |
+| `plugins/main/.../overview/OverviewFragment.kt` / `app/src/main/kotlin/app/aaps/ui/dialogs/QuickWizardPickerHelper.kt` | メイングラフ描画（持効型・追加型IOB［8.0U基準・終了予定時刻 `→ HH:mm` 表示］・動的ピーク一致活性カーブ・カーボ消化曲線・0起点40刻みY軸・TIR帯・DB直結数値ラベル＆大きめ▲マーカーオーバーレイ・▲短押し詳細＆NumberPicker編集＆1段階安全削除・回転再描画高速化・Y軸MAX＆TIR設定ダイアログ・グラフ下部MDI統計ダッシュボード4ページ［統計＋24h推移＋時間帯別食後傾向＋AGP］＆基準日ナビ）、共通ヘルパー `QuickWizardPickerHelper` 呼び出しによる QuickWizard 管理画面（`managementOnly = true`：検索バー・並び替え `SORT`・新規登録 `+NEW`・タップ/長押し編集起動＆編集後即時リロード・`CLOSE` ボタン）、HOME画面 `TREATMENT`・`CALIBRATION` ボタン静的グレーアウト |
 | `plugins/main/.../actions/ActionsFragment.kt` | **ACT（Actions）画面のMDI最適化**：ポンプ専用ボタン（`TEMPBASAL`［`b.setTempBasal`］・`EXTENDED BOLUS`・`PRIME/FILL`・`PUMP BATTERY CHANGE`）および不要Careportal/ツールボタン（`BG CHECK`・`ANNOUNCEMENT`・`QUESTION`・**`SITE ROTATION`**）のタップ無効化＆グレーアウト（`alpha = 0.35f`）、ステータス欄のうちポンプ専用3行（`Insulin`・`Cannula`・`Pump battery`）のグレーアウト表示（`Sensor` のみ通常表示維持） |
 | `plugins/main/.../res/layout/overview_fragment.xml` | メイン画面レイアウト（グラフカード直下にMDI統計ダッシュボード表示領域 `mdi_stats_dashboard` を追加） |
 | `plugins/main/.../overview/OverviewMenusImpl.kt` | グラフ右上 `...` 表示切替メニュー（MDI専用ラベル配色・`グラフ表示項目ガイド` ヘルプダイアログ追加） |
 | `plugins/main/.../overview/graphData/GraphData.kt` | グラフ上の治療データ点（`PointsWithLabelGraphSeries`）の縦ずらし座標計算・ラベル文字列透明化・二重▲シリーズ描画停止、および `History Browser` 用の DB 直結血糖値白丸・ボーラス/カーボ▲数値ラベル描画（右端見切れ防止・MIX縦ずらし・タップ時内訳トースト一括表示）・カスタマイズ TIR（`mdi_graph_prefs`）反映 |
-| `plugins/main/.../dialogs/WizardDialog.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・**注射部位（Site Rotation）自動提案＆折り返し全表示チップ＋カスタム部位入力欄（`[Site: ...]` メモ記録）**・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
+| `plugins/main/.../dialogs/WizardDialog.kt` / `app/src/main/kotlin/app/aaps/ui/dialogs/QuickWizardPickerHelper.kt` | **CALCULATE（ボーラス計算）画面**：Single（3種類同時入力）・Split（2〜3回分割投与）・Single/Split共通 `.5`/`.0` 自動整形・Follow-up Alarm（初期値 `45` 分・チェックON時全選択）・**`[QW]` ボタンによる共通 `QuickWizardPickerHelper`（`managementOnly = false`：複数選択・個別倍率 `- / ×1.0 / +`・直近履歴復元 `HIST`・検索・`Total` 合算）呼び出し＆糖質・メモ・インスリン計算即時反映**・**注射部位（Site Rotation）自動提案＆折り返し全表示チップ＋カスタム部位入力欄（`[Site: ...]` メモ記録）**・推奨値差異警告＆ブロック整理確認ダイアログ・時計アプリ連携 |
 | `plugins/main/.../dialogs/InsulinDialog.kt` | **INSULIN（手動インスリン登録）画面**：8行コンパクトUI（Ultra-Rapid / Rapid / Regular / Basal[Lantus⇔Tresiba] / **Carbs[5.0g刻み＋QWボタン・`HISTORY`複数選択履歴復元対応]** / **Note[任意]** / Time / **注射部位（Site Rotation）系統別自動提案＆折り返し全表示チップ＋カスタム部位入力欄**）・過去18時間遡り入力・過去の食事＋インスリン一括登録・入力順1分ずらし登録 |
 | `ui/src/.../tabs/TabPageAdapter.kt` | **上部タブ管理アダプター**：`getItemId` / `containsItem` によるプラグイン固有ID管理（Config Builder でのタブ切替時の画面ズレ・化け防止） |
 | `app/src/main/kotlin/app/aaps/activities/MyPreferenceFragment.kt` | **Preference（設定画面）カテゴリ折りたたみ＆上部検索バー**：プラグイン境界ごとの漏れ項目自動格納（`groupPluginOrphans`）、第1階層カテゴリ統一折りたたみ、開閉状態保持（`expandedCategoryIds`）、角丸ダークカード検索バー＋虫眼鏡アイコン（検索展開・`✕` クリア時全カテゴリ復元） |
 | `app/src/main/kotlin/app/aaps/activities/MainActivity.kt` | **オーバーフローメニュー有効・無効制御**：`onMenuOpened` にて Profile 未設定期間中は `Treatments` と同様に `History Browser`（`nav_historybrowser`）もタップ無効化 |
 | `app/src/main/kotlin/app/aaps/activities/HistoryBrowseActivity.kt` | **履歴ブラウザ画面の起動安定化・即時描画＆持効型▲マーカー表示**：非推奨 API（`currentWindowMetrics`）除去、`overviewMenus.setting` ロード補完・サブグラフ配列境界ガード追加、開いた瞬間の即時グラフ描画（`updateGUI`）、天井赤線（`addRunningModes`）＆緑点二重描画（`addBucketedData`）削除、`24h` 選択時の `00:00〜24:00` 固定・時間幅切替時の時刻維持に加え、`addMdiBasalMarkersToHistoryGraph()` により選択時間内の持効型（`Lantus` / `Tresiba`）をグラフ下部（`y = 14.0`）へ専用オレンジ▲マーカー（`#FF7043`）＋ `Lan:3U` / `Tre:3U` ラベルで描画 |
-| `app/src/main/AndroidManifest.xml` / `app/src/main/kotlin/app/aaps/MainApp.kt` / `app/src/main/kotlin/app/aaps/ui/widget/MdiHomeWidgetProvider.kt` / `app/src/main/res/xml/mdi_home_widget_info.xml` | **アクティビティマニフェスト登録＆スマホホーム画面ウィジェット（`AAPS MDI`）実装**：`HistoryBrowseActivity` 正規登録に加え、ホーム画面ウィジェット `MdiHomeWidgetProvider`（`4×2` リサイズ対応）を登録。`mdi_home_widget_prefs` から最新血糖値・矢印・デルタ・経過時間・MDI IOB（合計＆内訳）・COB・直近6h血糖推移グラフ（TIR破線・ボーラス青丸・カーボ緑丸）を角丸ダークカード Bitmap に高解像度描画し、1分ごとの定期更新（`MainApp.refreshWidget`）・データ更新時即時ブロードキャスト・タップ時の `MainActivity` 起動に対応 |
+| `app/src/main/AndroidManifest.xml` / `app/src/main/kotlin/app/aaps/MainApp.kt` / `app/src/main/kotlin/app/aaps/ui/widget/MdiHomeWidgetProvider.kt` / `app/src/main/res/layout/mdi_home_widget_layout.xml` / `app/src/main/res/xml/mdi_home_widget_info.xml` | **アクティビティマニフェスト登録＆スマホホーム画面ウィジェット（`AAPS MDI`）実装**：`HistoryBrowseActivity` 正規登録に加え、ホーム画面ウィジェット `MdiHomeWidgetProvider`（`4×2` リサイズ対応・専用フルサイズレイアウト `mdi_home_widget_layout.xml` 使用）を登録。`mdi_home_widget_prefs` から最新血糖値・矢印・デルタ・経過時間・MDI IOB（合計＆内訳）・COB・直近6h血糖推移グラフ（TIR破線・ボーラス青丸・カーボ緑丸）を角丸ダークカード Bitmap に高解像度描画し、1分ごとの定期更新（`MainApp.refreshWidget`）・データ更新時即時ブロードキャスト・タップ時の `MainActivity` 起動に対応 |
 | `plugins/sync/.../nsclientV3/DataSyncSelectorV3.kt` | **Nightscout V3 同期データ生成・削除連動**：`mix_` グループ集約・NS ID永続管理（`mixNsIdMap`）・Java標準 `Preferences` による削除済み履歴の復活防止ブロック |
 | `plugins/sync/.../nsclientV3/NSClientV3Plugin.kt` | **Nightscout V3 通信ゲート**：方針A（追加型ボーラスの `eventType` 明示＆`insulin` 数値送信による NS「Day to Day」表示・集計対応、持効型 `Note` 維持）・個別 `(MDI)` ボーラス上書き抑止・論理削除済み（`isValid=false`）送信遮断 |
 | `plugins/sync/.../xdrip/XdripPlugin.kt` | **xDrip+ ブロードキャスト連携**：MDIボーラス・Mix・持効型の `Note` 変換・日本向け製剤名マッピング（FIASP / Novorapid / Actrapid）・代表時刻の基準時刻一致（`maxOf`）・単一スレッド直列送信・削除済みデータの送信完全遮断 |
@@ -87,6 +87,8 @@
 * **Follow-up Alarm（後打ちアラーム）＆ Split（2〜3回分割投与）モード**：
   * 食事摂取後の遅延投与（`Follow-up Alarm (min)`：初期値 **`45`**、チェック ON 時に数値を自動全選択、`+60m`〜`+150m` プリセットボタン）や、脂質・タンパク質が多い食事向けの 2〜3 回分割投与（各回の単位数・製剤・間隔設定）に対応。
   * **Set Split Alarms / Follow-up Alarm**：Android 標準の時計アプリ（`AlarmClock.ACTION_SET_ALARM`）へ自動登録。
+* **`[QW]` ボタンによる QuickWizard 呼び出し＆計算反映（`WizardDialog.kt` / `QuickWizardPickerHelper.kt`）**：
+  * ダイアログ下部の `OK` / `Cancel` 行左端に **`QW`** ボタン（`tag = "wizard_qw_btn"`）を配置。タップすると共通ヘルパー `QuickWizardPickerHelper.show(..., managementOnly = false)` を起動し、複数メニュー選択・個別倍率（`- / ×1.0 / +`）・直近履歴復元（`HIST`）・検索で合算した糖質量（`totalCarbs`）を `binding.carbsInput.value` へ、メニュー名・倍率・内訳を `binding.notesLayout.notes` へ自動反映し、`calculateInsulin()` で推奨インスリン量を即座に再計算する。
 * **注射部位（Site Rotation）自動提案＆3行×4列固定グリッド選択パネル**：
   * 共通 `SharedPreferences`（`mdi_site_rotation_prefs`）から直近の追加型投与部位と経過時間（`Site | Last: Abdomen UL (4h ago)  →  Next: Abdomen LL`）を表示し、追加型ローテーション順（`Abdomen UL` → `Abdomen LL` → `Abdomen UR` → `Abdomen LR` → `Arm L` → `Arm R`）の次回推奨部位を初期選択（`★`付き水色チップ）として自動ハイライトする。
   * 文字折り返し防止（`isSingleLine = true`）のうえ、定番12部位を **3行×4列の固定グリッド**（1行目：腹部4分割、2行目：左右腕・左右臀部、3行目：左右脇腹・左右太もも）に整然と配置し、4行目に未選択（`None`）チップ＋右横の任意カスタム部位入力欄（`Custom...`）を配置してスクロール不要で一発選択・手入力できる。追加型インスリン投与確定時は確認ダイアログのインスリンブロック内に `Site : ○○` を表示したうえ、保存メモ末尾へ **`[Site: 部位名]`** を自動追記して最新部位を更新する（`None` 選択かつカスタム欄空欄時は追記なし）。
@@ -150,8 +152,9 @@
     * **`DELETE`（安全削除）**：AAPS 標準の確認ダイアログ（`OKDialog.showConfirmation`・タイトル `DELETE`・`CANCEL` / `OK`）を表示し、`OK` 確定時に `quickWizard.remove(position)` と緑色トースト（`Deleted ○○`）を実行して閉じる。
   * **eCarbs `Time offset` 分単位表示の完全固定**：`MinutesNumberPicker.kt` に `var displayMinutesOnly = false`（他画面の既存挙動を維持するデフォルト値）を追加し、`updateEditText()` にて `focused || displayMinutesOnly` の場合は `R.string.format_hour_minute`（`1h` 等）への変換を行わず `DecimalFormat("0")` の整数表記に固定。`EditQuickWizardDialog.kt` で `binding.time.displayMinutesOnly = true` を設定することで、`60` 分以上の入力後にダイアログの `OK` を押した際（`clearFocus()` 時）や、`-` / `+` ボタンによる増減操作時も含めて常に分単位のまま維持し、`0` 分の場合はキーボード確定時・フォーカス喪失時ともに即時空欄にする。
   * **修正割合（`correctionInput`）範囲外即時リセット**：`setParams` の `okBtn` を `null` 指定し、`TextInputLayout` のエラー表示（オレンジ枠）を `clearInputLayoutError` で抑止したうえで、キーボード確定キー（`Done` / `Enter`）押下時・フォーカス喪失時・ダイアログ `OK` 押下時のいずれにおいても `10〜200%` の範囲外が入力されていた場合は即座にデフォルト `100%` へ戻し、オレンジ警告トースト（`Correction must be between 10% and 200% (reset to 100%)`）を表示する。
-* **QuickWizard 一覧検索バー・並び替え・`Total` 欄・`+ NEW` ボタン・項目長押し編集＆計算画面連携（`OverviewFragment.kt`）**：
-  * **ダイアログタイトル `[i]` ヘルプガイド**：`AlertDialog` のカスタムタイトル右端に共通丸囲み `i` アイコン（`OverviewMenusImpl.createCrispInfoIconDrawable`・`20dp`）を配置し、画面の実際の並び順どおりに「検索バー → `HIST`（直近履歴復元） → `SORT`（並び替え） → `+NEW`（追加）」および「選択＆個別倍率」「長押し編集/複製/削除」の日本語ガイド（閉じるボタン `Close`）を表示する。
+* **QuickWizard 共通ピッカー＆メニュー管理専用画面（`QuickWizardPickerHelper.kt` / `OverviewFragment.kt` / `WizardDialog.kt`）**：
+  * **役割分離とコード一元化（`QuickWizardPickerHelper.show`）**：HOME画面の `QuickWizard` ボタンからは `managementOnly = true`（タイトル `QuickWizard (Manage)`、チェックボックス・`HIST`・`Total` カード非表示、項目タップまたは長押しで即座に `EditQuickWizardDialog` を起動、下部ボタン `CLOSE` のみ）でメニューの登録・編集・複製・削除・並び替え専用画面として起動する。一方、`CALCULATE` 画面の `QW` ボタンからは `managementOnly = false` で呼び出し、複数選択・個別倍率・`HIST` 復元・`OK` 確定後の `SelectionResult` 返却を実行する。
+  * **ダイアログタイトル `[i]` ヘルプガイド**：`AlertDialog` のカスタムタイトル右端に共通丸囲み `i` アイコン（`20dp`）を配置し、検索バー・`SORT`・`+NEW`・編集/複製/削除・`CALCULATE` 画面 `[QW]` 連携の日本語ガイド（閉じるボタン `Close`）を表示する。
   * **ヘッダーUIバランス統一**：Preference 画面と同一の角丸ダークカード検索バー（高さ `40dp`・左端に虫眼鏡アイコン `ic_menu_search`・英語ヒント `Search templates...`・入力時に右端 `✕` クリアボタン表示）の右隣に、幅・高さ・半透明水色枠デザインを完全統一した `HIST`（履歴0件時・`SORT` 中はグレー無効化）・`SORT` / `DONE`・`+NEW` の3ボタン（すべて固定幅 `54dp`・高さ `34dp`・文字サイズ `11.5f`、`DONE` 時は水色塗りつぶし）を配置。
   * **直近履歴からの複数選択復元機能（`HIST` / `INSULIN` 側 `HISTORY` 共通連携）**：
     * HOME 画面 QuickWizard および `INSULIN` 画面 `QW` ピッカーの双方で `OK` 確定した選択セット（メニュー名・通常糖質・eCarbs 設定から生成する一意の安定キー `qwStableKey` と個別倍率 `mult` の組み合わせ）を共通 `SharedPreferences`（`mdi_qw_history_prefs` / キー `qw_selection_history_v2`）に**最大10件**（同一組み合わせ＆倍率の重複排除・最新優先）で自動保存する。
@@ -166,7 +169,7 @@
     * **長押し（`setOnItemLongClickListener`）**：検索フィルタリング中であっても `visibleIndices[pos]` から元の正規インデックス（`origIdx`）を特定し、`position = origIdx` を渡して `EditQuickWizardDialog` を起動する（戻り値 `true` により通常タップの誤発火を防止）。
     * **編集・削除完了後の即時反映＆チェック状態維持（`reloadTemplatesIfChanged`）**：`FragmentLifecycleCallbacks` による `EditQuickWizardDialog` 閉鎖検知およびリスト監視において、`storage.toString()` 比較と `editingOrigIdx` 追跡により、件数増減や内容編集・削除後も元のチェック状態および個別倍率を維持したまま一覧絞り込みと `Total` 欄を即時再描画する。
   * **`Total` カード視認性拡大＆1行自動縮小**：一覧下部に角丸ダークカードの `Total` 欄（高さ `48dp`・左ラベル `Total` `16f`・右数値最大 `22sp`）を配置し、個別倍率反映後の合計値（水色・太字）と eCarbs 有効項目を含む際の内訳 `(Carbs ○g + eCarbs ○g)`（ライトグレー・小さめ）を `SpannableString` で色分け表示したうえ、長い文字列でも2行に折り返さず1行のまま自動縮小（AutoSize）で収める。
-  * **合算 Total ＆倍率付きノート引き継ぎ**：`OK` 確定時は選択項目ごとに個別倍率を掛けた通常 `scaledCarbs` と有効 `scaledECarbs`（`useEcarbs() == 0`）を合算した合計値を `runWizardDialog`（Bolus wizard）へ引き継ぎ、倍率が `1.0` 以外の項目には `メニュー名(×1.5)` の形式でノート文字列を自動生成する。
+  * **合算 Total ＆倍率付きノート引き継ぎ**：`CALCULATE` 画面の `[QW]` 呼び出し時に `OK` 確定すると、選択項目ごとに個別倍率を掛けた通常 `scaledCarbs` と有効 `scaledECarbs`（`useEcarbs() == 0`）を合算した合計値（`SelectionResult.totalCarbs`）と、倍率が `1.0` 以外の項目に `メニュー名(×1.5)` を付与したノート文字列（`SelectionResult.combinedNotes`）を呼び出し元（`WizardDialog`）へ引き継ぐ。
 * **HOME画面下部アクションバー `TREATMENT`・`CALIBRATION` ボタンの静的無効化（`OverviewFragment.kt`）**：
   * HOME画面最下部のアクションボタン列（全7ボタン：`TREATMENT` / `INSULIN` / `CARBS` / `CALCULATE` / `CALIBRATION` / `CGM` / `QUICKWIZARD`）のうち、MDI 運用で不要な `TREATMENT` および `CALIBRATION` の2ボタンを共通ヘルパー（`applyStaticDisabledStyle`）により `isEnabled = false` / `isClickable = false` とし、押下ステートから抽出した静止ドローアブルに `PorterDuffColorFilter`（暗転）と文字色 `#757575` を適用することで、タブ切替時などの押し込みアニメーションを完全に停止し、誤タップ防止と統一された無効外観を維持する（元アイコンの明るさ差を補正するため、`TREATMENT` は `extraDarkenAlpha = 110`／ティント `#757575`、`CALIBRATION` は `extraDarkenAlpha = 150`／ティント `#5A5A5A` とし、両アイコンの視覚的トーンを完全一致させている）。
 
@@ -221,10 +224,10 @@ TicWatch 等の Wear OS 端末へ AAPS コンパニオンアプリ（`wear-full-
 
 ---
 
-### ⑨ スマホホーム画面ウィジェット仕様（`MdiHomeWidgetProvider.kt` / `mdi_home_widget_info.xml` / `AndroidManifest.xml` / `MainApp.kt`）
+### ⑨ スマホホーム画面ウィジェット仕様（`MdiHomeWidgetProvider.kt` / `mdi_home_widget_layout.xml` / `mdi_home_widget_info.xml` / `AndroidManifest.xml` / `MainApp.kt`）
 スマホのホーム画面に配置して、アプリを開かずに最新血糖値・MDI IOB・COB・直近6時間グラフを常時確認できる専用ウィジェット（名称：`AAPS MDI`）です。
-* **ウィジェット構成・リサイズ仕様（`mdi_home_widget_info.xml`）**：
-  * 初期サイズ `4×2` セル（`minWidth = 250dp` / `minHeight = 110dp`）、縦横リサイズ対応（`resizeMode = "horizontal|vertical"`）。リサイズ後の実サイズ（`OPTION_APPWIDGET_MIN_WIDTH` / `MIN_HEIGHT`）に応じて高解像度 `Bitmap` を動的再描画する。
+* **ウィジェット構成・フルサイズ描画＆リサイズ仕様（`mdi_home_widget_layout.xml` / `mdi_home_widget_info.xml`）**：
+  * 初期サイズ `4×2` セル（`minWidth = 250dp` / `minHeight = 110dp`）、縦横リサイズ対応（`resizeMode = "horizontal|vertical"`）。専用レイアウト `mdi_home_widget_layout.xml`（`ImageView` `mdi_widget_image` を `match_parent` / `fitXY` 配置）を用いることでアイコン枠への縮小を防ぎ、リサイズ後の実サイズ（`OPTION_APPWIDGET_MIN_WIDTH` / `MIN_HEIGHT`）に応じて高解像度 `Bitmap` を枠いっぱいに動的再描画する。
 * **表示レイアウト（`MdiHomeWidgetProvider.renderWidgetBitmap`）**：
   * **左上**：最新血糖値（色分け：範囲内＝白／高値＝オレンジ／低値＝赤）・トレンド矢印・デルタ・経過時間（`○m`）。
   * **右上**：MDI 合計 IOB（`IOB: ○.○○U`）・COB（`COB: ○g`）、その下段に IOB 内訳（`B:○.○ / Ba:○.○`）。
