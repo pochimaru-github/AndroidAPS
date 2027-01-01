@@ -1218,12 +1218,12 @@ class WizardDialog : DaggerDialogFragment() {
         }
         localizeSplitLabelsToEnglish(binding.mdiHybridPanel)
 
-        // 注射部位（Site Rotation）1行コンパクトバー（タップでローテーション＋右側にカスタムチェック＆入力欄）
+        // 注射部位（Site Rotation）1行コンパクトバー（12部位タップローテーション＋右側にカスタムチェック＆入力欄）
         if (siteSectionContainer == null) {
             val allSites = listOf(
                 "Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR",
                 "Arm L", "Arm R", "Buttock L", "Buttock R",
-                "Flank L", "Flank R", "Thigh L", "Thigh R", "None"
+                "Flank L", "Flank R", "Thigh L", "Thigh R"
             )
             val bolusCycle = listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR", "Arm L", "Arm R")
             val sitePrefs = ctx.getSharedPreferences("mdi_site_rotation_prefs", Context.MODE_PRIVATE)
@@ -1247,13 +1247,13 @@ class WizardDialog : DaggerDialogFragment() {
                 isChecked = false
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = rh.dpToPx(6) }
+                ).apply { marginStart = rh.dpToPx(14) }
             }
             val customSiteEt = android.widget.EditText(requireContext()).apply {
-                hint = "Custom..."
+                hint = "Custom (blank = None)"
                 setTextColor(android.graphics.Color.WHITE)
                 setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
-                textSize = 13.5f
+                textSize = 13f
                 isSingleLine = true
                 maxLines = 1
                 isEnabled = false
@@ -1265,15 +1265,15 @@ class WizardDialog : DaggerDialogFragment() {
                     setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
                     cornerRadius = rh.dpToPx(8).toFloat()
                 }
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
             }
             val rotateBtn = android.widget.TextView(requireContext()).apply {
-                textSize = 13.5f
+                textSize = 13f
                 isSingleLine = true
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = android.view.Gravity.CENTER
-                setPadding(rh.dpToPx(10), rh.dpToPx(7), rh.dpToPx(10), rh.dpToPx(7))
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f)
+                setPadding(rh.dpToPx(8), rh.dpToPx(7), rh.dpToPx(8), rh.dpToPx(7))
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f)
             }
 
             fun refreshSiteRowUi() {
@@ -1282,15 +1282,15 @@ class WizardDialog : DaggerDialogFragment() {
                 val isRec = (curPreset == nextRecommended)
                 rotateBtn.text = if (isRec) "★$curPreset ↻" else "$curPreset ↻"
                 rotateBtn.alpha = if (useCustom) 0.45f else 1.0f
-                rotateBtn.setTextColor(if (!useCustom && curPreset != "None") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                rotateBtn.setTextColor(if (!useCustom) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
                 rotateBtn.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (!useCustom && curPreset != "None") android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
+                    setColor(if (!useCustom) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
                     setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
                     cornerRadius = rh.dpToPx(8).toFloat()
                 }
                 customSiteEt.isEnabled = useCustom
                 customSiteEt.alpha = if (useCustom) 1.0f else 0.5f
-                selectedBolusSite = if (useCustom) (customSiteEt.text?.toString()?.trim() ?: "") else if (curPreset == "None") "" else curPreset
+                selectedBolusSite = if (useCustom) (customSiteEt.text?.toString()?.trim() ?: "") else curPreset
             }
 
             rotateBtn.setOnClickListener {
