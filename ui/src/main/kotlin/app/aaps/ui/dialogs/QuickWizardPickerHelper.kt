@@ -244,6 +244,7 @@ object QuickWizardPickerHelper {
                     divider = android.graphics.drawable.ColorDrawable(Color.parseColor("#2A323D"))
                     dividerHeight = rh.dpToPx(1)
                     isFastScrollEnabled = true
+                    isFastScrollAlwaysVisible = true
                     isScrollbarFadingEnabled = false
                     layoutParams = android.widget.LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -821,14 +822,18 @@ object QuickWizardPickerHelper {
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 })
 
+                var lastFavSnapshot = historyPrefs.getStringSet("qw_favorite_keys_v1", emptySet())?.toSet() ?: emptySet()
                 fun reloadTemplatesIfChanged(force: Boolean = false) {
                     val latestList = quickWizard.list().toList()
-                    val isChanged = force || latestList.size != qwList.size || latestList.indices.any { idx ->
+                    val curFavSnapshot = historyPrefs.getStringSet("qw_favorite_keys_v1", emptySet())?.toSet() ?: emptySet()
+                    val favChanged = curFavSnapshot != lastFavSnapshot
+                    val isChanged = force || favChanged || latestList.size != qwList.size || latestList.indices.any { idx ->
                         val oldE = qwList[idx]
                         val newE = latestList[idx]
                         oldE.storage.toString() != newE.storage.toString()
                     }
                     if (isChanged) {
+                        lastFavSnapshot = curFavSnapshot
                         val checkedMap = qwList.indices
                             .filter { checkedItems.getOrElse(it) { false } }
                             .associate { qwList[it].storage.toString() to itemMultipliers.getOrElse(it) { 1.0 } }
