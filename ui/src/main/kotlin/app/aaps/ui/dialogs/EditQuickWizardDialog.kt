@@ -241,7 +241,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             )
             favLabelTv.setTextColor(
                 if (isFavoriteChecked) android.graphics.Color.parseColor("#FFD54F")
-                else binding.carbsLabel.currentTextColor
+                else binding.timeLabel.currentTextColor
             )
         }
         refreshFavStarUi()
@@ -276,17 +276,33 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         }
 
         // WizardDialog / InsulinDialog と完全統一：Carbs ラベルのすぐ右隣に Button 型の QW ボタンを配置
-        val carbsLabelParent = binding.carbsLabel.parent as? ViewGroup
-        if (carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("edit_qw_btn") == null) {
-            val labelIdx = carbsLabelParent.indexOfChild(binding.carbsLabel)
-            val originalLp = binding.carbsLabel.layoutParams
+        fun findCarbsLabelTv(vg: ViewGroup): android.widget.TextView? {
+            for (i in 0 until vg.childCount) {
+                val ch = vg.getChildAt(i)
+                if (ch is android.widget.TextView && ch !is android.widget.Button &&
+                    ch.text?.toString()?.contains("Carb", ignoreCase = true) == true
+                ) {
+                    return ch
+                }
+                if (ch is ViewGroup) {
+                    findCarbsLabelTv(ch)?.let { return it }
+                }
+            }
+            return null
+        }
+        val carbsLabelTv = (binding.carbsInput.parent as? ViewGroup)?.let { findCarbsLabelTv(it) }
+            ?: (binding.root as? ViewGroup)?.let { findCarbsLabelTv(it) }
+        val carbsLabelParent = carbsLabelTv?.parent as? ViewGroup
+        if (carbsLabelTv != null && carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("edit_qw_btn") == null) {
+            val labelIdx = carbsLabelParent.indexOfChild(carbsLabelTv)
+            val originalLp = carbsLabelTv.layoutParams
             val carbsLabelRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 layoutParams = originalLp
             }
-            carbsLabelParent.removeView(binding.carbsLabel)
-            binding.carbsLabel.layoutParams = android.widget.LinearLayout.LayoutParams(
+            carbsLabelParent.removeView(carbsLabelTv)
+            carbsLabelTv.layoutParams = android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
@@ -340,7 +356,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     }
                 }
             }
-            carbsLabelRow.addView(binding.carbsLabel)
+            carbsLabelRow.addView(carbsLabelTv)
             carbsLabelRow.addView(qwAddBtn)
             if (labelIdx >= 0) {
                 carbsLabelParent.addView(carbsLabelRow, labelIdx)
