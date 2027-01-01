@@ -321,7 +321,6 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             val rightFlexSpacer = View(requireContext()).apply {
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, 1, 1f)
             }
-
             val qwAddBtn = android.widget.Button(requireContext()).apply {
                 tag = "edit_qw_btn"
                 text = "QW"
@@ -374,6 +373,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             }
             carbsLabelRow.addView(carbsLabelTv)
             carbsLabelRow.addView(qwAddBtn)
+            carbsLabelRow.addView(rightFlexSpacer)
             if (labelIdx >= 0) {
                 carbsLabelParent.addView(carbsLabelRow, labelIdx)
             } else {
