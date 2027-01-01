@@ -45,6 +45,7 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
         setResult(Activity.RESULT_CANCELED)
 
         requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        supportActionBar?.hide()
         appWidgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
@@ -183,7 +184,7 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
                 filters = arrayOf(InputFilter.LengthFilter(7))
                 setSelectAllOnFocus(true)
                 setOnClickListener { selectAll() }
-                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
+                layoutParams = LinearLayout.LayoutParams(dp(115), dp(42)).apply { marginStart = dp(10) }
             }
             val previewAndHexRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
