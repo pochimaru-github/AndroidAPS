@@ -1270,6 +1270,12 @@ class WizardDialog : DaggerDialogFragment() {
                 }
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, rowHeightPx, 1.0f)
                 setOnClickListener { selectAll() }
+                setOnTouchListener { v, event ->
+                    if (event.action == android.view.MotionEvent.ACTION_UP && v is android.widget.EditText) {
+                        v.post { v.selectAll() }
+                    }
+                    false
+                }
             }
             val rotateBtn = android.widget.TextView(requireContext()).apply {
                 textSize = 13f
