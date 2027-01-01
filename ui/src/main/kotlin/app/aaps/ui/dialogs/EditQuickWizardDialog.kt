@@ -222,87 +222,130 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             ""
         }
 
-        val favoriteCheckBox = android.widget.CheckBox(requireContext()).apply {
-            text = "★ Favorite (Top of list)"
+        var isFavoriteChecked = oldEntryKey.isNotEmpty() && oldEntryKey in initialFavSet
+        var isDuplicatedEntry = false
+
+        val favStarIcon = android.widget.TextView(requireContext()).apply {
+            textSize = 20f
+            setPadding(0, 0, rh.dpToPx(6), 0)
+        }
+        val favLabelTv = android.widget.TextView(requireContext()).apply {
+            text = "Favorite (Show at top of list)"
             textSize = 13.5f
-            setTextColor(android.graphics.Color.parseColor("#FFD54F"))
-            isChecked = oldEntryKey.isNotEmpty() && oldEntryKey in initialFavSet
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                0,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                1f
+        }
+        fun refreshFavStarUi() {
+            favStarIcon.text = if (isFavoriteChecked) "★" else "☆"
+            favStarIcon.setTextColor(
+                if (isFavoriteChecked) android.graphics.Color.parseColor("#FFD54F")
+                else android.graphics.Color.parseColor("#8899A6")
+            )
+            favLabelTv.setTextColor(
+                if (isFavoriteChecked) android.graphics.Color.parseColor("#FFD54F")
+                else binding.carbsLabel.currentTextColor
             )
         }
-        val qwAddBtn = android.widget.TextView(requireContext()).apply {
-            text = "QW"
-            textSize = 12f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(android.graphics.Color.WHITE)
-            gravity = android.view.Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.argb(65, 41, 182, 246))
-                setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
-                cornerRadius = rh.dpToPx(6).toFloat()
-            }
-            setPadding(rh.dpToPx(12), rh.dpToPx(6), rh.dpToPx(12), rh.dpToPx(6))
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = rh.dpToPx(8)
-            }
-            setOnClickListener {
-                QuickWizardPickerHelper.show(
-                    ctx = requireContext(),
-                    childFragmentManager = childFragmentManager,
-                    quickWizard = quickWizard,
-                    rh = rh,
-                    fabricPrivacy = fabricPrivacy,
-                    managementOnly = false
-                ) { result ->
-                    if (result.totalCarbs > 0) {
-                        val maxC = constraintChecker.getMaxCarbsAllowed().value().toDouble()
-                        val clamped = result.totalCarbs.toDouble().coerceIn(0.0, maxC)
-                        binding.carbsInput.currentValue = clamped
-                        binding.carbsInput.value = clamped
-                        fun setCarbsText(vg: ViewGroup) {
-                            for (i in 0 until vg.childCount) {
-                                val ch = vg.getChildAt(i)
-                                if (ch is android.widget.EditText) {
-                                    ch.setText(clamped.toInt().toString())
-                                    return
-                                } else if (ch is ViewGroup) {
-                                    setCarbsText(ch)
-                                }
-                            }
-                        }
-                        setCarbsText(binding.carbsInput)
-                    }
-                    if (binding.buttonEdit.text.isNullOrBlank() && result.combinedNotes.isNotBlank()) {
-                        binding.buttonEdit.setText(result.combinedNotes)
-                    }
-                }
-            }
-        }
-        val favAndQwRow = android.widget.LinearLayout(requireContext()).apply {
+        refreshFavStarUi()
+
+        val favoriteRow = android.widget.LinearLayout(requireContext()).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(rh.dpToPx(4), rh.dpToPx(2), rh.dpToPx(4), rh.dpToPx(4))
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = rh.dpToPx(4)
-                bottomMargin = rh.dpToPx(4)
+            )
+            addView(favStarIcon)
+            addView(favLabelTv)
+            setOnClickListener {
+                isFavoriteChecked = !isFavoriteChecked
+                refreshFavStarUi()
             }
-            addView(favoriteCheckBox)
-            addView(qwAddBtn)
         }
-        (binding.buttonEdit.parent as? ViewGroup)?.let { nameParent ->
-            val editIdx = nameParent.indexOfChild(binding.buttonEdit)
-            if (editIdx >= 0) {
-                nameParent.addView(favAndQwRow, editIdx + 1)
+        // TextInputLayout の外側（下段）へ配置して入力欄との重なりを完全に防止
+        val tilView = (binding.buttonEdit.parent?.parent as? View) ?: (binding.buttonEdit.parent as? View)
+        val outerFormContainer = tilView?.parent as? ViewGroup
+        if (outerFormContainer != null && tilView != null) {
+            val tilIdx = outerFormContainer.indexOfChild(tilView)
+            if (tilIdx >= 0) {
+                outerFormContainer.addView(favoriteRow, tilIdx + 1)
             } else {
-                nameParent.addView(favAndQwRow)
+                outerFormContainer.addView(favoriteRow)
+            }
+        }
+
+        // WizardDialog / InsulinDialog と完全統一：Carbs ラベルのすぐ右隣に Button 型の QW ボタンを配置
+        val carbsLabelParent = binding.carbsLabel.parent as? ViewGroup
+        if (carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("edit_qw_btn") == null) {
+            val labelIdx = carbsLabelParent.indexOfChild(binding.carbsLabel)
+            val originalLp = binding.carbsLabel.layoutParams
+            val carbsLabelRow = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                layoutParams = originalLp
+            }
+            carbsLabelParent.removeView(binding.carbsLabel)
+            binding.carbsLabel.layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            val qwAddBtn = android.widget.Button(requireContext()).apply {
+                tag = "edit_qw_btn"
+                text = "QW"
+                textSize = 12f
+                maxLines = 1
+                minHeight = 0
+                minimumHeight = 0
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(rh.dpToPx(6), rh.dpToPx(3), rh.dpToPx(6), rh.dpToPx(3))
+                layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = rh.dpToPx(6)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+                setOnClickListener {
+                    QuickWizardPickerHelper.show(
+                        ctx = requireContext(),
+                        childFragmentManager = childFragmentManager,
+                        quickWizard = quickWizard,
+                        rh = rh,
+                        fabricPrivacy = fabricPrivacy,
+                        managementOnly = false
+                    ) { result ->
+                        if (result.totalCarbs > 0) {
+                            val maxC = constraintChecker.getMaxCarbsAllowed().value().toDouble()
+                            val clamped = result.totalCarbs.toDouble().coerceIn(0.0, maxC)
+                            binding.carbsInput.currentValue = clamped
+                            binding.carbsInput.value = clamped
+                            fun setCarbsText(vg: ViewGroup) {
+                                for (i in 0 until vg.childCount) {
+                                    val ch = vg.getChildAt(i)
+                                    if (ch is android.widget.EditText) {
+                                        ch.setText(clamped.toInt().toString())
+                                        return
+                                    } else if (ch is ViewGroup) {
+                                        setCarbsText(ch)
+                                    }
+                                }
+                            }
+                            setCarbsText(binding.carbsInput)
+                        }
+                        if (result.combinedNotes.isNotBlank()) {
+                            binding.buttonEdit.setText(result.combinedNotes)
+                        }
+                    }
+                }
+            }
+            carbsLabelRow.addView(binding.carbsLabel)
+            carbsLabelRow.addView(qwAddBtn)
+            if (labelIdx >= 0) {
+                carbsLabelParent.addView(carbsLabelRow, labelIdx)
+            } else {
+                carbsLabelParent.addView(carbsLabelRow)
             }
         }
 
@@ -411,7 +454,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 }
 
                 val updatedFavSet = (favPrefs.getStringSet("qw_favorite_keys_v1", emptySet()) ?: emptySet()).toMutableSet()
-                if (oldEntryKey.isNotEmpty()) {
+                if (oldEntryKey.isNotEmpty() && !isDuplicatedEntry) {
                     updatedFavSet.remove(oldEntryKey)
                 }
                 val newEntryKey = makeQwStableKey(
@@ -420,7 +463,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     checkBoxToRadioNumbers(useECarbs),
                     carbs2
                 )
-                if (favoriteCheckBox.isChecked) {
+                if (isFavoriteChecked) {
                     updatedFavSet.add(newEntryKey)
                 } else {
                     updatedFavSet.remove(newEntryKey)
@@ -500,6 +543,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                     }
                     layoutParams = lp
                     setOnClickListener {
+                        isDuplicatedEntry = true
                         position = -1
                         entry = quickWizard.newEmptyItem()
                         val curName = binding.buttonEdit.text.toString().trim()
