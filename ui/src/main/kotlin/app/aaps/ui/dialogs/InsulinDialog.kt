@@ -117,6 +117,7 @@ class InsulinDialog : DialogFragmentWithDate() {
         updateInputOrder("Rapid", SafeParse.stringToDouble(binding.carbs.text))
         updateInputOrder("Regular", SafeParse.stringToDouble(regularPicker?.text ?: "0.0"))
         updateInputOrder("Basal", SafeParse.stringToDouble(basalPicker?.text ?: "0.0"))
+        updateSitePanelFn?.invoke()
     }
 
     private val textWatcher: TextWatcher = object : TextWatcher {
@@ -674,202 +675,186 @@ class InsulinDialog : DialogFragmentWithDate() {
 
             rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, infoContainer), insertIdx + 4)
 
-            // 8行目：注射部位（Site Rotation）自動提案＆ワンタップ選択パネル
+            // 8行目：注射部位（Site Rotation）コンパクトバー（追加型のみ1行 / 持効型のみ1行 / 同時入力時は2行）
+            val allSites = listOf(
+                "Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR",
+                "Arm L", "Arm R", "Buttock L", "Buttock R",
+                "Flank L", "Flank R", "Thigh L", "Thigh R"
+            )
             val bolusCycle = listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR", "Arm L", "Arm R")
             val basalCycle = listOf("Buttock L", "Buttock R", "Flank L", "Flank R", "Thigh L", "Thigh R")
-            val allSites = listOf(
-                "None",
-                "Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR",
-                "Arm L", "Arm R",
-                "Buttock L", "Buttock R",
-                "Flank L", "Flank R",
-                "Thigh L", "Thigh R"
-            )
             val sitePrefs = ctx.getSharedPreferences("mdi_site_rotation_prefs", Context.MODE_PRIVATE)
+
             val lastBolusSite = sitePrefs.getString("bolus_last_site", "") ?: ""
-            val lastBolusTs = sitePrefs.getLong("bolus_last_ts", 0L)
             val nextBolusRec = if (lastBolusSite.isBlank()) bolusCycle.first()
             else bolusCycle[(bolusCycle.indexOf(lastBolusSite).let { if (it >= 0) it + 1 else 0 }) % bolusCycle.size]
 
             val lastBasalSite = sitePrefs.getString("basal_last_site", "") ?: ""
-            val lastBasalTs = sitePrefs.getLong("basal_last_ts", 0L)
             val nextBasalRec = if (lastBasalSite.isBlank()) basalCycle.first()
             else basalCycle[(basalCycle.indexOf(lastBasalSite).let { if (it >= 0) it + 1 else 0 }) % basalCycle.size]
 
-            selectedBolusSite = nextBolusRec
-            selectedBasalSite = nextBasalRec
+            var bolusPresetIdx = allSites.indexOf(nextBolusRec).coerceAtLeast(0)
+            var basalPresetIdx = allSites.indexOf(nextBasalRec).coerceAtLeast(0)
+            selectedBolusSite = allSites[bolusPresetIdx]
+            selectedBasalSite = allSites[basalPresetIdx]
 
-            fun formatElapsedShort(ts: Long): String {
-                if (ts <= 0L) return ""
-                val diffMins = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
-                return when {
-                    diffMins < 60L -> "${diffMins}m ago"
-                    diffMins < 1440L -> "${diffMins / 60L}h ago"
-                    else -> "${diffMins / 1440L}d ago"
-                }
-            }
-
-            val siteSection = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(pad10, rh.dpToPx(6), pad10, rh.dpToPx(4))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = rowTopMarginPx }
-            }
-            val bolusLastStr = if (lastBolusSite.isNotBlank()) "$lastBolusSite (${formatElapsedShort(lastBolusTs)})" else "None"
-            val basalLastStr = if (lastBasalSite.isNotBlank()) "$lastBasalSite (${formatElapsedShort(lastBasalTs)})" else "None"
-            val siteHeaderTv = TextView(requireContext()).apply {
-                text = "Bolus Site: $bolusLastStr → ★$nextBolusRec\nBasal Site: $basalLastStr → ★$nextBasalRec"
-                setTextColor(labelTextColor)
-                textSize = 14f
-                setLineSpacing(rh.dpToPx(6).toFloat(), 1.0f)
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = rh.dpToPx(10) }
-            }
-            val chipsContainer = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            val customSiteEt = EditText(requireContext()).apply {
-                hint = "Custom..."
-                setTextColor(android.graphics.Color.WHITE)
-                setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
-                textSize = 12.5f
-                isSingleLine = true
-                maxLines = 1
-                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                setPadding(rh.dpToPx(10), rh.dpToPx(5), rh.dpToPx(10), rh.dpToPx(5))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val chipMap = LinkedHashMap<String, TextView>()
-            var isUpdatingSiteUi = false
-            fun refreshSiteChips() {
-                val activeSel = selectedBolusSite
-                val customTxt = customSiteEt.text?.toString()?.trim() ?: ""
-                val isCustomActive = customTxt.isNotEmpty() && activeSel == customTxt
-                for ((siteKey, tv) in chipMap) {
-                    val actualKey = if (siteKey == "None") "" else siteKey
-                    val isSel = if (siteKey == "None") {
-                        activeSel.isEmpty() && !isCustomActive
-                    } else {
-                        !isCustomActive && (activeSel == actualKey)
-                    }
-                    val isRec = (siteKey == nextBolusRec || siteKey == nextBasalRec)
-                    tv.setTextColor(if (isSel) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
-                    tv.background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(if (isSel) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
-                        setStroke(
-                            rh.dpToPx(if (isRec && !isSel) 2 else 1),
-                            if (isSel || isRec) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#38444D")
-                        )
-                        cornerRadius = rh.dpToPx(14).toFloat()
-                    }
-                }
-                customSiteEt.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (isCustomActive) android.graphics.Color.argb(55, 41, 182, 246) else android.graphics.Color.parseColor("#1E242B"))
-                    setStroke(
-                        rh.dpToPx(if (isCustomActive) 2 else 1),
-                        if (isCustomActive) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#38444D")
-                    )
-                    cornerRadius = rh.dpToPx(14).toFloat()
-                }
-            }
-
-            customSiteEt.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) {
-                    if (isUpdatingSiteUi) return
-                    val typed = s?.toString()?.trim() ?: ""
-                    if (typed.isNotEmpty()) {
-                        selectedBolusSite = typed
-                        selectedBasalSite = typed
-                    } else if (selectedBolusSite !in allSites) {
-                        selectedBolusSite = ""
-                        selectedBasalSite = ""
-                    }
-                    refreshSiteChips()
-                }
-            })
-
-            fun buildSiteChip(siteName: String, isGridCell: Boolean): TextView {
-                val prefix = when (siteName) {
-                    nextBolusRec, nextBasalRec -> "★"
-                    else -> ""
-                }
-                return TextView(requireContext()).apply {
-                    text = "$prefix$siteName"
-                    textSize = 11.5f
-                    isSingleLine = true
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setPadding(rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6))
-                    layoutParams = if (isGridCell) {
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    } else {
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                            setPadding(rh.dpToPx(14), rh.dpToPx(6), rh.dpToPx(14), rh.dpToPx(6))
-                            marginEnd = rh.dpToPx(6)
-                        }
-                    }
-                    setOnClickListener {
-                        isUpdatingSiteUi = true
-                        customSiteEt.setText("")
-                        isUpdatingSiteUi = false
-                        val valToSet = if (siteName == "None") "" else siteName
-                        selectedBolusSite = valToSet
-                        selectedBasalSite = valToSet
-                        refreshSiteChips()
-                    }
-                }.also { chipMap[siteName] = it }
-            }
-
-            val gridRows = listOf(
-                listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR"),
-                listOf("Arm L", "Arm R", "Buttock L", "Buttock R"),
-                listOf("Flank L", "Flank R", "Thigh L", "Thigh R")
-            )
-            for (rowSites in gridRows) {
-                val rowLl = LinearLayout(requireContext()).apply {
+            fun buildCompactSiteRow(
+                recSite: String,
+                getPresetIdx: () -> Int,
+                setPresetIdx: (Int) -> Unit,
+                onValueChanged: (String) -> Unit
+            ): Pair<LinearLayout, (String?) -> Unit> {
+                val row = LinearLayout(requireContext()).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = rh.dpToPx(5) }
+                    ).apply { bottomMargin = rh.dpToPx(4) }
                 }
-                rowSites.forEachIndexed { colIdx, siteName ->
-                    val chip = buildSiteChip(siteName, isGridCell = true)
-                    if (colIdx < rowSites.lastIndex) {
-                        (chip.layoutParams as LinearLayout.LayoutParams).marginEnd = rh.dpToPx(5)
+                val prefixTv = TextView(requireContext()).apply {
+                    textSize = 12f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
+                    visibility = View.GONE
+                    layoutParams = LinearLayout.LayoutParams(rh.dpToPx(46), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                val customCb = android.widget.CheckBox(requireContext()).apply {
+                    isChecked = false
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = rh.dpToPx(14) }
+                }
+                val customEt = EditText(requireContext()).apply {
+                    hint = "Custom (blank = None)"
+                    setTextColor(android.graphics.Color.WHITE)
+                    setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
+                    textSize = 13f
+                    isSingleLine = true
+                    maxLines = 1
+                    isEnabled = false
+                    alpha = 0.5f
+                    imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                    setPadding(rh.dpToPx(10), rh.dpToPx(6), rh.dpToPx(10), rh.dpToPx(6))
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(android.graphics.Color.parseColor("#1E242B"))
+                        setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
+                        cornerRadius = rh.dpToPx(8).toFloat()
                     }
-                    rowLl.addView(chip)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
                 }
-                chipsContainer.addView(rowLl)
+                val rotateBtn = TextView(requireContext()).apply {
+                    textSize = 13f
+                    isSingleLine = true
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setPadding(rh.dpToPx(8), rh.dpToPx(7), rh.dpToPx(8), rh.dpToPx(7))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f)
+                }
+
+                fun refreshRow(prefixLabel: String? = null) {
+                    if (prefixLabel != null) {
+                        if (prefixLabel.isEmpty()) {
+                            prefixTv.visibility = View.GONE
+                        } else {
+                            prefixTv.text = prefixLabel
+                            prefixTv.visibility = View.VISIBLE
+                        }
+                    }
+                    val useCustom = customCb.isChecked
+                    val curPreset = allSites[getPresetIdx()]
+                    val isRec = (curPreset == recSite)
+                    rotateBtn.text = if (isRec) "★$curPreset ↻" else "$curPreset ↻"
+                    rotateBtn.alpha = if (useCustom) 0.45f else 1.0f
+                    rotateBtn.setTextColor(if (!useCustom) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                    rotateBtn.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (!useCustom) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
+                        setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
+                        cornerRadius = rh.dpToPx(8).toFloat()
+                    }
+                    customEt.isEnabled = useCustom
+                    customEt.alpha = if (useCustom) 1.0f else 0.5f
+                    onValueChanged(if (useCustom) (customEt.text?.toString()?.trim() ?: "") else curPreset)
+                }
+
+                rotateBtn.setOnClickListener {
+                    if (customCb.isChecked) customCb.isChecked = false
+                    else setPresetIdx((getPresetIdx() + 1) % allSites.size)
+                    refreshRow(null)
+                }
+                customCb.setOnCheckedChangeListener { _, isChecked ->
+                    refreshRow(null)
+                    if (isChecked) customEt.post { customEt.requestFocus(); customEt.selectAll() }
+                }
+                customEt.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) {
+                        if (customCb.isChecked) onValueChanged(s?.toString()?.trim() ?: "")
+                    }
+                })
+
+                row.addView(prefixTv)
+                row.addView(rotateBtn)
+                row.addView(customCb)
+                row.addView(customEt)
+                refreshRow("")
+                return row to { lbl -> refreshRow(lbl) }
             }
 
-            val bottomRow = LinearLayout(requireContext()).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val siteSection = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad10, rh.dpToPx(6), pad10, rh.dpToPx(2))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = rh.dpToPx(4) }
-                addView(buildSiteChip("None", isGridCell = false))
-                addView(customSiteEt)
+                ).apply { topMargin = rowTopMarginPx }
             }
-            chipsContainer.addView(bottomRow)
 
-            refreshSiteChips()
-            updateSitePanelFn = { refreshSiteChips() }
-            siteSection.addView(siteHeaderTv)
-            siteSection.addView(chipsContainer)
+            val (bolusSiteRow, refreshBolusRow) = buildCompactSiteRow(
+                recSite = nextBolusRec,
+                getPresetIdx = { bolusPresetIdx },
+                setPresetIdx = { bolusPresetIdx = it },
+                onValueChanged = { selectedBolusSite = it }
+            )
+            val (basalSiteRow, refreshBasalRow) = buildCompactSiteRow(
+                recSite = nextBasalRec,
+                getPresetIdx = { basalPresetIdx },
+                setPresetIdx = { basalPresetIdx = it },
+                onValueChanged = { selectedBasalSite = it }
+            )
+
+            fun updateSiteSectionVisibility() {
+                val hasBolus = (SafeParse.stringToDouble(binding.insulin.text) +
+                    SafeParse.stringToDouble(binding.carbs.text) +
+                    SafeParse.stringToDouble(regularPicker?.text ?: "0.0")) > 0.001
+                val hasBasal = SafeParse.stringToDouble(basalPicker?.text ?: "0.0") > 0.001
+
+                when {
+                    hasBolus && hasBasal -> {
+                        bolusSiteRow.visibility = View.VISIBLE
+                        basalSiteRow.visibility = View.VISIBLE
+                        refreshBolusRow("Bolus")
+                        refreshBasalRow("Basal")
+                    }
+                    hasBasal -> {
+                        bolusSiteRow.visibility = View.GONE
+                        basalSiteRow.visibility = View.VISIBLE
+                        refreshBasalRow("")
+                    }
+                    else -> {
+                        bolusSiteRow.visibility = View.VISIBLE
+                        basalSiteRow.visibility = View.GONE
+                        refreshBolusRow("")
+                    }
+                }
+            }
+
+            updateSitePanelFn = { updateSiteSectionVisibility() }
+            updateSiteSectionVisibility()
+            siteSection.addView(bolusSiteRow)
+            siteSection.addView(basalSiteRow)
             rowsParent.addView(siteSection, insertIdx + 5)
         }
 
@@ -899,7 +884,11 @@ class InsulinDialog : DialogFragmentWithDate() {
             <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
             ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b> で保存します。<br/>
             ・<b>Carbs (g) ＆ QW / Note（任意）</b>：過去の食事＋インスリンを一括記録できます（<code>5.0g</code> 刻み＋直接入力）。横の <b>QW</b> ボタンから QuickWizard（個別倍率対応）を呼び出すと合計糖質量と食事名メモが自動入力されます（糖質のみの記録も可能）。<br/><br/>
-            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食べ忘れを遡って記録できます（過去18時間以内・日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、<b>指定時刻そのまま</b> でカーボを保存します。
+            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食べ忘れを遡って記録できます（過去18時間以内・日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、<b>指定時刻そのまま</b> でカーボを保存します。<br/><br/>
+            <b>【注射部位（Site Rotation）コンパクトバー（CALCULATE / INSULIN 共通）】</b><br/>
+            ・左側の部位ボタン（<code>★推奨部位 ↻</code>）をタップするたびに 12部位が順番に切り替わります（<code>★</code> は前回記録の次の推奨部位を表示）。<br/>
+            ・INSULIN画面では <b>追加型のみ入力時＝1行 / 持効型のみ入力時＝1行 / 両方同時入力時＝2行（Bolus・Basal別々指定）</b> に自動切替します。<br/>
+            ・右側のチェックボックスを ON にすると <code>Custom</code> 入力欄が有効になり、自由入力した部位名を <code>[Site: 部位名]</code> として保存メモへ記録します（チェック ON で空欄のまま登録すると部位記録なしになります）。
         """.trimIndent()
         AlertDialog.Builder(act)
             .setTitle("インスリン手動入力ガイド")
@@ -1055,9 +1044,14 @@ class InsulinDialog : DialogFragmentWithDate() {
         val hasBasalDose = basalUnits > 0.0
         val capturedBolusSite = if (hasBolusDose) selectedBolusSite else ""
         val capturedBasalSite = if (hasBasalDose) selectedBasalSite else ""
-        val displaySite = capturedBolusSite.ifBlank { capturedBasalSite }
-        if (displaySite.isNotBlank()) {
-            actions.add("Site : " + displaySite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+        if (capturedBolusSite.isNotBlank() && capturedBasalSite.isNotBlank() && capturedBolusSite != capturedBasalSite) {
+            actions.add("Bolus Site : " + capturedBolusSite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+            actions.add("Basal Site : " + capturedBasalSite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+        } else {
+            val displaySite = capturedBolusSite.ifBlank { capturedBasalSite }
+            if (displaySite.isNotBlank()) {
+                actions.add("Site : " + displaySite.formatColor(context, rh, app.aaps.core.ui.R.attr.infoColor))
+            }
         }
         if (carbsGrams > 0) {
             val prefix = if (actions.isNotEmpty()) "<br/>" else ""
