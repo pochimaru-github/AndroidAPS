@@ -234,7 +234,8 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             canvas.drawText(iobDetail, w - pad, headerH * 0.78f, detailPaint)
         }
 
-        // 下段：直近6時間血糖推移グラフ
+        // 下段：設定時間範囲（2h〜6h）血糖推移グラフ
+        val graphHours = prefs.getInt("graph_hours", 6).coerceIn(2, 6)
         val gLeft = 48f
         val gRight = w - 18f
         val gTop = headerH + 6f
@@ -243,14 +244,18 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
         val gH = (gBottom - gTop).coerceAtLeast(30f)
 
         val now = System.currentTimeMillis()
-        val spanMs = 6 * 3600_000L
+        val spanMs = graphHours * 3600_000L
         val startT = now - spanMs
 
         val ptsArr = JSONArray(ptsJson)
         var maxPt = highVal * 1.15
         var minPt = lowVal * 0.75
+        var visiblePtCount = 0
         for (i in 0 until ptsArr.length()) {
-            val v = ptsArr.getJSONObject(i).optDouble("v", 100.0)
+            val obj = ptsArr.getJSONObject(i)
+            if (obj.optLong("t") < startT) continue
+            visiblePtCount++
+            val v = obj.optDouble("v", 100.0)
             if (v > maxPt) maxPt = v + 10.0
             if (v < minPt) minPt = (v - 10.0).coerceAtLeast(30.0)
         }
@@ -280,9 +285,17 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
         canvas.drawText(String.format(Locale.US, "%.0f", highVal), gLeft - 6f, yHigh + 6f, axisPaint)
         canvas.drawText(String.format(Locale.US, "%.0f", lowVal), gLeft - 6f, yLow + 6f, axisPaint)
 
-        if (ptsArr.length() == 0) {
+        // 右下に現在の表示時間範囲（2h〜6h）を表示
+        val spanLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#607D8B")
+            textSize = 15f
+            textAlign = Paint.Align.RIGHT
+        }
+        canvas.drawText("${graphHours}h", gRight, h - 4f, spanLabelPaint)
+
+        if (visiblePtCount == 0) {
             axisPaint.textAlign = Paint.Align.CENTER
-            canvas.drawText("Open AAPS to sync graph (6h)", gLeft + gW / 2f, (yHigh + yLow) / 2f + 6f, axisPaint)
+            canvas.drawText("Open AAPS to sync graph (${graphHours}h)", gLeft + gW / 2f, (yHigh + yLow) / 2f + 6f, axisPaint)
             return bmp
         }
 
@@ -295,18 +308,28 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             style = Paint.Style.FILL
         }
         val path = Path()
+        var started = false
         for (i in 0 until ptsArr.length()) {
             val obj = ptsArr.getJSONObject(i)
-            val x = toX(obj.optLong("t"))
+            val ts = obj.optLong("t")
+            if (ts < startT) continue
+            val x = toX(ts)
             val y = toY(obj.optDouble("v"))
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            if (!started) {
+                path.moveTo(x, y)
+                started = true
+            } else {
+                path.lineTo(x, y)
+            }
         }
         canvas.drawPath(path, linePaint)
 
         for (i in 0 until ptsArr.length()) {
             val obj = ptsArr.getJSONObject(i)
+            val ts = obj.optLong("t")
+            if (ts < startT) continue
             dotPaint.color = obj.optInt("c", Color.WHITE)
-            canvas.drawCircle(toX(obj.optLong("t")), toY(obj.optDouble("v")), 4f, dotPaint)
+            canvas.drawCircle(toX(ts), toY(obj.optDouble("v")), 4f, dotPaint)
         }
 
         // ボーラス（上・水色三角▲）・カーボ（下・オレンジ三角▲）マーカー（ダッシュボード統一）
@@ -315,7 +338,9 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
         val triH = 10f
         for (i in 0 until trArr.length()) {
             val obj = trArr.getJSONObject(i)
-            val tx = toX(obj.optLong("t"))
+            val ts = obj.optLong("t")
+            if (ts < startT) continue
+            val tx = toX(ts)
             if (obj.optDouble("b", 0.0) > 0.0) {
                 dotPaint.color = Color.parseColor("#29B6F6")
                 val topY = gTop + 2f
