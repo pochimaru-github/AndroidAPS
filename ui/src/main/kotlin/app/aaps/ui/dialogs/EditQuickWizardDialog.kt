@@ -225,53 +225,49 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         var isFavoriteChecked = oldEntryKey.isNotEmpty() && oldEntryKey in initialFavSet
         var isDuplicatedEntry = false
 
-        val favStarIcon = android.widget.TextView(requireContext()).apply {
-            textSize = 20f
-            setPadding(0, 0, rh.dpToPx(6), 0)
-        }
-        val favLabelTv = android.widget.TextView(requireContext()).apply {
-            text = "Favorite (Show at top of list)"
-            textSize = 13.5f
+        val favStarBtn = android.widget.TextView(requireContext()).apply {
+            textSize = 26f
+            gravity = android.view.Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
         }
         fun refreshFavStarUi() {
-            favStarIcon.text = if (isFavoriteChecked) "★" else "☆"
-            favStarIcon.setTextColor(
+            favStarBtn.text = if (isFavoriteChecked) "★" else "☆"
+            favStarBtn.setTextColor(
                 if (isFavoriteChecked) android.graphics.Color.parseColor("#FFD54F")
                 else android.graphics.Color.parseColor("#8899A6")
             )
-            favLabelTv.setTextColor(
-                if (isFavoriteChecked) android.graphics.Color.parseColor("#FFD54F")
-                else binding.timeLabel.currentTextColor
-            )
         }
         refreshFavStarUi()
-
-        val favoriteRow = android.widget.LinearLayout(requireContext()).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            isClickable = true
-            isFocusable = true
-            setPadding(rh.dpToPx(4), rh.dpToPx(2), rh.dpToPx(4), rh.dpToPx(4))
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            addView(favStarIcon)
-            addView(favLabelTv)
-            setOnClickListener {
-                isFavoriteChecked = !isFavoriteChecked
-                refreshFavStarUi()
-            }
+        favStarBtn.setOnClickListener {
+            isFavoriteChecked = !isFavoriteChecked
+            refreshFavStarUi()
         }
-        // TextInputLayout の外側（下段）へ配置して入力欄との重なりを完全に防止
+
+        // TextInputLayout を少し短くし、その右横に星アイコンのみ配置
         val tilView = (binding.buttonEdit.parent?.parent as? View) ?: (binding.buttonEdit.parent as? View)
         val outerFormContainer = tilView?.parent as? ViewGroup
         if (outerFormContainer != null && tilView != null) {
             val tilIdx = outerFormContainer.indexOfChild(tilView)
+            val origTilLp = tilView.layoutParams
+            val nameWithStarRow = android.widget.LinearLayout(requireContext()).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                layoutParams = origTilLp
+            }
+            outerFormContainer.removeView(tilView)
+            tilView.layoutParams = android.widget.LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+            nameWithStarRow.addView(tilView)
+            nameWithStarRow.addView(favStarBtn)
             if (tilIdx >= 0) {
-                outerFormContainer.addView(favoriteRow, tilIdx + 1)
+                outerFormContainer.addView(nameWithStarRow, tilIdx)
             } else {
-                outerFormContainer.addView(favoriteRow)
+                outerFormContainer.addView(nameWithStarRow)
             }
         }
 
@@ -295,7 +291,13 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         val carbsLabelParent = carbsLabelTv?.parent as? ViewGroup
         if (carbsLabelTv != null && carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("edit_qw_btn") == null) {
             val labelIdx = carbsLabelParent.indexOfChild(carbsLabelTv)
-            val originalLp = carbsLabelTv.layoutParams
+            val originalLp = (carbsLabelTv.layoutParams as? android.widget.LinearLayout.LayoutParams)?.apply {
+                width = ViewGroup.LayoutParams.WRAP_CONTENT
+                weight = 0f
+            } ?: android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
             val carbsLabelRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
