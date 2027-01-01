@@ -40,6 +40,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
     @Inject lateinit var constraintChecker: ConstraintsChecker
     @Inject lateinit var ctx: Context
     @Inject lateinit var preferences: Preferences
+    @Inject lateinit var rh: app.aaps.core.interfaces.resources.ResourceHelper
+    @Inject lateinit var fabricPrivacy: app.aaps.core.interfaces.utils.fabric.FabricPrivacy
 
     var position = -1
     private var fromSeconds: Int = 0
@@ -140,6 +142,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                             <b>【QuickWizard テンプレート編集ガイド】</b><br/><br/>
                             ・<b>基本入力</b>：テンプレート名・糖質量（Carbs）・補正割合（Corr：10〜200%、範囲外確定時は100%へ自動補正）を設定できます。各入力欄はタップで全選択されます。<br/>
                             ・<b>★ Favorite（お気に入り）</b>：チェックを入れると QuickWizard 一覧の最上部に優先表示されます。<br/>
+                            ・<b>QW（既存テンプレート合算）</b>：登録済みの複数メニュー（ご飯＋味噌汁＋納豆など）を選択・合算し、合計糖質量を Carbs 欄へ自動入力できます。<br/>
                             ・<b>Add eCarbs（遅延糖質）</b>：脂質・タンパク質が多い食事向けに、遅れて吸収される糖質と開始オフセット（分単位表示固定）を設定できます。<br/>
                             ・<b>DUPLICATE（複製）</b>：既存テンプレート編集時、現在の設定を引き継いだまま新規作成モード（末尾に Copy 付与）へ切り替えます。<br/>
                             ・<b>DELETE（削除）</b>：既存テンプレート編集時、確認ダイアログを経てテンプレートを削除します。
@@ -220,24 +223,86 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         }
 
         val favoriteCheckBox = android.widget.CheckBox(requireContext()).apply {
-            text = "★ Favorite (Show at top of list)"
-            textSize = 14f
+            text = "★ Favorite (Top of list)"
+            textSize = 13.5f
             setTextColor(android.graphics.Color.parseColor("#FFD54F"))
             isChecked = oldEntryKey.isNotEmpty() && oldEntryKey in initialFavSet
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        }
+        val qwAddBtn = android.widget.TextView(requireContext()).apply {
+            text = "QW"
+            textSize = 12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = android.view.Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.argb(65, 41, 182, 246))
+                setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
+                cornerRadius = rh.dpToPx(6).toFloat()
+            }
+            setPadding(rh.dpToPx(12), rh.dpToPx(6), rh.dpToPx(12), rh.dpToPx(6))
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = rh.dpToPx(8)
+            }
+            setOnClickListener {
+                QuickWizardPickerHelper.show(
+                    ctx = requireContext(),
+                    childFragmentManager = childFragmentManager,
+                    quickWizard = quickWizard,
+                    rh = rh,
+                    fabricPrivacy = fabricPrivacy,
+                    managementOnly = false
+                ) { result ->
+                    if (result.totalCarbs > 0) {
+                        val maxC = constraintChecker.getMaxCarbsAllowed().value().toDouble()
+                        val clamped = result.totalCarbs.toDouble().coerceIn(0.0, maxC)
+                        binding.carbsInput.currentValue = clamped
+                        binding.carbsInput.value = clamped
+                        fun setCarbsText(vg: ViewGroup) {
+                            for (i in 0 until vg.childCount) {
+                                val ch = vg.getChildAt(i)
+                                if (ch is android.widget.EditText) {
+                                    ch.setText(clamped.toInt().toString())
+                                    return
+                                } else if (ch is ViewGroup) {
+                                    setCarbsText(ch)
+                                }
+                            }
+                        }
+                        setCarbsText(binding.carbsInput)
+                    }
+                    if (binding.buttonEdit.text.isNullOrBlank() && result.combinedNotes.isNotBlank()) {
+                        binding.buttonEdit.setText(result.combinedNotes)
+                    }
+                }
+            }
+        }
+        val favAndQwRow = android.widget.LinearLayout(requireContext()).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = (4 * resources.displayMetrics.density).toInt()
-                bottomMargin = (4 * resources.displayMetrics.density).toInt()
+                topMargin = rh.dpToPx(4)
+                bottomMargin = rh.dpToPx(4)
             }
+            addView(favoriteCheckBox)
+            addView(qwAddBtn)
         }
         (binding.buttonEdit.parent as? ViewGroup)?.let { nameParent ->
             val editIdx = nameParent.indexOfChild(binding.buttonEdit)
             if (editIdx >= 0) {
-                nameParent.addView(favoriteCheckBox, editIdx + 1)
+                nameParent.addView(favAndQwRow, editIdx + 1)
             } else {
-                nameParent.addView(favoriteCheckBox)
+                nameParent.addView(favAndQwRow)
             }
         }
 
