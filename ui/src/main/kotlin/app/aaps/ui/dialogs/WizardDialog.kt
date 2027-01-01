@@ -1680,13 +1680,17 @@ class WizardDialog : DaggerDialogFragment() {
           <b>【画面の使い分け】</b><br/>
           ・<b>CALCULATE画面（本画面）</b>：これからの食事・追加打ちの計算と、<b>未来の打ち忘れ予防アラーム（Follow-up Alarm / Set Split Alarms）</b>の登録用です。<br/>
           ・<b>INSULIN画面</b>：過去の打ち忘れ（マイナス時間指定）や持効型（Lantus / Tresiba）の記録用です。<br/><br/>
+          <b>【QW ボタン（Carbs 横）】</b><br/>
+          ・<code>Carbs</code> 横の <b>QW</b> ボタンから QuickWizard 一覧を開き、登録済みメニュー（複数選択・個別倍率・履歴復元対応）の合計糖質量を <code>Carbs</code> 欄へ、メニュー名をメモ欄へ自動セットして推奨インスリン量を即座に再計算します。<br/><br/>
           <b>【Single（1回打ち・0.5U刻み）】</b><br/>
           ・3種類（<b>Ultra-Rapid</b>／<b>Rapid</b>／<b>Regular</b>）すべて <code>0.0U</code> からスタートし、1種類の単剤打ちから複数種類の混合（Mix）打ちまで自由に配分できます（<code>.5</code>入力対応・整数確定時は自動で <code>.0</code> 表示）。<br/>
           ・各インスリン名の<b>ラベルをタップ</b>すると<b>残りの推奨インスリン量を一括セット</b>できます。入力欄を<b>長押し</b>するとその項目のみ <code>0.0U</code> にリセットし、保存順（-1分・-2分・-3分）の順番リストから外れます。<br/>
           ・1回目に複数種類を打ったあと2回目の打ち忘れを防ぎたい場合は、下部の<b>「Follow-up Alarm (min)」</b>にチェックを入れ、分数を直接入力またはプリセット（<code>+60m</code>〜<code>+150m</code>）で選ぶと時計アラームを同時登録できます。<br/><br/>
           <b>【Split（分割打ち・2〜3回分割）】</b><br/>
           ・3回分すべて <code>0.0U</code> からスタートし、Typeボタンをタップするごとに <b>Ultra-Rapid → Rapid → Regular</b> が切り替わります。<br/>
-          ・<b>Set Split Alarms</b> をONにして確定すると、1回目の単位数のみ記録し、2回目・3回目の時計アラームを自動登録します（鳴動後に打ったら INSULIN 画面から記録してください）。
+          ・<b>Set Split Alarms</b> をONにして確定すると、1回目の単位数のみ記録し、2回目・3回目の時計アラームを自動登録します（鳴動後に打ったら INSULIN 画面から記録してください）。<br/><br/>
+          <b>【注射部位（Site Rotation）1行バー】</b><br/>
+          ・左側の部位ボタン（<code>★推奨部位 ↻</code>）をタップすると12部位が順番に切り替わり（<code>★</code> は前回記録の次の推奨部位を表示）、右側のチェックボックスを ON にすると <code>Custom</code> 入力欄で自由入力できます（チェック ON で空欄のまま登録すると部位記録なしになります）。
       """.trimIndent()
         androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("インスリン配分・分割打ちガイド")
