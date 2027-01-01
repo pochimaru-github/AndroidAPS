@@ -200,10 +200,21 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             binding.useSuperBolus.visibility = View.GONE
         }
 
-        fun validateButtonText(): Boolean {
+        fun validateButtonText(allowEmpty: Boolean = false): Boolean {
             val buttonText = binding.buttonEdit.text.toString().trim()
             if (buttonText.isEmpty()) {
-                ToastUtils.warnToast(context, R.string.change_your_input)
+                if (!allowEmpty) {
+                    ToastUtils.warnToast(activity ?: context ?: ctx, R.string.change_your_input)
+                    binding.buttonEdit.requestFocus()
+                    binding.buttonEdit.post { binding.buttonEdit.selectAll() }
+                }
+                return false
+            }
+            val isDuplicateName = quickWizard.list().indices.any { idx ->
+                idx != position && quickWizard[idx].buttonText().trim().equals(buttonText, ignoreCase = true)
+            }
+            if (isDuplicateName) {
+                ToastUtils.warnToast(activity ?: context ?: ctx, "A template with the same name already exists")
                 binding.buttonEdit.requestFocus()
                 binding.buttonEdit.post { binding.buttonEdit.selectAll() }
                 return false
@@ -371,9 +382,16 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         }
 
         binding.buttonEdit.setSelectAllOnFocus(true)
+        var skipNextButtonBlurCheck = false
         binding.buttonEdit.setOnFocusChangeListener { v, hasFocus ->
             if (hasFocus && v is android.widget.EditText) {
                 v.post { v.selectAll() }
+            } else if (!hasFocus && v is android.widget.EditText) {
+                if (skipNextButtonBlurCheck) {
+                    skipNextButtonBlurCheck = false
+                } else {
+                    validateButtonText(allowEmpty = true)
+                }
             }
         }
 
@@ -383,27 +401,47 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             }
         }
 
-        binding.buttonEdit.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
-                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
-            ) {
-                if (!validateButtonText()) return@setOnEditorActionListener true
+        val confirmButtonEdit: (android.widget.EditText) -> Boolean = { et ->
+            skipNextButtonBlurCheck = true
+            val isValid = validateButtonText(allowEmpty = false)
+            if (isValid) {
+                val imm = androidx.core.content.ContextCompat.getSystemService(et.context, android.view.inputmethod.InputMethodManager::class.java)
+                imm?.hideSoftInputFromWindow(et.windowToken, 0)
+                et.clearFocus()
             }
-            false
+            true
+        }
+
+        binding.buttonEdit.setOnEditorActionListener { v, actionId, event ->
+            val isEnterKey = event != null && (event.keyCode == android.view.KeyEvent.KEYCODE_ENTER || event.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+            val isConfirmAction = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_NEXT ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
+                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_UNSPECIFIED
+            if ((isConfirmAction || isEnterKey) && v is android.widget.EditText) {
+                confirmButtonEdit(v)
+            } else {
+                false
+            }
+        }
+
+        binding.buttonEdit.setOnKeyListener { v, keyCode, event ->
+            if ((keyCode == android.view.KeyEvent.KEYCODE_ENTER || keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) &&
+                v is android.widget.EditText
+            ) {
+                if (event.action == android.view.KeyEvent.ACTION_UP) {
+                    confirmButtonEdit(v)
+                }
+                true
+            } else {
+                false
+            }
         }
 
         binding.okcancel.ok.setOnClickListener {
-            if (!validateButtonText()) return@setOnClickListener
+            if (!validateButtonText(allowEmpty = false)) return@setOnClickListener
             val buttonText = binding.buttonEdit.text.toString().trim()
-            val isDuplicateName = quickWizard.list().indices.any { idx ->
-                idx != position && quickWizard[idx].buttonText().trim().equals(buttonText, ignoreCase = true)
-            }
-            if (isDuplicateName) {
-                ToastUtils.errorToast(context, "A template with the same name already exists")
-                binding.buttonEdit.requestFocus()
-                binding.buttonEdit.post { binding.buttonEdit.selectAll() }
-                return@setOnClickListener
-            }
 
             fun getPickerValue(picker: ViewGroup, fallback: Double): Double {
                 fun findEditText(vg: ViewGroup): android.widget.EditText? {
