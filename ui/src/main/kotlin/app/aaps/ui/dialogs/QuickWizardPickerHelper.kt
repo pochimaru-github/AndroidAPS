@@ -30,6 +30,7 @@ object QuickWizardPickerHelper {
     ) {
         var qwList = quickWizard.list().toList()
         var checkedItems = BooleanArray(qwList.size)
+        val selectionOrder = ArrayList<Int>()
 
                 var itemMultipliers = DoubleArray(qwList.size) { 1.0 }
                 val visibleIndices = ArrayList<Int>(qwList.indices.toList())
@@ -786,8 +787,11 @@ object QuickWizardPickerHelper {
                     if (origIdx in checkedItems.indices) {
                         val nextChecked = !checkedItems[origIdx]
                         checkedItems[origIdx] = nextChecked
-                        if (!nextChecked && origIdx in itemMultipliers.indices) {
-                            itemMultipliers[origIdx] = 1.0
+                        if (nextChecked) {
+                            if (!selectionOrder.contains(origIdx)) selectionOrder.add(origIdx)
+                        } else {
+                            selectionOrder.remove(origIdx)
+                            if (origIdx in itemMultipliers.indices) itemMultipliers[origIdx] = 1.0
                         }
                     }
                     refreshFilteredList(searchBox.text?.toString() ?: "")
@@ -923,7 +927,9 @@ object QuickWizardPickerHelper {
                     builder.setPositiveButton("CLOSE", null)
                 } else {
                     builder.setPositiveButton("OK") { _, _ ->
-                        val selectedIndices = qwList.indices.filter { checkedItems.getOrElse(it) { false } }
+                        val ordered = selectionOrder.filter { it in qwList.indices && checkedItems.getOrElse(it) { false } }
+                        val remaining = qwList.indices.filter { checkedItems.getOrElse(it) { false } && it !in ordered }
+                        val selectedIndices = ordered + remaining
                         if (selectedIndices.isEmpty()) return@setPositiveButton
                         saveQwHistoryEntry(selectedIndices)
 
