@@ -1218,190 +1218,101 @@ class WizardDialog : DaggerDialogFragment() {
         }
         localizeSplitLabelsToEnglish(binding.mdiHybridPanel)
 
-        // 注射部位（Site Rotation）自動提案＆ワンタップ選択パネルの構築
+        // 注射部位（Site Rotation）1行コンパクトバー（タップでローテーション＋右側にカスタムチェック＆入力欄）
         if (siteSectionContainer == null) {
-            val bolusCycle = listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR", "Arm L", "Arm R")
             val allSites = listOf(
-                "None",
                 "Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR",
-                "Arm L", "Arm R",
-                "Buttock L", "Buttock R",
-                "Flank L", "Flank R",
-                "Thigh L", "Thigh R"
+                "Arm L", "Arm R", "Buttock L", "Buttock R",
+                "Flank L", "Flank R", "Thigh L", "Thigh R", "None"
             )
+            val bolusCycle = listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR", "Arm L", "Arm R")
             val sitePrefs = ctx.getSharedPreferences("mdi_site_rotation_prefs", Context.MODE_PRIVATE)
             val lastSite = sitePrefs.getString("bolus_last_site", "") ?: ""
-            val lastTs = sitePrefs.getLong("bolus_last_ts", 0L)
-            val nextRecommended = if (lastSite.isBlank()) {
-                bolusCycle.first()
-            } else {
+            val nextRecommended = if (lastSite.isBlank()) bolusCycle.first() else {
                 val idx = bolusCycle.indexOf(lastSite)
                 if (idx >= 0) bolusCycle[(idx + 1) % bolusCycle.size] else bolusCycle.first()
             }
-            selectedBolusSite = nextRecommended
-
-            fun formatElapsedShort(ts: Long): String {
-                if (ts <= 0L) return ""
-                val diffMins = ((System.currentTimeMillis() - ts) / 60_000L).coerceAtLeast(0L)
-                return when {
-                    diffMins < 60L -> "${diffMins}m ago"
-                    diffMins < 1440L -> "${diffMins / 60L}h ago"
-                    else -> "${diffMins / 1440L}d ago"
-                }
-            }
+            var presetIdx = allSites.indexOf(nextRecommended).coerceAtLeast(0)
+            selectedBolusSite = allSites[presetIdx]
 
             val section = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.VERTICAL
-                setPadding(rh.dpToPx(6), rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(4))
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(4))
                 layoutParams = android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = rh.dpToPx(6) }
             }
-            val lastPart = if (lastSite.isNotBlank()) "$lastSite (${formatElapsedShort(lastTs)})" else "None"
-            val infoTv = android.widget.TextView(requireContext()).apply {
-                text = "Site | Last: $lastPart  →  Next: $nextRecommended"
-                setTextColor(binding.singleResultText.currentTextColor)
-                textSize = 12.5f
-                setTypeface(null, android.graphics.Typeface.BOLD)
+            val customCb = android.widget.CheckBox(requireContext()).apply {
+                isChecked = false
                 layoutParams = android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = rh.dpToPx(4) }
-            }
-            val chipsContainer = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.VERTICAL
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = rh.dpToPx(6) }
             }
             val customSiteEt = android.widget.EditText(requireContext()).apply {
                 hint = "Custom..."
                 setTextColor(android.graphics.Color.WHITE)
                 setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
-                textSize = 12.5f
+                textSize = 13.5f
                 isSingleLine = true
                 maxLines = 1
+                isEnabled = false
+                alpha = 0.5f
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                setPadding(rh.dpToPx(10), rh.dpToPx(5), rh.dpToPx(10), rh.dpToPx(5))
+                setPadding(rh.dpToPx(10), rh.dpToPx(6), rh.dpToPx(10), rh.dpToPx(6))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(android.graphics.Color.parseColor("#1E242B"))
+                    setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
+                    cornerRadius = rh.dpToPx(8).toFloat()
+                }
                 layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val chipViews = LinkedHashMap<String, android.widget.TextView>()
-            var isUpdatingSiteUi = false
-            fun updateChipStyles() {
-                val customTxt = customSiteEt.text?.toString()?.trim() ?: ""
-                val isCustomActive = customTxt.isNotEmpty() && selectedBolusSite == customTxt
-                for ((siteKey, tv) in chipViews) {
-                    val actualKey = if (siteKey == "None") "" else siteKey
-                    val isSel = if (siteKey == "None") {
-                        selectedBolusSite.isEmpty() && !isCustomActive
-                    } else {
-                        !isCustomActive && (selectedBolusSite == actualKey)
-                    }
-                    val isRec = (siteKey == nextRecommended)
-                    tv.setTextColor(if (isSel) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
-                    tv.background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(if (isSel) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
-                        setStroke(
-                            rh.dpToPx(if (isRec && !isSel) 2 else 1),
-                            if (isSel || isRec) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#38444D")
-                        )
-                        cornerRadius = rh.dpToPx(14).toFloat()
-                    }
-                }
-                customSiteEt.background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (isCustomActive) android.graphics.Color.argb(55, 41, 182, 246) else android.graphics.Color.parseColor("#1E242B"))
-                    setStroke(
-                        rh.dpToPx(if (isCustomActive) 2 else 1),
-                        if (isCustomActive) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#38444D")
-                    )
-                    cornerRadius = rh.dpToPx(14).toFloat()
-                }
+            val rotateBtn = android.widget.TextView(requireContext()).apply {
+                textSize = 13.5f
+                isSingleLine = true
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = android.view.Gravity.CENTER
+                setPadding(rh.dpToPx(10), rh.dpToPx(7), rh.dpToPx(10), rh.dpToPx(7))
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f)
             }
 
+            fun refreshSiteRowUi() {
+                val useCustom = customCb.isChecked
+                val curPreset = allSites[presetIdx]
+                val isRec = (curPreset == nextRecommended)
+                rotateBtn.text = if (isRec) "★$curPreset ↻" else "$curPreset ↻"
+                rotateBtn.alpha = if (useCustom) 0.45f else 1.0f
+                rotateBtn.setTextColor(if (!useCustom && curPreset != "None") android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                rotateBtn.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (!useCustom && curPreset != "None") android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
+                    setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
+                    cornerRadius = rh.dpToPx(8).toFloat()
+                }
+                customSiteEt.isEnabled = useCustom
+                customSiteEt.alpha = if (useCustom) 1.0f else 0.5f
+                selectedBolusSite = if (useCustom) (customSiteEt.text?.toString()?.trim() ?: "") else if (curPreset == "None") "" else curPreset
+            }
+
+            rotateBtn.setOnClickListener {
+                if (customCb.isChecked) customCb.isChecked = false else presetIdx = (presetIdx + 1) % allSites.size
+                refreshSiteRowUi()
+            }
+            customCb.setOnCheckedChangeListener { _, isChecked ->
+                refreshSiteRowUi()
+                if (isChecked) customSiteEt.post { customSiteEt.requestFocus(); customSiteEt.selectAll() }
+            }
             customSiteEt.addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
-                    if (isUpdatingSiteUi) return
-                    val typed = s?.toString()?.trim() ?: ""
-                    if (typed.isNotEmpty()) {
-                        selectedBolusSite = typed
-                    } else if (selectedBolusSite !in allSites) {
-                        selectedBolusSite = ""
-                    }
-                    updateChipStyles()
+                    if (customCb.isChecked) selectedBolusSite = s?.toString()?.trim() ?: ""
                 }
             })
 
-            fun buildSiteChip(siteName: String, isGridCell: Boolean): android.widget.TextView {
-                return android.widget.TextView(requireContext()).apply {
-                    text = if (siteName == nextRecommended) "★$siteName" else siteName
-                    textSize = 11.5f
-                    isSingleLine = true
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    gravity = android.view.Gravity.CENTER
-                    setPadding(rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6))
-                    layoutParams = if (isGridCell) {
-                        android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    } else {
-                        android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                            setPadding(rh.dpToPx(14), rh.dpToPx(6), rh.dpToPx(14), rh.dpToPx(6))
-                            marginEnd = rh.dpToPx(6)
-                        }
-                    }
-                    setOnClickListener {
-                        isUpdatingSiteUi = true
-                        customSiteEt.setText("")
-                        isUpdatingSiteUi = false
-                        selectedBolusSite = if (siteName == "None") "" else siteName
-                        updateChipStyles()
-                    }
-                }.also { chipViews[siteName] = it }
-            }
-
-            val gridRows = listOf(
-                listOf("Abdomen UL", "Abdomen LL", "Abdomen UR", "Abdomen LR"),
-                listOf("Arm L", "Arm R", "Buttock L", "Buttock R"),
-                listOf("Flank L", "Flank R", "Thigh L", "Thigh R")
-            )
-            for (rowSites in gridRows) {
-                val rowLl = android.widget.LinearLayout(requireContext()).apply {
-                    orientation = android.widget.LinearLayout.HORIZONTAL
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = rh.dpToPx(5) }
-                }
-                rowSites.forEachIndexed { colIdx, siteName ->
-                    val chip = buildSiteChip(siteName, isGridCell = true)
-                    if (colIdx < rowSites.lastIndex) {
-                        (chip.layoutParams as android.widget.LinearLayout.LayoutParams).marginEnd = rh.dpToPx(5)
-                    }
-                    rowLl.addView(chip)
-                }
-                chipsContainer.addView(rowLl)
-            }
-
-            val bottomRow = android.widget.LinearLayout(requireContext()).apply {
-                orientation = android.widget.LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = rh.dpToPx(4) }
-                addView(buildSiteChip("None", isGridCell = false))
-                addView(customSiteEt)
-            }
-            chipsContainer.addView(bottomRow)
-
-            updateChipStyles()
-            section.addView(infoTv)
-            section.addView(chipsContainer)
+            refreshSiteRowUi()
+            section.addView(rotateBtn)
+            section.addView(customCb)
+            section.addView(customSiteEt)
             binding.mdiHybridPanel.addView(section)
             siteSectionContainer = section
         }
