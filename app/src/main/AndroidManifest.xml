@@ -96,9 +96,13 @@
             android:name="app.aaps.ui.widget.MdiHomeWidgetProvider"
             android:enabled="true"
             android:exported="true"
-            android:label="AAPS Graph(MDI)">
+            android:label="AAPS Graph (MDI)">
+            <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="app.aaps.ACTION_UPDATE_MDI_WIDGET" />
+                <action android:name="app.aaps.ACTION_TICK_MDI_WIDGET" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
