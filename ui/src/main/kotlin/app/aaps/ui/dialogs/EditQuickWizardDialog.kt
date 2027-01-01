@@ -141,8 +141,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                         val helpHtml = """
                             <b>【QuickWizard テンプレート編集ガイド】</b><br/><br/>
                             ・<b>基本入力</b>：テンプレート名・糖質量（Carbs）・補正割合（Corr：10〜200%、範囲外確定時は100%へ自動補正）を設定できます。各入力欄はタップで全選択されます。<br/>
-                            ・<b>★ Favorite（お気に入り）</b>：チェックを入れると QuickWizard 一覧の最上部に優先表示されます。<br/>
-                            ・<b>QW（既存テンプレート合算）</b>：登録済みの複数メニュー（ご飯＋味噌汁＋納豆など）を選択・合算し、合計糖質量を Carbs 欄へ自動入力できます。<br/>
+                            ・<b>☆ / ★（お気に入り登録）</b>：テンプレート名右横の星アイコンをタップして黄色（★）にすると、QuickWizard 一覧の最上部に優先表示されます。<br/>
+                            ・<b>QW（既存テンプレート合算）</b>：Carbs 横の QW ボタンから登録済みの複数メニュー（ご飯＋味噌汁＋納豆など）を選択した順番どおりに合算し、合計糖質量とテンプレート名を自動入力できます。<br/>
                             ・<b>Add eCarbs（遅延糖質）</b>：脂質・タンパク質が多い食事向けに、遅れて吸収される糖質と開始オフセット（分単位表示固定）を設定できます。<br/>
                             ・<b>DUPLICATE（複製）</b>：既存テンプレート編集時、現在の設定を引き継いだまま新規作成モード（末尾に Copy 付与）へ切り替えます。<br/>
                             ・<b>DELETE（削除）</b>：既存テンプレート編集時、確認ダイアログを経てテンプレートを削除します。
@@ -251,6 +251,9 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         if (outerFormContainer != null && tilView != null) {
             val tilIdx = outerFormContainer.indexOfChild(tilView)
             val origTilLp = tilView.layoutParams
+            val leftBalanceSpacer = View(requireContext()).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(38), 1)
+            }
             val nameWithStarRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -262,8 +265,10 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 1f
             )
+            nameWithStarRow.addView(leftBalanceSpacer)
             nameWithStarRow.addView(tilView)
             nameWithStarRow.addView(favStarBtn)
+
             if (tilIdx >= 0) {
                 outerFormContainer.addView(nameWithStarRow, tilIdx)
             } else {
@@ -291,13 +296,7 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         val carbsLabelParent = carbsLabelTv?.parent as? ViewGroup
         if (carbsLabelTv != null && carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("edit_qw_btn") == null) {
             val labelIdx = carbsLabelParent.indexOfChild(carbsLabelTv)
-            val originalLp = (carbsLabelTv.layoutParams as? android.widget.LinearLayout.LayoutParams)?.apply {
-                width = ViewGroup.LayoutParams.WRAP_CONTENT
-                weight = 0f
-            } ?: android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            val originalLp = carbsLabelTv.layoutParams
             val carbsLabelRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
@@ -308,6 +307,10 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            val rightFlexSpacer = View(requireContext()).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, 1, 1f)
+            }
+
             val qwAddBtn = android.widget.Button(requireContext()).apply {
                 tag = "edit_qw_btn"
                 text = "QW"
@@ -392,6 +395,15 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         binding.okcancel.ok.setOnClickListener {
             if (!validateButtonText()) return@setOnClickListener
             val buttonText = binding.buttonEdit.text.toString().trim()
+            val isDuplicateName = quickWizard.list().indices.any { idx ->
+                idx != position && quickWizard[idx].buttonText().trim().equals(buttonText, ignoreCase = true)
+            }
+            if (isDuplicateName) {
+                ToastUtils.errorToast(context, "A template with the same name already exists")
+                binding.buttonEdit.requestFocus()
+                binding.buttonEdit.post { binding.buttonEdit.selectAll() }
+                return@setOnClickListener
+            }
 
             fun getPickerValue(picker: ViewGroup, fallback: Double): Double {
                 fun findEditText(vg: ViewGroup): android.widget.EditText? {
