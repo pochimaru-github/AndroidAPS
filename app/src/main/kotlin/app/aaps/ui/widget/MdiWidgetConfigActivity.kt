@@ -62,13 +62,29 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#12161C"))
         }
-        outerRoot.addView(TextView(this).apply {
-            text = "AAPS MDI Widget Settings"
+        val headerBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(10), dp(18), dp(8))
+        }
+        val backBtn = TextView(this).apply {
+            text = "←"
+            textSize = 22f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(4), dp(14), dp(4))
+            setOnClickListener { finish() }
+        }
+        val titleTv = TextView(this).apply {
+            text = "AAPS Graph (MDI) Settings"
             textSize = 18f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
-            setPadding(dp(18), dp(16), dp(18), dp(10))
-        })
+        }
+        headerBar.addView(backBtn)
+        headerBar.addView(titleTv)
+        outerRoot.addView(headerBar)
         val rootScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
