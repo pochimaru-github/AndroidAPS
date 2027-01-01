@@ -44,12 +44,11 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setResult(Activity.RESULT_CANCELED)
 
+        requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         appWidgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
-
-        title = "AAPS MDI Widget Settings"
 
         val prefs = getSharedPreferences("mdi_home_widget_prefs", Context.MODE_PRIVATE)
         var selectedRgb = (prefs.getString("bg_color_rgb", "#141920") ?: "#141920").uppercase(Locale.US)
@@ -62,6 +61,13 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#12161C"))
         }
+        outerRoot.addView(TextView(this).apply {
+            text = "AAPS MDI Widget Settings"
+            textSize = 18f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(dp(18), dp(16), dp(18), dp(10))
+        })
         val rootScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
@@ -164,9 +170,9 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
             }
             val swatchView = TextView(this).apply {
                 gravity = Gravity.CENTER
-                textSize = 14f
+                textSize = 13f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(10) }
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(8) }
             }
             val hexInput = EditText(this).apply {
                 hint = "#RRGGBB"
@@ -177,6 +183,14 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
                 filters = arrayOf(InputFilter.LengthFilter(7))
                 setSelectAllOnFocus(true)
                 setOnClickListener { selectAll() }
+                layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
+            }
+            val previewAndHexRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+                addView(swatchView)
+                addView(hexInput)
             }
             lateinit var rSeek: SeekBar
             lateinit var gSeek: SeekBar
@@ -258,7 +272,7 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             })
 
-            dlgBox.addView(swatchView); dlgBox.addView(hexInput)
+            dlgBox.addView(previewAndHexRow)
             dlgBox.addView(rRow); dlgBox.addView(gRow); dlgBox.addView(bRow)
             syncPickerUi(true)
 
