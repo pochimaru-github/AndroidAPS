@@ -54,6 +54,7 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("mdi_home_widget_prefs", Context.MODE_PRIVATE)
         var selectedRgb = (prefs.getString("bg_color_rgb", "#141920") ?: "#141920").uppercase(Locale.US)
         var selectedOpacity = prefs.getInt("bg_opacity", 90).coerceIn(0, 100)
+        var selectedHours = prefs.getInt("graph_hours", 6).coerceIn(2, 6)
 
         fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -398,6 +399,53 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
         })
         root.addView(opacityRow)
 
+        // グラフ表示時間範囲（2h〜6h）選択セクション
+        root.addView(TextView(this).apply {
+            text = "Graph Time Range"
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(12), 0, dp(6))
+        })
+
+        val hourButtons = ArrayList<Pair<Int, TextView>>()
+        fun refreshHourSelection() {
+            for ((hVal, hBtn) in hourButtons) {
+                val isSel = (hVal == selectedHours)
+                hBtn.setTextColor(if (isSel) Color.BLACK else Color.WHITE)
+                hBtn.background = GradientDrawable().apply {
+                    setColor(if (isSel) Color.parseColor("#29B6F6") else Color.parseColor("#1E242B"))
+                    cornerRadius = dp(8).toFloat()
+                    setStroke(dp(1), if (isSel) Color.parseColor("#29B6F6") else Color.parseColor("#455A64"))
+                }
+            }
+        }
+
+        val hoursRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        for (hVal in 2..6) {
+            val hBtn = TextView(this).apply {
+                text = "${hVal}h"
+                textSize = 13.5f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                    if (hVal > 2) marginStart = dp(4)
+                    if (hVal < 6) marginEnd = dp(4)
+                }
+                setOnClickListener {
+                    selectedHours = hVal
+                    refreshHourSelection()
+                }
+            }
+            hourButtons.add(hVal to hBtn)
+            hoursRow.addView(hBtn)
+        }
+        refreshHourSelection()
+        root.addView(hoursRow)
+
         // 下部固定ボタンバー（スクロール不要で常時表示）
         val footerBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -416,6 +464,7 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
                 prefs.edit()
                     .putString("bg_color_rgb", selectedRgb)
                     .putInt("bg_opacity", selectedOpacity)
+                    .putInt("graph_hours", selectedHours)
                     .apply()
                 MdiHomeWidgetProvider.requestUpdate(this@MdiWidgetConfigActivity)
                 if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
