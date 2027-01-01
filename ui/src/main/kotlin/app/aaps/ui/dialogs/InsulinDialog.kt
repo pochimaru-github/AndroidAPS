@@ -656,24 +656,59 @@ class InsulinDialog : DialogFragmentWithDate() {
             attachXdripTimeFormatter(timeEt)
             customTimeEditText = timeEt
 
-            val infoContainer = LinearLayout(requireContext()).apply {
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                minimumWidth = unitMinWidthPx
-                minimumHeight = rh.dpToPx(36)
-                setPadding(pad5, 0, pad5, 0)
-                contentDescription = "Info"
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { showInsulinHelpDialog() }
+            // ヘルプ「i」アイコンを画面右上のタイトル横へ配置（WizardDialog / EditQuickWizardDialog と統一）
+            (view as? ViewGroup)?.let { rootVg ->
+                fun findTitleTv(vg: ViewGroup): TextView? {
+                    for (i in 0 until vg.childCount) {
+                        val c = vg.getChildAt(i)
+                        if (c is TextView && c.text?.toString()?.contains("Treatment", ignoreCase = true) == true) return c
+                        if (c is ViewGroup) findTitleTv(c)?.let { return it }
+                    }
+                    return null
+                }
+                val titleTv = findTitleTv(rootVg)
+                val headerRow = titleTv?.parent as? ViewGroup
+                if (titleTv != null && headerRow != null && headerRow.findViewWithTag<View>("insulin_top_info_btn") == null) {
+                    val topInfoBtn = LinearLayout(requireContext()).apply {
+                        tag = "insulin_top_info_btn"
+                        gravity = Gravity.CENTER
+                        setPadding(rh.dpToPx(8), rh.dpToPx(6), rh.dpToPx(16), rh.dpToPx(6))
+                        contentDescription = "Info"
+                        isClickable = true
+                        isFocusable = true
+                        addView(
+                            ImageView(requireContext()).apply {
+                                setImageDrawable(createCrispInfoIconDrawable(titleTv.currentTextColor))
+                                scaleType = ImageView.ScaleType.FIT_CENTER
+                            },
+                            LinearLayout.LayoutParams(rh.dpToPx(20), rh.dpToPx(20))
+                        )
+                        setOnClickListener { showInsulinHelpDialog() }
+                    }
+                    val lp = when (headerRow) {
+                        is androidx.constraintlayout.widget.ConstraintLayout -> androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            topToTop = titleTv.id
+                            bottomToBottom = titleTv.id
+                            endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                        }
+                        is android.widget.RelativeLayout -> android.widget.RelativeLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            addRule(android.widget.RelativeLayout.ALIGN_PARENT_END)
+                            addRule(android.widget.RelativeLayout.CENTER_VERTICAL)
+                        }
+                        else -> android.widget.FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
+                    }
+                    headerRow.addView(topInfoBtn, lp)
+                    topInfoBtn.bringToFront()
+                }
             }
-            val iconSizePx = rh.dpToPx(20)
-            val infoIconView = ImageView(requireContext()).apply {
-                setImageDrawable(createCrispInfoIconDrawable(labelTextColor))
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }
-            infoContainer.addView(infoIconView, LinearLayout.LayoutParams(iconSizePx, iconSizePx))
 
-            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, infoContainer), insertIdx + 4)
+            rowsParent.addView(createXmlMatchedRow(minsLabel, timeEt, createUnitTextView("")), insertIdx + 4)
 
             // 8行目：注射部位（Site Rotation）コンパクトバー（追加型のみ1行 / 持効型のみ1行 / 同時入力時は2行）
             val allSites = listOf(
