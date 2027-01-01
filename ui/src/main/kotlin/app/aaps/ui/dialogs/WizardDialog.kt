@@ -1243,44 +1243,58 @@ class WizardDialog : DaggerDialogFragment() {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = rh.dpToPx(6) }
             }
+            val rowHeightPx = rh.dpToPx(36)
             val customCb = android.widget.CheckBox(requireContext()).apply {
                 isChecked = false
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = rh.dpToPx(14) }
+                ).apply { marginStart = rh.dpToPx(16) }
             }
             val customSiteEt = android.widget.EditText(requireContext()).apply {
-                hint = "Custom (blank = None)"
+                hint = "Custom"
                 setTextColor(android.graphics.Color.WHITE)
                 setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
-                textSize = 13f
+                textSize = 13.5f
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 isSingleLine = true
                 maxLines = 1
                 isEnabled = false
                 alpha = 0.5f
+                setSelectAllOnFocus(true)
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                setPadding(rh.dpToPx(10), rh.dpToPx(6), rh.dpToPx(10), rh.dpToPx(6))
+                setPadding(rh.dpToPx(10), 0, rh.dpToPx(10), 0)
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(android.graphics.Color.parseColor("#1E242B"))
                     setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
                     cornerRadius = rh.dpToPx(8).toFloat()
                 }
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, rowHeightPx, 1.0f)
+                setOnClickListener { selectAll() }
             }
             val rotateBtn = android.widget.TextView(requireContext()).apply {
                 textSize = 13f
                 isSingleLine = true
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 gravity = android.view.Gravity.CENTER
-                setPadding(rh.dpToPx(8), rh.dpToPx(7), rh.dpToPx(8), rh.dpToPx(7))
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f)
+                setPadding(rh.dpToPx(8), 0, rh.dpToPx(8), 0)
+                layoutParams = android.widget.LinearLayout.LayoutParams(rh.dpToPx(132), rowHeightPx)
             }
 
             fun refreshSiteRowUi() {
                 val useCustom = customCb.isChecked
                 val curPreset = allSites[presetIdx]
                 val isRec = (curPreset == nextRecommended)
-                rotateBtn.text = if (isRec) "★$curPreset ↻" else "$curPreset ↻"
+                val baseLabel = if (isRec) "★$curPreset " else "$curPreset "
+                val fullText = "$baseLabel↻"
+                rotateBtn.text = android.text.SpannableString(fullText).apply {
+                    setSpan(
+                        android.text.style.RelativeSizeSpan(1.35f),
+                        baseLabel.length,
+                        fullText.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+
                 rotateBtn.alpha = if (useCustom) 0.45f else 1.0f
                 rotateBtn.setTextColor(if (!useCustom) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
                 rotateBtn.background = android.graphics.drawable.GradientDrawable().apply {
