@@ -782,6 +782,12 @@ class InsulinDialog : DialogFragmentWithDate() {
                     }
                     layoutParams = LinearLayout.LayoutParams(0, siteRowHeightPx, 1.0f)
                     setOnClickListener { selectAll() }
+                    setOnTouchListener { v, event ->
+                        if (event.action == android.view.MotionEvent.ACTION_UP && v is EditText) {
+                            v.post { v.selectAll() }
+                        }
+                        false
+                    }
                 }
                 val rotateBtn = TextView(requireContext()).apply {
                     textSize = 13f
@@ -932,8 +938,7 @@ class InsulinDialog : DialogFragmentWithDate() {
             ・通常タップで順番を保ったまま単位のみ修正でき、入力欄を <b>長押し</b>（または <code>0.0</code> に変更）すると<b>その項目のみ</b> <code>0.0</code> にリセットされ順番履歴から除外されます（他の項目の数値や順番は維持されます）。<br/><br/>
             <b>【Time (HH:MM)（xDrip+形式 24時間時刻入力・時計アイコン）】</b><br/>
             ・<b>空欄（Now）</b>：インスリンは確定時刻の <b>1分前（-1分）</b> で保存します。<br/>
-            ・<b>Carbs (g) ＆ QW / Note（任意）</b>：過去の食事＋インスリンを一括記録できます（<code>5.0g</code> 刻み＋直接入力）。横の <b>QW</b> ボタンから QuickWizard（個別倍率対応）を呼び出すと合計糖質量と食事名メモが自動入力されます（糖質のみの記録も可能）。<br/><br/>
-            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食べ忘れを遡って記録できます（過去18時間以内・日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、<b>指定時刻そのまま</b> でカーボを保存します。<br/><br/>
+            ・<b>Carbs (g) ＆ QW / Note（任意）</b>：過去の食事＋インスリンを一括記録できます（<code>5.0g</code> 刻み＋直接入力）。横の <b>QW</b> ボタンから QuickWizard（個別倍率対応）を呼び出すと合計糖質量と食事名メモが自動入力されます（糖質のみの記録も可能）。<br/>            ・<b>時刻入力（例：1234 → 12:34、930 → 09:30）</b>：過去の打ち忘れ・食べ忘れを遡って記録できます（過去18時間以内・日またぎ前日入力対応・未来時刻は入力不可）。指定時刻の <b>1分前（-1分）</b> でインスリン、<b>指定時刻そのまま</b> でカーボを保存します。<br/><br/>
             <b>【注射部位（Site Rotation）コンパクトバー（CALCULATE / INSULIN 共通）】</b><br/>
             ・左側の部位ボタン（<code>★推奨部位 ↻</code>）をタップするたびに 12部位が順番に切り替わります（<code>★</code> は前回記録の次の推奨部位を表示）。<br/>
             ・INSULIN画面では <b>追加型のみ入力時＝1行 / 持効型のみ入力時＝1行 / 両方同時入力時＝2行（Bolus・Basal別々指定）</b> に自動切替します。<br/>
