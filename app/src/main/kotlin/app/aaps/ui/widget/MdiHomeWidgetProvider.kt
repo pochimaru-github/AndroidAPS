@@ -285,14 +285,14 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
         canvas.drawText(String.format(Locale.US, "%.0f", highVal), gLeft - 6f, yHigh + 6f, axisPaint)
         canvas.drawText(String.format(Locale.US, "%.0f", lowVal), gLeft - 6f, yLow + 6f, axisPaint)
 
-        // グラフ枠内右上に現在の表示時間範囲（2h〜6h）を視認性高く表示
+        // グラフ枠上部の右端に現在の表示時間範囲（2h〜6h）を大きく表示
         val spanLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#B0BEC5")
-            textSize = 17f
+            color = Color.parseColor("#CFD8DC")
+            textSize = 21f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("${graphHours}h", gRight - 4f, gTop + 20f, spanLabelPaint)
+        canvas.drawText("${graphHours}h", gRight - 4f, gTop + 6f, spanLabelPaint)
 
         if (visiblePtCount == 0) {
             axisPaint.textAlign = Paint.Align.CENTER
