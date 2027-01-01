@@ -96,8 +96,7 @@
             android:name="app.aaps.ui.widget.MdiHomeWidgetProvider"
             android:enabled="true"
             android:exported="true"
-            android:label="AAPS MDI">
-            <intent-filter>
+            android:label="AAPS Graph(MDI)">
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="app.aaps.ACTION_UPDATE_MDI_WIDGET" />
             </intent-filter>
