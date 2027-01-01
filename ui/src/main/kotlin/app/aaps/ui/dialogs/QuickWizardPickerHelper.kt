@@ -615,7 +615,6 @@ object QuickWizardPickerHelper {
                 }
 
                 historyBtn.setOnClickListener {
-                    if (isSortMode) return@setOnClickListener
                     val histArr = loadQwHistory()
                     if (histArr.length() == 0) {
                         ToastUtils.infoToast(ctx, "No selection history")
@@ -766,7 +765,6 @@ object QuickWizardPickerHelper {
                 var editingOrigIdx = -1
 
                 listView.setOnItemClickListener { _, _, pos, _ ->
-                    if (isSortMode) return@setOnItemClickListener
                     val origIdx = visibleIndices.getOrNull(pos) ?: return@setOnItemClickListener
                     if (managementOnly) {
                         if (origIdx !in qwList.indices) return@setOnItemClickListener
