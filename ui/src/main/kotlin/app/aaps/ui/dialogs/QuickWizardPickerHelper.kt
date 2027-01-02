@@ -457,6 +457,18 @@ object QuickWizardPickerHelper {
                         strength = java.text.Collator.PRIMARY
                     }
                     val sortedIndices = matchedIndices.sortedWith { a, b ->
+                        if (q.isEmpty() && !managementOnly) {
+                            val selA = checkedItems.getOrElse(a) { false }
+                            val selB = checkedItems.getOrElse(b) { false }
+                            if (selA != selB) {
+                                return@sortedWith if (selA) -1 else 1
+                            }
+                            if (selA && selB) {
+                                val ordA = selectionOrder.indexOf(a).let { if (it >= 0) it else Int.MAX_VALUE }
+                                val ordB = selectionOrder.indexOf(b).let { if (it >= 0) it else Int.MAX_VALUE }
+                                if (ordA != ordB) return@sortedWith ordA.compareTo(ordB)
+                            }
+                        }
                         val favA = isFavoriteItem(a)
                         val favB = isFavoriteItem(b)
                         if (favA != favB) {
@@ -468,6 +480,7 @@ object QuickWizardPickerHelper {
                             if (isSortDesc) -cmp else cmp
                         }
                     }
+
                     val displayLabels = ArrayList<String>()
                     for (i in sortedIndices) {
                         val title = qwList[i].buttonText().ifBlank { "(Unnamed)" }
@@ -705,6 +718,7 @@ object QuickWizardPickerHelper {
                             if (chosenIndices.isEmpty()) return@setPositiveButton
                             checkedItems = BooleanArray(qwList.size)
                             itemMultipliers = DoubleArray(qwList.size) { 1.0 }
+                            selectionOrder.clear()
                             var restoredCount = 0
                             var missingCount = 0
                             for (hIdx in chosenIndices.asReversed()) {
@@ -715,7 +729,10 @@ object QuickWizardPickerHelper {
                                     val mult = obj.optDouble("mult", 1.0).coerceIn(0.1, 10.0)
                                     val idx = keyIndexMap[stKey]
                                     if (idx != null) {
-                                        if (!checkedItems[idx]) restoredCount++
+                                        if (!checkedItems[idx]) {
+                                            restoredCount++
+                                            selectionOrder.add(idx)
+                                        }
                                         checkedItems[idx] = true
                                         itemMultipliers[idx] = mult
                                     } else {
@@ -901,9 +918,9 @@ object QuickWizardPickerHelper {
                         setOnClickListener {
                             val helpHtml = """
                                 <b>【QuickWizard 一覧の使い方】</b><br/><br/>
-                                ・<b>検索バー</b>：テンプレート名や糖質量で素早く絞り込めます。<br/>
+                                ・<b>検索バー＆選択済み上部表示</b>：テンプレート名で絞り込めます。検索中に選択した項目は誤タップ防止のため検索中は動かず、検索をクリア（<b>✕</b>）した瞬間に選択済み項目が最上部へ集まります。<br/>
                                 ・<b>HIST（直近履歴復元）</b>：直近10件までの選択セット（複数メニュー＋個別倍率）から選択して <b>OK</b> で一括復元できます（復元後の追加・解除・倍率微調整も可能）。<br/>
-                                ・<b>SORT（並び替え）</b>：並び替えモードになり、各行の <b>↑</b> / <b>↓</b> ボタンで順序を変更できます（<b>短押し</b>で1つ移動、<b>長押し</b>で先頭・末尾へ一発移動。完了時は <b>DONE</b> を押します）。<br/>
+                                ・<b>A→Z / Z→A（名前順ソート＆★お気に入り優先）</b>：編集画面で星（<b>★</b>）を付けた項目を優先表示したうえで、名前の昇順・降順で自動整列します。右端のスクロールバーつまみをつかんで高速移動も可能です。<br/>
                                 ・<b>+NEW（追加）</b>：新しい食事テンプレートを新規登録します。<br/><br/>
                                 ・<b>タップ（選択）＆ 個別倍率（- / ×1.0 / +）</b>：項目をタップしてチェックを入れると右側に倍率ボタンが表示されます。<b>- / +</b> で0.25刻みの調整、中央の <b>×1.0</b> タップで任意の倍率（0.1〜10.0）を直接入力でき、各項目ごとに比例計算された糖質量が下部の <b>Total</b> に自動合算されます。<br/>
                                 ・<b>長押し（編集・複製・削除）</b>：登録済みテンプレートを長押しすると編集画面が開き、数値の変更・<b>DUPLICATE</b>（複製）・<b>DELETE</b>（削除）が行えます。
