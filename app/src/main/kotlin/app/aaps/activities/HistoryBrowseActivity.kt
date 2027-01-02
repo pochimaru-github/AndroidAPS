@@ -267,9 +267,244 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
                 historyBrowserData.overviewData.fromTime = bundle.getLong("start", 0)
                 historyBrowserData.overviewData.toTime = bundle.getLong("end", 0)
             }
+            setupTreatmentSearchPanel()
         } catch (t: Throwable) {
             showHistoryErrorDialog("onCreate", t)
         }
+    }
+
+    private fun setupTreatmentSearchPanel() {
+        val rootVg = binding.root as? ViewGroup ?: return
+        if (rootVg.findViewWithTag<android.view.View>("mdi_history_search_panel") != null) return
+
+        data class HistEntry(val ts: Long, val type: String, val title: String, val detail: String)
+        var selectedFilter = "All"
+        val allEntries = ArrayList<HistEntry>()
+
+        val panel = LinearLayout(this).apply {
+            tag = "mdi_history_search_panel"
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(android.graphics.Color.parseColor("#141920"))
+            setPadding(rh.dpToPx(12), rh.dpToPx(8), rh.dpToPx(12), rh.dpToPx(8))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val searchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#1E242B"))
+                cornerRadius = rh.dpToPx(8).toFloat()
+                setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#38444D"))
+            }
+            setPadding(rh.dpToPx(10), 0, rh.dpToPx(6), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rh.dpToPx(38))
+        }
+        val searchEt = android.widget.EditText(this).apply {
+            hint = "Search notes, site, carbs, insulin... (Tap item → Graph)"
+            setHintTextColor(android.graphics.Color.parseColor("#8899A6"))
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 13.5f
+            isSingleLine = true
+            background = null
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val clearBtn = TextView(this).apply {
+            text = "✕"
+            textSize = 15f
+            setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
+            gravity = android.view.Gravity.CENTER
+            visibility = android.view.View.GONE
+            layoutParams = LinearLayout.LayoutParams(rh.dpToPx(32), rh.dpToPx(32))
+            setOnClickListener { searchEt.setText("") }
+        }
+        searchRow.addView(searchEt)
+        searchRow.addView(clearBtn)
+
+        val chipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = rh.dpToPx(6) }
+        }
+        val countTv = TextView(this).apply {
+            textSize = 12f
+            setTextColor(android.graphics.Color.parseColor("#B0BEC5"))
+            gravity = android.view.Gravity.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val chipButtons = LinkedHashMap<String, TextView>()
+        val filterTypes = listOf("All", "Bolus", "Basal", "Carbs")
+
+        val resultListView = android.widget.ListView(this).apply {
+            divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#2A323D"))
+            dividerHeight = rh.dpToPx(1)
+            visibility = android.view.View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                rh.dpToPx(190)
+            ).apply { topMargin = rh.dpToPx(6) }
+        }
+
+        val dtFmt = java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
+        var filteredItems: List<HistEntry> = emptyList()
+
+        fun refreshSearchResults() {
+            val q = searchEt.text?.toString()?.trim()?.lowercase(Locale.getDefault()) ?: ""
+            clearBtn.visibility = if (q.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+
+            for ((typeKey, tv) in chipButtons) {
+                val isSel = (typeKey == selectedFilter)
+                tv.setTextColor(if (isSel) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+                tv.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isSel) android.graphics.Color.parseColor("#29B6F6") else android.graphics.Color.parseColor("#1E242B"))
+                    setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
+                    cornerRadius = rh.dpToPx(14).toFloat()
+                }
+            }
+
+            if (q.isEmpty() && selectedFilter == "All") {
+                resultListView.visibility = android.view.View.GONE
+                countTv.text = "Filter or search (${allEntries.size})"
+                return
+            }
+
+            filteredItems = allEntries.filter { item ->
+                val matchType = (selectedFilter == "All" || item.type == selectedFilter)
+                val matchQuery = q.isEmpty() ||
+                    item.title.lowercase(Locale.getDefault()).contains(q) ||
+                    item.detail.lowercase(Locale.getDefault()).contains(q)
+                matchType && matchQuery
+            }
+            countTv.text = "${filteredItems.size} item(s)"
+            resultListView.visibility = if (filteredItems.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+
+            val labels = filteredItems.map { item ->
+                "${dtFmt.format(java.util.Date(item.ts))}  [${item.type}] ${item.title}  ${item.detail}".trim()
+            }
+            resultListView.adapter = object : android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+                override fun getView(position: Int, convertView: android.view.View?, parent: ViewGroup): android.view.View {
+                    val v = super.getView(position, convertView, parent)
+                    (v as? TextView)?.apply {
+                        textSize = 13f
+                        setTextColor(android.graphics.Color.WHITE)
+                        setPadding(rh.dpToPx(6), rh.dpToPx(6), rh.dpToPx(6), rh.dpToPx(6))
+                    }
+                    return v
+                }
+            }
+        }
+        for (fType in filterTypes) {
+            val chip = TextView(this).apply {
+                text = fType
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                gravity = android.view.Gravity.CENTER
+                setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = rh.dpToPx(6) }
+                setOnClickListener {
+                    selectedFilter = fType
+                    refreshSearchResults()
+                }
+            }
+            chipButtons[fType] = chip
+            chipRow.addView(chip)
+        }
+        chipRow.addView(countTv)
+
+        resultListView.setOnItemClickListener { _, _, pos, _ ->
+            val target = filteredItems.getOrNull(pos) ?: return@setOnItemClickListener
+            getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putLong("mdi_jump_to_ts", target.ts)
+                .apply()
+            finish()
+        }
+
+        searchEt.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) { refreshSearchResults() }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+
+        panel.addView(searchRow)
+        panel.addView(chipRow)
+        panel.addView(resultListView)
+        (rootVg.getChildAt(0) as? ViewGroup)?.addView(panel, 0) ?: rootVg.addView(panel, 0)
+
+        Thread {
+            try {
+                val nowMs = dateUtil.now()
+                val fromMs = nowMs - 90L * 24L * 3600_000L
+                val loaded = ArrayList<HistEntry>()
+
+                val rawB: Any? = persistenceLayer.getBolusesFromTimeToTime(fromMs, nowMs, true)
+                val bList = when (rawB) {
+                    is List<*> -> rawB.filterIsInstance<app.aaps.core.data.model.BS>()
+                    is io.reactivex.rxjava3.core.Single<*> -> (rawB.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
+                    else -> emptyList()
+                }
+                for (b in bList) {
+                    if (b.amount > 0.0) {
+                        val lbl = b.icfg?.insulinLabel?.takeIf { it.isNotBlank() } ?: "Bolus"
+                        val noteClean = (b.notes ?: "").replace(Regex("""#mix_\d+"""), "").replace("(MDI)", "").trim()
+                        loaded.add(HistEntry(b.timestamp, "Bolus", "$lbl ${String.format(Locale.US, "%.1f", b.amount)}U", noteClean))
+                    }
+                }
+
+                val cList = persistenceLayer.getCarbsFromTimeToTimeExpanded(fromMs, nowMs, true)
+                for (c in cList) {
+                    if (c.amount > 0.0) {
+                        loaded.add(HistEntry(c.timestamp, "Carbs", "${c.amount.toInt()}g", (c.notes ?: "").trim()))
+                    }
+                }
+
+                for (m in persistenceLayer.javaClass.methods) {
+                    val pTypes = m.parameterTypes
+                    val isLong0 = pTypes.isNotEmpty() && (pTypes[0] == Long::class.javaPrimitiveType || pTypes[0] == java.lang.Long::class.java)
+                    val isLong1 = pTypes.size >= 2 && (pTypes[1] == Long::class.javaPrimitiveType || pTypes[1] == java.lang.Long::class.java)
+                    if (m.name.contains("TherapyEvent", ignoreCase = true) && isLong0 && isLong1) {
+                        val rawRes = when (pTypes.size) {
+                            2 -> m.invoke(persistenceLayer, fromMs, nowMs)
+                            3 -> if (pTypes[2] == Boolean::class.javaPrimitiveType || pTypes[2] == java.lang.Boolean::class.java) m.invoke(persistenceLayer, fromMs, nowMs, false) else null
+                            else -> null
+                        }
+                        val listRes = when (rawRes) {
+                            is List<*> -> rawRes
+                            is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                            is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                            else -> null
+                        }
+                        if (!listRes.isNullOrEmpty()) {
+                            for (ev in listRes.filterIsInstance<app.aaps.core.data.model.TE>()) {
+                                val noteStr = ev.note ?: continue
+                                if (noteStr.startsWith("Lantus:", true) || noteStr.startsWith("Tresiba:", true)) {
+                                    loaded.add(HistEntry(ev.timestamp, "Basal", noteStr.substringBefore("|").trim(), noteStr.substringAfter("|", "").trim()))
+                                }
+                            }
+                            break
+                        }
+                    }
+                }
+
+                loaded.sortByDescending { it.ts }
+                runOnUiThread {
+                    if (!isFinishing && !destroyed) {
+                        allEntries.clear()
+                        allEntries.addAll(loaded)
+                        refreshSearchResults()
+                    }
+                }
+            } catch (_: Exception) {}
+        }.start()
     }
 
     override fun onPause() {
