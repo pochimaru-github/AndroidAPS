@@ -65,20 +65,20 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
         val headerBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(10), dp(18), dp(8))
+            setPadding(dp(8), dp(14), dp(18), dp(12))
         }
         val backBtn = TextView(this).apply {
             text = "←"
-            textSize = 22f
+            textSize = 25f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(4), dp(14), dp(4))
+            setPadding(dp(12), dp(6), dp(18), dp(6))
             setOnClickListener { finish() }
         }
         val titleTv = TextView(this).apply {
             text = "AAPS Graph (MDI) Settings"
-            textSize = 18f
+            textSize = 20f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
         }
@@ -477,20 +477,22 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
         refreshHourSelection()
         root.addView(hoursRow)
 
-        // 下部固定ボタンバー（スクロール不要で常時表示）
-        val footerBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#181D24"))
-            setPadding(dp(18), dp(10), dp(18), dp(12))
-        }
-        val cancelBtn = Button(this).apply {
-            text = "Cancel"
-            setOnClickListener { finish() }
-        }
+        // 横幅中央に大きめの単体 SAVE ボタンを配置（戻る操作は左上 ← 矢印に統一）
         val saveBtn = Button(this).apply {
-            text = "Save"
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(12) }
+            text = "SAVE"
+            textSize = 15.5f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2E3742"))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.parseColor("#455A64"))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(220), dp(48)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(24)
+                bottomMargin = dp(8)
+            }
             setOnClickListener {
                 prefs.edit()
                     .putString("bg_color_rgb", selectedRgb)
@@ -505,10 +507,8 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
                 finish()
             }
         }
-        footerBar.addView(cancelBtn)
-        footerBar.addView(saveBtn)
+        root.addView(saveBtn)
         outerRoot.addView(rootScroll)
-        outerRoot.addView(footerBar)
 
         refreshColorSelection()
         updatePreview()
