@@ -431,6 +431,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .toObservable(EventScale::class.java)
             .observeOn(aapsSchedulers.main)
             .subscribe({
+                           pinnedGraphFromTime = null
+                           pinnedGraphEndTime = null
                            overviewData.rangeToDisplay = it.hours
                            val nowMs = dateUtil.now()
                            val halfSpanMs = (it.hours * 3600_000L) / 2L
