@@ -284,6 +284,7 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
         // Setup views on 2nd and next activity start
         // On 1st start app is still initializing, start() is delayed and run from EventAppInitialized
         if (config.appInitialized) setupViews()
+        registerMdiLauncherShortcuts()
         handleShortcutIntent(intent)
     }
 
@@ -427,6 +428,37 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
             }
         }
         binding.mainPager.postDelayed({ clickOverviewButton(0) }, 150L)
+    }
+
+    private fun registerMdiLauncherShortcuts() {
+        try {
+            val calcShortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "mdi_shortcut_calculate")
+                .setShortLabel("Bolus Wizard")
+                .setLongLabel("Bolus Wizard")
+                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+                .setIntent(
+                    Intent(this, MainActivity::class.java).apply {
+                        action = "app.aaps.ACTION_SHORTCUT_CALCULATE"
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                )
+                .build()
+            val insulinShortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "mdi_shortcut_insulin")
+                .setShortLabel("Treatment")
+                .setLongLabel("Treatment")
+                .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+                .setIntent(
+                    Intent(this, MainActivity::class.java).apply {
+                        action = "app.aaps.ACTION_SHORTCUT_INSULIN"
+                        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                )
+                .build()
+            androidx.core.content.pm.ShortcutManagerCompat.setDynamicShortcuts(
+                this,
+                listOf(calcShortcut, insulinShortcut)
+            )
+        } catch (_: Exception) {}
     }
 
     private fun setWakeLock() {
