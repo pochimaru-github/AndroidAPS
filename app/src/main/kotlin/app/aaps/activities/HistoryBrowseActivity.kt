@@ -346,6 +346,8 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             dividerHeight = rh.dpToPx(1)
             visibility = android.view.View.GONE
             isNestedScrollingEnabled = true
+            isFastScrollEnabled = true
+            isFastScrollAlwaysVisible = true
             setOnTouchListener { v, event ->
                 when (event.action) {
                     android.view.MotionEvent.ACTION_DOWN,
