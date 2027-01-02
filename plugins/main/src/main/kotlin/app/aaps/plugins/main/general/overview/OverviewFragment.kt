@@ -431,13 +431,21 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             .toObservable(EventScale::class.java)
             .observeOn(aapsSchedulers.main)
             .subscribe({
-                           pinnedGraphFromTime = null
-                           pinnedGraphEndTime = null
                            overviewData.rangeToDisplay = it.hours
-                           val nowMs = dateUtil.now()
-                           val halfSpanMs = (it.hours * 3600_000L) / 2L
-                           overviewData.fromTime = nowMs - halfSpanMs
-                           overviewData.endTime = nowMs + halfSpanMs
+                           val targetAnchor = pinnedTargetTs
+                           if (targetAnchor != null) {
+                               val newFrom = targetAnchor - 3600_000L
+                               val newEnd = newFrom + (it.hours * 3600_000L)
+                               pinnedGraphFromTime = newFrom
+                               pinnedGraphEndTime = newEnd
+                               overviewData.fromTime = newFrom
+                               overviewData.endTime = newEnd
+                           } else {
+                               val nowMs = dateUtil.now()
+                               val halfSpanMs = (it.hours * 3600_000L) / 2L
+                               overviewData.fromTime = nowMs - halfSpanMs
+                               overviewData.endTime = nowMs + halfSpanMs
+                           }
                            preferences.put(IntNonKey.RangeToDisplay, it.hours)
                            _binding?.graphsLayout?.scaleButton?.text = overviewMenus.scaleString(it.hours)
                            rxBus.send(EventPreferenceChange(IntNonKey.RangeToDisplay.key))
@@ -546,8 +554,11 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         popupBolusDialogIfRunning(onClick = false)
     }
 
+    private var pinnedTargetTs: Long? = null
+
     private fun jumpMainGraphToTimestamp(targetTs: Long) {
         if (!isAdded || _binding == null) return
+        pinnedTargetTs = targetTs
         val hours = overviewData.rangeToDisplay.coerceIn(6, 24)
         val totalSpanMs = hours * 3600_000L
         // 食事・投与の直前から食後推移が見やすいよう、対象時刻の1時間前を左端に設定
@@ -711,41 +722,47 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             val displayEndTime = overviewData.endTime
             binding.graphsLayout.scaleButton.text = overviewMenus.scaleString(hours)
 
-            val graphParent = binding.graphsLayout.bgGraph.parent as? ViewGroup
-            if (pinnedGraphFromTime != null && graphParent != null) {
-                if (graphParent.findViewWithTag<View>("mdi_return_now_btn") == null) {
+            val scaleBtn = binding.graphsLayout.scaleButton
+            val scaleParent = scaleBtn.parent as? ViewGroup
+            if (pinnedGraphFromTime != null && scaleParent != null) {
+                if (scaleParent.findViewWithTag<View>("mdi_return_now_btn") == null) {
+                    val scaleIdx = scaleParent.indexOfChild(scaleBtn)
                     val nowBtn = TextView(requireContext()).apply {
                         tag = "mdi_return_now_btn"
                         text = "Now ↻"
-                        textSize = 12.5f
+                        textSize = 13f
                         setTypeface(null, android.graphics.Typeface.BOLD)
                         setTextColor(Color.WHITE)
+                        gravity = android.view.Gravity.CENTER
                         background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(Color.argb(210, 2, 136, 209))
+                            setColor(Color.argb(220, 2, 136, 209))
                             setStroke(rh.dpToPx(1), Color.parseColor("#4FC3F7"))
-                            cornerRadius = rh.dpToPx(8).toFloat()
+                            cornerRadius = rh.dpToPx(6).toFloat()
                         }
                         setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4))
+                        layoutParams = android.widget.LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            marginStart = rh.dpToPx(8)
+                            gravity = android.view.Gravity.CENTER_VERTICAL
+                        }
                         setOnClickListener {
+                            pinnedTargetTs = null
                             pinnedGraphFromTime = null
                             pinnedGraphEndTime = null
-                            graphParent.findViewWithTag<View>("mdi_return_now_btn")?.let { graphParent.removeView(it) }
+                            scaleParent.findViewWithTag<View>("mdi_return_now_btn")?.let { scaleParent.removeView(it) }
                             updateGraph()
                         }
                     }
-                    val lpNow = android.widget.FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        gravity = android.view.Gravity.END or android.view.Gravity.TOP
-                        topMargin = rh.dpToPx(8)
-                        marginEnd = rh.dpToPx(10)
+                    if (scaleIdx >= 0) {
+                        scaleParent.addView(nowBtn, scaleIdx + 1)
+                    } else {
+                        scaleParent.addView(nowBtn)
                     }
-                    graphParent.addView(nowBtn, lpNow)
-                    nowBtn.bringToFront()
                 }
             } else {
-                graphParent?.findViewWithTag<View>("mdi_return_now_btn")?.let { graphParent.removeView(it) }
+                scaleParent?.findViewWithTag<View>("mdi_return_now_btn")?.let { scaleParent.removeView(it) }
             }
 
             val graphData = graphDataProvider.get().with(binding.graphsLayout.bgGraph, overviewData)
