@@ -1574,15 +1574,8 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         val act = activity ?: return
         isTreatmentDialogOpen = true
         pendingDialogState = state
-        val insulinTypePrefix = if (state.isBolus) {
-            state.detailHtml.substringBefore(":").replace(Regex("<[^>]*>"), "").trim().takeIf { it.isNotBlank() }
-        } else null
         val titleBase = if (state.isBolus) {
-            if (insulinTypePrefix != null && !insulinTypePrefix.equals("Bolus", ignoreCase = true)) {
-                "$insulinTypePrefix ${rh.gs(app.aaps.core.ui.R.string.bolus)}"
-            } else {
-                rh.gs(app.aaps.core.ui.R.string.bolus)
-            }
+            rh.gs(app.aaps.core.ui.R.string.bolus)
         } else {
             rh.gs(app.aaps.core.ui.R.string.carbs)
         }
