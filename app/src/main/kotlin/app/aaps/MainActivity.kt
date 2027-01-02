@@ -284,6 +284,13 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
         // Setup views on 2nd and next activity start
         // On 1st start app is still initializing, start() is delayed and run from EventAppInitialized
         if (config.appInitialized) setupViews()
+        handleShortcutIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShortcutIntent(intent)
     }
 
     private fun start() {
@@ -364,7 +371,10 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
 
     override fun onResume() {
         super.onResume()
-        if (config.appInitialized) binding.splash.visibility = View.GONE
+        if (config.appInitialized) {
+            binding.splash.visibility = View.GONE
+            triggerPendingShortcutIfNeeded()
+        }
         if (!isProtectionCheckActive) {
             isProtectionCheckActive = true
             protectionCheck.queryProtection(this, ProtectionCheck.Protection.APPLICATION, UIRunnable { isProtectionCheckActive = false },
@@ -372,6 +382,51 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
                                             UIRunnable { OKDialog.show(this, "", rh.gs(R.string.authorizationfailed), true) { isProtectionCheckActive = false; finish() } }
             )
         }
+    }
+
+    private var pendingShortcutAction: String? = null
+
+    private fun handleShortcutIntent(inIntent: Intent?) {
+        val act = inIntent?.action ?: return
+        if (act == "app.aaps.ACTION_SHORTCUT_CALCULATE" || act == "app.aaps.ACTION_SHORTCUT_INSULIN") {
+            pendingShortcutAction = act
+            inIntent.action = null
+            if (config.appInitialized) {
+                triggerPendingShortcutIfNeeded()
+            }
+        }
+    }
+
+    private fun triggerPendingShortcutIfNeeded() {
+        val act = pendingShortcutAction ?: return
+        if (!config.appInitialized || binding.mainPager.adapter == null) return
+        pendingShortcutAction = null
+        binding.mainPager.currentItem = 0
+        val targetLabel = if (act == "app.aaps.ACTION_SHORTCUT_CALCULATE") "CALCULATE" else "INSULIN"
+        fun clickOverviewButton(attempt: Int) {
+            if (isFinishing || isDestroyed || attempt > 15) return
+            fun findBtnByText(vg: android.view.ViewGroup): android.widget.Button? {
+                for (i in 0 until vg.childCount) {
+                    val ch = vg.getChildAt(i)
+                    if (ch is android.widget.Button && ch.isShown &&
+                        ch.text?.toString()?.equals(targetLabel, ignoreCase = true) == true
+                    ) {
+                        return ch
+                    }
+                    if (ch is android.view.ViewGroup) {
+                        findBtnByText(ch)?.let { return it }
+                    }
+                }
+                return null
+            }
+            val btn = (binding.mainPager as? android.view.ViewGroup)?.let { findBtnByText(it) }
+            if (btn != null) {
+                btn.performClick()
+            } else {
+                binding.mainPager.postDelayed({ clickOverviewButton(attempt + 1) }, 200L)
+            }
+        }
+        binding.mainPager.postDelayed({ clickOverviewButton(0) }, 150L)
     }
 
     private fun setWakeLock() {
