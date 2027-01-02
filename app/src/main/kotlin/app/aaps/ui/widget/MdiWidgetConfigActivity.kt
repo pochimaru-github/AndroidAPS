@@ -477,21 +477,15 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
         refreshHourSelection()
         root.addView(hoursRow)
 
-        // 横幅中央に大きめの単体 SAVE ボタンを配置（戻る操作は左上 ← 矢印に統一）
+        // CANCEL を削除し、元のデフォルト SAVE ボタンを Graph Time Range のすぐ下・中央に配置
         val saveBtn = Button(this).apply {
-            text = "SAVE"
-            textSize = 15.5f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#2E3742"))
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), Color.parseColor("#455A64"))
-            }
-            layoutParams = LinearLayout.LayoutParams(dp(220), dp(48)).apply {
+            text = "Save"
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(24)
-                bottomMargin = dp(8)
+                topMargin = dp(20)
             }
             setOnClickListener {
                 prefs.edit()
@@ -509,7 +503,6 @@ class MdiWidgetConfigActivity : AppCompatActivity() {
         }
         root.addView(saveBtn)
         outerRoot.addView(rootScroll)
-
         refreshColorSelection()
         updatePreview()
         setContentView(outerRoot)
