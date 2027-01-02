@@ -307,20 +307,27 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
         val carbsLabelParent = carbsLabelTv?.parent as? ViewGroup
         if (carbsLabelTv != null && carbsLabelParent != null && carbsLabelParent.findViewWithTag<View>("edit_qw_btn") == null) {
             val labelIdx = carbsLabelParent.indexOfChild(carbsLabelTv)
-            val originalLp = carbsLabelTv.layoutParams
+            val origMarginLp = carbsLabelTv.layoutParams as? ViewGroup.MarginLayoutParams
+            val rowLp = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                if (origMarginLp != null) {
+                    setMargins(origMarginLp.leftMargin, origMarginLp.topMargin, origMarginLp.rightMargin, origMarginLp.bottomMargin)
+                    marginStart = origMarginLp.marginStart
+                }
+            }
             val carbsLabelRow = android.widget.LinearLayout(requireContext()).apply {
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                layoutParams = originalLp
+                layoutParams = rowLp
             }
             carbsLabelParent.removeView(carbsLabelTv)
             carbsLabelTv.layoutParams = android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            val rightFlexSpacer = View(requireContext()).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, 1, 1f)
-            }
             val qwAddBtn = android.widget.Button(requireContext()).apply {
                 tag = "edit_qw_btn"
                 text = "QW"
@@ -373,7 +380,6 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
             }
             carbsLabelRow.addView(carbsLabelTv)
             carbsLabelRow.addView(qwAddBtn)
-            carbsLabelRow.addView(rightFlexSpacer)
             if (labelIdx >= 0) {
                 carbsLabelParent.addView(carbsLabelRow, labelIdx)
             } else {
