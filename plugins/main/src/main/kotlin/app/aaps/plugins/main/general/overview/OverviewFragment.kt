@@ -730,14 +730,30 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                     val matchedHeight = scaleBtn.height.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
                     val nowLabel = android.text.SpannableString("Now ↻").apply {
                         setSpan(
-                            android.text.style.RelativeSizeSpan(1.3f),
+                            android.text.style.RelativeSizeSpan(1.25f),
                             4,
                             5,
                             android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                         )
                     }
-            val nowBtn = android.widget.Button(requireContext()).apply {
-
+                    val nowBtn = android.widget.Button(requireContext()).apply {
+                        id = View.generateViewId()
+                        tag = "mdi_return_now_btn"
+                        text = nowLabel
+                        isAllCaps = false
+                        includeFontPadding = false
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, scaleBtn.textSize)
+                        typeface = scaleBtn.typeface
+                        setTextColor(scaleBtn.currentTextColor)
+                        gravity = android.view.Gravity.CENTER
+                        minWidth = rh.dpToPx(72)
+                        minimumWidth = rh.dpToPx(72)
+                        minHeight = 0
+                        minimumHeight = 0
+                        scaleBtn.background?.constantState?.newDrawable()?.mutate()?.let {
+                            background = it
+                        }
+                        setPadding(rh.dpToPx(10), 0, rh.dpToPx(10), 0)
                         setOnClickListener {
                             pinnedTargetTs = null
                             pinnedGraphFromTime = null
@@ -746,6 +762,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             updateGraph()
                         }
                     }
+
                     val lpNow: ViewGroup.LayoutParams = when (scaleParent) {
                         is androidx.constraintlayout.widget.ConstraintLayout -> {
                             androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
