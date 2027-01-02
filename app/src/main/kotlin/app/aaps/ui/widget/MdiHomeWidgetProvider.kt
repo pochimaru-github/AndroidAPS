@@ -134,7 +134,33 @@ class MdiHomeWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(app.aaps.R.id.mdi_widget_root, pi)
             views.setOnClickPendingIntent(app.aaps.R.id.mdi_widget_image, pi)
+
+            val calcIntent = Intent(context, MainActivity::class.java).apply {
+                action = "app.aaps.ACTION_SHORTCUT_CALCULATE"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val calcPi = PendingIntent.getActivity(
+                context,
+                appWidgetId + 10000,
+                calcIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(app.aaps.R.id.mdi_widget_btn_calc, calcPi)
+
+            val insulinIntent = Intent(context, MainActivity::class.java).apply {
+                action = "app.aaps.ACTION_SHORTCUT_INSULIN"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val insulinPi = PendingIntent.getActivity(
+                context,
+                appWidgetId + 20000,
+                insulinIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(app.aaps.R.id.mdi_widget_btn_insulin, insulinPi)
+
             appWidgetManager.updateAppWidget(appWidgetId, views)
+
         }
         if (appWidgetIds.isNotEmpty()) {
             scheduleNextTick(context)
