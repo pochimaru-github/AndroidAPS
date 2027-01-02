@@ -403,24 +403,25 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
         if (!config.appInitialized || binding.mainPager.adapter == null) return
         pendingShortcutAction = null
         binding.mainPager.currentItem = 0
-        val targetLabels = if (act == "app.aaps.ACTION_SHORTCUT_CALCULATE") listOf("CALCULATE", "BOLUS") else listOf("INSULIN")
+        val targetEntryName = if (act == "app.aaps.ACTION_SHORTCUT_CALCULATE") "wizard_button" else "insulin_button"
         fun clickOverviewButton(attempt: Int) {
             if (isFinishing || isDestroyed || attempt > 15) return
-            fun findBtnByText(vg: android.view.ViewGroup): android.widget.Button? {
+            fun findBtnByEntryName(vg: android.view.ViewGroup): View? {
                 for (i in 0 until vg.childCount) {
                     val ch = vg.getChildAt(i)
-                    if (ch is android.widget.Button && ch.isShown &&
-                        targetLabels.any { lbl -> ch.text?.toString()?.equals(lbl, ignoreCase = true) == true }
-                    ) {
-                        return ch
+                    if (ch.isShown && ch.id != View.NO_ID) {
+                        val entry = try { resources.getResourceEntryName(ch.id) } catch (_: Exception) { "" }
+                        if (entry == targetEntryName) {
+                            return ch
+                        }
                     }
                     if (ch is android.view.ViewGroup) {
-                        findBtnByText(ch)?.let { return it }
+                        findBtnByEntryName(ch)?.let { return it }
                     }
                 }
                 return null
             }
-            val btn = (binding.mainPager as? android.view.ViewGroup)?.let { findBtnByText(it) }
+            val btn = (binding.mainPager as? android.view.ViewGroup)?.let { findBtnByEntryName(it) }
             if (btn != null) {
                 btn.performClick()
             } else {
