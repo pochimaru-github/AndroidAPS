@@ -728,23 +728,32 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 if (scaleParent.findViewWithTag<View>("mdi_return_now_btn") == null) {
                     val scaleIdx = scaleParent.indexOfChild(scaleBtn)
                     val matchedHeight = scaleBtn.height.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
+                    val nowLabel = android.text.SpannableString("Now ↻").apply {
+                        setSpan(
+                            android.text.style.RelativeSizeSpan(1.3f),
+                            4,
+                            5,
+                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                    }
                     val nowBtn = android.widget.Button(requireContext()).apply {
                         id = View.generateViewId()
                         tag = "mdi_return_now_btn"
-                        text = "Now ↻"
+                        text = nowLabel
                         isAllCaps = false
                         setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, scaleBtn.textSize)
                         typeface = scaleBtn.typeface
                         setTextColor(scaleBtn.currentTextColor)
                         gravity = android.view.Gravity.CENTER
-                        minWidth = 0
-                        minimumWidth = 0
+                        minWidth = scaleBtn.width.takeIf { it > 0 } ?: rh.dpToPx(76)
+                        minimumWidth = scaleBtn.width.takeIf { it > 0 } ?: rh.dpToPx(76)
                         minHeight = 0
                         minimumHeight = 0
                         scaleBtn.background?.constantState?.newDrawable()?.mutate()?.let {
                             background = it
                         }
-                        setPadding(rh.dpToPx(12), scaleBtn.paddingTop, rh.dpToPx(12), scaleBtn.paddingBottom)
+                        setPadding(rh.dpToPx(16), scaleBtn.paddingTop, rh.dpToPx(16), scaleBtn.paddingBottom)
+
                         setOnClickListener {
                             pinnedTargetTs = null
                             pinnedGraphFromTime = null
