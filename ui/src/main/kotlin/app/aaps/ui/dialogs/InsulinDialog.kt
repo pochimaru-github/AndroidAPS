@@ -527,7 +527,107 @@ class InsulinDialog : DialogFragmentWithDate() {
             }
             fixPickerEditText(basP, basP, "Basal")
             basalPicker = basP
-            rowsParent.addView(createXmlMatchedRow(basalContainer, basP, createUnitTextView("U")), insertIdx + 1)
+
+            val basalRowView = createXmlMatchedRow(basalContainer, basP, createUnitTextView("U"))
+            val basalPresetBox = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = rh.dpToPx(4) }
+            }
+            basalRowView.addView(basalPresetBox)
+            rowsParent.addView(basalRowView, insertIdx + 1)
+
+            // 過去90日分の持効型履歴から直近の異なる単位数パターン（最大2件：朝/夜対応）を自動抽出してチップ表示
+            Thread {
+                try {
+                    val nowMs = System.currentTimeMillis()
+                    val fromMs = nowMs - 90L * 24L * 3600_000L
+                    data class BasalPreset(val isTresibaType: Boolean, val units: Double, val ts: Long)
+                    val foundList = ArrayList<BasalPreset>()
+                    for (m in persistenceLayer.javaClass.methods) {
+                        val pTypes = m.parameterTypes
+                        val isLong0 = pTypes.isNotEmpty() && (pTypes[0] == Long::class.javaPrimitiveType || pTypes[0] == java.lang.Long::class.java)
+                        val isLong1 = pTypes.size >= 2 && (pTypes[1] == Long::class.javaPrimitiveType || pTypes[1] == java.lang.Long::class.java)
+                        if (m.name.contains("TherapyEvent", ignoreCase = true) && isLong0 && isLong1) {
+                            val rawRes = when (pTypes.size) {
+                                2 -> m.invoke(persistenceLayer, fromMs, nowMs)
+                                3 -> if (pTypes[2] == Boolean::class.javaPrimitiveType || pTypes[2] == java.lang.Boolean::class.java) m.invoke(persistenceLayer, fromMs, nowMs, false) else null
+                                else -> null
+                            }
+                            val listRes = when (rawRes) {
+                                is List<*> -> rawRes
+                                is io.reactivex.rxjava3.core.Single<*> -> rawRes.blockingGet() as? List<*>
+                                is io.reactivex.rxjava3.core.Maybe<*> -> rawRes.blockingGet() as? List<*>
+                                else -> null
+                            }
+                            if (!listRes.isNullOrEmpty()) {
+                                for (ev in listRes.filterIsInstance<TE>()) {
+                                    val noteStr = ev.note ?: continue
+                                    val isTre = noteStr.startsWith("Tresiba:", true)
+                                    val isLan = noteStr.startsWith("Lantus:", true)
+                                    if (isTre || isLan) {
+                                        val u = Regex("""[0-9]+(\.[0-9]+)?""").find(noteStr.substringAfter(":"))?.value?.toDoubleOrNull() ?: 0.0
+                                        if (u > 0.0) foundList.add(BasalPreset(isTre, u, ev.timestamp))
+                                    }
+                                }
+                                break
+                            }
+                        }
+                    }
+                    val distinctPresets = ArrayList<BasalPreset>()
+                    for (item in foundList.sortedByDescending { it.ts }) {
+                        if (distinctPresets.none { it.isTresibaType == item.isTresibaType && abs(it.units - item.units) < 0.05 }) {
+                            distinctPresets.add(item)
+                            if (distinctPresets.size >= 2) break
+                        }
+                    }
+                    if (distinctPresets.isNotEmpty()) {
+                        activity?.runOnUiThread {
+                            if (!isAdded || _binding == null) return@runOnUiThread
+                            basalPresetBox.removeAllViews()
+                            for (preset in distinctPresets) {
+                                val uStr = String.format(java.util.Locale.US, "%.1fU", preset.units)
+                                val chipBtn = TextView(requireContext()).apply {
+                                    text = uStr
+                                    textSize = 11.5f
+                                    setTypeface(null, android.graphics.Typeface.BOLD)
+                                    setTextColor(android.graphics.Color.WHITE)
+                                    gravity = Gravity.CENTER
+                                    background = android.graphics.drawable.GradientDrawable().apply {
+                                        setColor(android.graphics.Color.parseColor("#1E242B"))
+                                        setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
+                                        cornerRadius = rh.dpToPx(6).toFloat()
+                                    }
+                                    setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT
+                                    ).apply { marginEnd = rh.dpToPx(4) }
+                                    setOnClickListener {
+                                        isTresiba = preset.isTresibaType
+                                        sp.edit().putBoolean(keyIsTresiba, isTresiba).apply()
+                                        basalTypeBtn?.text = if (isTresiba) "Tresiba" else "Lantus"
+                                        basP.currentValue = preset.units
+                                        basP.value = preset.units
+                                        for (i in 0 until basP.childCount) {
+                                            val ch = basP.getChildAt(i)
+                                            if (ch is EditText) {
+                                                ch.setText(String.format(java.util.Locale.US, "%.1f", preset.units))
+                                                break
+                                            }
+                                        }
+                                        syncAllInputOrders()
+                                    }
+                                }
+                                basalPresetBox.addView(chipBtn)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {}
+            }.start()
 
             // 5行目：Carbs (5.0g刻み) ＋ QW（QuickWizard呼び出し）ボタン
             val carbsContainer = LinearLayout(requireContext()).apply {
