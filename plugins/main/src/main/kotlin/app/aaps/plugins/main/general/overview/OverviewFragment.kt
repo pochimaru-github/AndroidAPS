@@ -727,6 +727,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             if (pinnedGraphFromTime != null && scaleParent != null) {
                 if (scaleParent.findViewWithTag<View>("mdi_return_now_btn") == null) {
                     val scaleIdx = scaleParent.indexOfChild(scaleBtn)
+                    val matchedHeight = scaleBtn.height.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
                     val nowBtn = android.widget.Button(requireContext()).apply {
                         id = View.generateViewId()
                         tag = "mdi_return_now_btn"
@@ -756,7 +757,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         is androidx.constraintlayout.widget.ConstraintLayout -> {
                             androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
+                                matchedHeight
                             ).apply {
                                 startToEnd = scaleBtn.id
                                 topToTop = scaleBtn.id
@@ -767,7 +768,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         is android.widget.RelativeLayout -> {
                             android.widget.RelativeLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
+                                matchedHeight
                             ).apply {
                                 addRule(android.widget.RelativeLayout.END_OF, scaleBtn.id)
                                 addRule(android.widget.RelativeLayout.ALIGN_TOP, scaleBtn.id)
@@ -778,7 +779,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                         else -> {
                             android.widget.LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                                ViewGroup.LayoutParams.WRAP_CONTENT
+                                matchedHeight
                             ).apply {
                                 marginStart = rh.dpToPx(8)
                                 gravity = android.view.Gravity.CENTER_VERTICAL
