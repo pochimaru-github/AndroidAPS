@@ -727,20 +727,23 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
             if (pinnedGraphFromTime != null && scaleParent != null) {
                 if (scaleParent.findViewWithTag<View>("mdi_return_now_btn") == null) {
                     val scaleIdx = scaleParent.indexOfChild(scaleBtn)
-                    val nowBtn = TextView(requireContext()).apply {
+                    val nowBtn = android.widget.Button(requireContext()).apply {
                         id = View.generateViewId()
                         tag = "mdi_return_now_btn"
                         text = "Now ↻"
-                        textSize = 13f
-                        setTypeface(null, android.graphics.Typeface.BOLD)
-                        setTextColor(Color.WHITE)
+                        isAllCaps = false
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, scaleBtn.textSize)
+                        typeface = scaleBtn.typeface
+                        setTextColor(scaleBtn.currentTextColor)
                         gravity = android.view.Gravity.CENTER
-                        background = android.graphics.drawable.GradientDrawable().apply {
-                            setColor(Color.argb(220, 2, 136, 209))
-                            setStroke(rh.dpToPx(1), Color.parseColor("#4FC3F7"))
-                            cornerRadius = rh.dpToPx(6).toFloat()
+                        minWidth = 0
+                        minimumWidth = 0
+                        minHeight = 0
+                        minimumHeight = 0
+                        scaleBtn.background?.constantState?.newDrawable()?.mutate()?.let {
+                            background = it
                         }
-                        setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4))
+                        setPadding(rh.dpToPx(12), scaleBtn.paddingTop, rh.dpToPx(12), scaleBtn.paddingBottom)
                         setOnClickListener {
                             pinnedTargetTs = null
                             pinnedGraphFromTime = null
