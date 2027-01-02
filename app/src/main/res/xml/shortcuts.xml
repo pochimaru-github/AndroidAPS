@@ -4,8 +4,8 @@
         android:shortcutId="mdi_shortcut_calculate"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/bolus_wizard"
-        android:shortcutLongLabel="@string/bolus_wizard">
+        android:shortcutShortLabel="Bolus Wizard"
+        android:shortcutLongLabel="Bolus Wizard">
         <intent
             android:action="app.aaps.ACTION_SHORTCUT_CALCULATE"
             android:targetPackage="info.nightscout.androidaps"
@@ -15,8 +15,8 @@
         android:shortcutId="mdi_shortcut_insulin"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/treatment"
-        android:shortcutLongLabel="@string/treatment">
+        android:shortcutShortLabel="Treatment"
+        android:shortcutLongLabel="Treatment">
         <intent
             android:action="app.aaps.ACTION_SHORTCUT_INSULIN"
             android:targetPackage="info.nightscout.androidaps"
