@@ -285,7 +285,7 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             tag = "mdi_history_search_panel"
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(android.graphics.Color.parseColor("#141920"))
-            setPadding(rh.dpToPx(12), rh.dpToPx(8), rh.dpToPx(12), rh.dpToPx(8))
+            setPadding(rh.dpToPx(12), rh.dpToPx(14), rh.dpToPx(12), rh.dpToPx(14))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -345,10 +345,20 @@ class HistoryBrowseActivity : TranslatedDaggerAppCompatActivity() {
             divider = android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#2A323D"))
             dividerHeight = rh.dpToPx(1)
             visibility = android.view.View.GONE
+            isNestedScrollingEnabled = true
+            setOnTouchListener { v, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN,
+                    android.view.MotionEvent.ACTION_MOVE -> v.parent?.requestDisallowInterceptTouchEvent(true)
+                    android.view.MotionEvent.ACTION_UP,
+                    android.view.MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                rh.dpToPx(190)
-            ).apply { topMargin = rh.dpToPx(6) }
+                rh.dpToPx(230)
+            ).apply { topMargin = rh.dpToPx(8) }
         }
 
         val dtFmt = java.text.SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
