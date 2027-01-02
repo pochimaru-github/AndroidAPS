@@ -736,23 +736,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                         )
                     }
-                    val nowBtn = android.widget.Button(requireContext()).apply {
-                        id = View.generateViewId()
-                        tag = "mdi_return_now_btn"
-                        text = nowLabel
-                        isAllCaps = false
-                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, scaleBtn.textSize)
-                        typeface = scaleBtn.typeface
-                        setTextColor(scaleBtn.currentTextColor)
-                        gravity = android.view.Gravity.CENTER
-                        minWidth = scaleBtn.width.takeIf { it > 0 } ?: rh.dpToPx(76)
-                        minimumWidth = scaleBtn.width.takeIf { it > 0 } ?: rh.dpToPx(76)
-                        minHeight = 0
-                        minimumHeight = 0
-                        scaleBtn.background?.constantState?.newDrawable()?.mutate()?.let {
-                            background = it
-                        }
-                        setPadding(rh.dpToPx(16), scaleBtn.paddingTop, rh.dpToPx(16), scaleBtn.paddingBottom)
+            val nowBtn = android.widget.Button(requireContext()).apply {
 
                         setOnClickListener {
                             pinnedTargetTs = null
