@@ -403,14 +403,14 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
         if (!config.appInitialized || binding.mainPager.adapter == null) return
         pendingShortcutAction = null
         binding.mainPager.currentItem = 0
-        val targetLabel = if (act == "app.aaps.ACTION_SHORTCUT_CALCULATE") "CALCULATE" else "INSULIN"
+        val targetLabels = if (act == "app.aaps.ACTION_SHORTCUT_CALCULATE") listOf("CALCULATE", "BOLUS") else listOf("INSULIN")
         fun clickOverviewButton(attempt: Int) {
             if (isFinishing || isDestroyed || attempt > 15) return
             fun findBtnByText(vg: android.view.ViewGroup): android.widget.Button? {
                 for (i in 0 until vg.childCount) {
                     val ch = vg.getChildAt(i)
                     if (ch is android.widget.Button && ch.isShown &&
-                        ch.text?.toString()?.equals(targetLabel, ignoreCase = true) == true
+                        targetLabels.any { lbl -> ch.text?.toString()?.equals(lbl, ignoreCase = true) == true }
                     ) {
                         return ch
                     }
