@@ -126,7 +126,7 @@ object QuickWizardPickerHelper {
                     if (indices.isEmpty()) return
                     val itemsArr = org.json.JSONArray()
                     val sigParts = ArrayList<String>()
-                    for (idx in indices.sorted()) {
+                    for (idx in indices) {
                         val key = qwStableKey(idx)
                         val mult = kotlin.math.round(itemMultipliers.getOrElse(idx) { 1.0 } * 100.0) / 100.0
                         val obj = org.json.JSONObject().apply {
