@@ -433,7 +433,10 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
     private fun registerMdiLauncherShortcuts() {
         try {
             val appIconRes = iconsProvider.getIcon()
+            val launchComp = packageManager.getLaunchIntentForPackage(packageName)?.component
+                ?: android.content.ComponentName(this, MainActivity::class.java)
             val calcShortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "mdi_shortcut_calculate")
+                .setActivity(launchComp)
                 .setShortLabel("Bolus Wizard")
                 .setLongLabel("Bolus Wizard")
                 .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, appIconRes))
@@ -445,6 +448,7 @@ class MainActivity : DaggerAppCompatActivityWithResult() {
                 )
                 .build()
             val insulinShortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "mdi_shortcut_insulin")
+                .setActivity(launchComp)
                 .setShortLabel("Treatment")
                 .setLongLabel("Treatment")
                 .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, appIconRes))
