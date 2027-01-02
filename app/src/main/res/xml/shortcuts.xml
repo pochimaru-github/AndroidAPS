@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="【AndroidManifest.xmlの2行目と同じURL】">
+    <shortcut
+        android:shortcutId="mdi_shortcut_calculate"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/bolus_wizard"
+        android:shortcutLongLabel="@string/bolus_wizard">
+        <intent
+            android:action="app.aaps.ACTION_SHORTCUT_CALCULATE"
+            android:targetPackage="info.nightscout.androidaps"
+            android:targetClass="app.aaps.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="mdi_shortcut_insulin"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/treatment"
+        android:shortcutLongLabel="@string/treatment">
+        <intent
+            android:action="app.aaps.ACTION_SHORTCUT_INSULIN"
+            android:targetPackage="info.nightscout.androidaps"
+            android:targetClass="app.aaps.MainActivity" />
+    </shortcut>
+</shortcuts>
