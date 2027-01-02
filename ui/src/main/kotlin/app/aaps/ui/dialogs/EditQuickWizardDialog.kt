@@ -324,6 +324,8 @@ class EditQuickWizardDialog : DaggerDialogFragment(), View.OnClickListener {
                 layoutParams = rowLp
             }
             carbsLabelParent.removeView(carbsLabelTv)
+            carbsLabelTv.minWidth = 0
+            carbsLabelTv.minimumWidth = 0
             carbsLabelTv.layoutParams = android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
