@@ -728,6 +728,7 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 if (scaleParent.findViewWithTag<View>("mdi_return_now_btn") == null) {
                     val scaleIdx = scaleParent.indexOfChild(scaleBtn)
                     val nowBtn = TextView(requireContext()).apply {
+                        id = View.generateViewId()
                         tag = "mdi_return_now_btn"
                         text = "Now ↻"
                         textSize = 13f
@@ -740,13 +741,6 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             cornerRadius = rh.dpToPx(6).toFloat()
                         }
                         setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4))
-                        layoutParams = android.widget.LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply {
-                            marginStart = rh.dpToPx(8)
-                            gravity = android.view.Gravity.CENTER_VERTICAL
-                        }
                         setOnClickListener {
                             pinnedTargetTs = null
                             pinnedGraphFromTime = null
@@ -755,6 +749,40 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                             updateGraph()
                         }
                     }
+                    val lpNow: ViewGroup.LayoutParams = when (scaleParent) {
+                        is androidx.constraintlayout.widget.ConstraintLayout -> {
+                            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply {
+                                startToEnd = scaleBtn.id
+                                topToTop = scaleBtn.id
+                                bottomToBottom = scaleBtn.id
+                                marginStart = rh.dpToPx(8)
+                            }
+                        }
+                        is android.widget.RelativeLayout -> {
+                            android.widget.RelativeLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply {
+                                addRule(android.widget.RelativeLayout.END_OF, scaleBtn.id)
+                                addRule(android.widget.RelativeLayout.ALIGN_TOP, scaleBtn.id)
+                                addRule(android.widget.RelativeLayout.ALIGN_BOTTOM, scaleBtn.id)
+                                marginStart = rh.dpToPx(8)
+                            }
+                        }
+                        else -> {
+                            android.widget.LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply {
+                                marginStart = rh.dpToPx(8)
+                                gravity = android.view.Gravity.CENTER_VERTICAL
+                            }
+                        }
+                    }
+                    nowBtn.layoutParams = lpNow
                     if (scaleIdx >= 0) {
                         scaleParent.addView(nowBtn, scaleIdx + 1)
                     } else {
