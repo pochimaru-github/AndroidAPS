@@ -528,7 +528,34 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         updatePumpStatus()
         updateCalcProgress()
 
+        context?.let { ctx ->
+            val spJump = ctx.getSharedPreferences("mdi_graph_prefs", android.content.Context.MODE_PRIVATE)
+            val jumpTs = spJump.getLong("mdi_jump_to_ts", 0L)
+            if (jumpTs > 0L) {
+                spJump.edit().remove("mdi_jump_to_ts").apply()
+                view?.post {
+                    if (isAdded && _binding != null) {
+                        jumpMainGraphToTimestamp(jumpTs)
+                    }
+                }
+            }
+        }
+
         popupBolusDialogIfRunning(onClick = false)
+    }
+
+    private fun jumpMainGraphToTimestamp(targetTs: Long) {
+        if (!isAdded || _binding == null) return
+        val hours = overviewData.rangeToDisplay.coerceIn(6, 24)
+        val totalSpanMs = hours * 3600_000L
+        // 食事・投与の直前から食後推移が見やすいよう、対象時刻の1時間前を左端に設定
+        val newFrom = targetTs - 3600_000L
+        val newEnd = newFrom + totalSpanMs
+        overviewData.fromTime = newFrom
+        overviewData.endTime = newEnd
+        drawGraphOnUi(customFromTime = newFrom, customEndTime = newEnd)
+        val dateStr = java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(targetTs))
+        context?.let { ToastUtils.infoToast(it, "Jumped to $dateStr") }
     }
 
     fun refreshAll() {
@@ -645,13 +672,15 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
                 val nowBg = dateUtil.now()
                 val hBg = overviewData.rangeToDisplay.coerceIn(1, 24)
                 val halfBg = (hBg * 3600_000L) / 2L
-                val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(nowBg - halfBg - 7 * 3600_000L, nowBg + halfBg, true)
+                val qFrom = pinnedGraphFromTime ?: (nowBg - halfBg)
+                val qEnd = pinnedGraphEndTime ?: (nowBg + halfBg)
+                val rawBoluses: Any? = persistenceLayer.getBolusesFromTimeToTime(qFrom - 7 * 3600_000L, qEnd, true)
                 cachedGraphBoluses = when (rawBoluses) {
                     is List<*> -> rawBoluses.filterIsInstance<app.aaps.core.data.model.BS>()
                     is io.reactivex.rxjava3.core.Single<*> -> (rawBoluses.blockingGet() as? List<*>)?.filterIsInstance<app.aaps.core.data.model.BS>() ?: emptyList()
                     else -> emptyList()
                 }
-                val rawCarbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(nowBg - halfBg - 4 * 3600_000L, nowBg + halfBg, true)
+                val rawCarbs = persistenceLayer.getCarbsFromTimeToTimeExpanded(qFrom - 4 * 3600_000L, qEnd, true)
                 cachedGraphCarbs = rawCarbs.mapNotNull { c ->
                     if (c.amount > 0.0) Pair(c.timestamp, c.amount) else null
                 }
@@ -662,16 +691,60 @@ class OverviewFragment : DaggerFragment(), View.OnClickListener, OnLongClickList
         }
     }
 
-    private fun drawGraphOnUi() {
+    private var pinnedGraphFromTime: Long? = null
+    private var pinnedGraphEndTime: Long? = null
+
+    private fun drawGraphOnUi(customFromTime: Long? = null, customEndTime: Long? = null) {
         if (!isAdded || _binding == null) return
+        if (customFromTime != null && customEndTime != null) {
+            pinnedGraphFromTime = customFromTime
+            pinnedGraphEndTime = customEndTime
+        }
         try {
             val hours = overviewData.rangeToDisplay.coerceIn(1, 24)
             val nowForRange = dateUtil.now()
             val halfSpanMs = (hours * 3600_000L) / 2L
-            overviewData.fromTime = nowForRange - halfSpanMs
-            overviewData.endTime = nowForRange + halfSpanMs
+            overviewData.fromTime = pinnedGraphFromTime ?: (nowForRange - halfSpanMs)
+            overviewData.endTime = pinnedGraphEndTime ?: (nowForRange + halfSpanMs)
             val displayEndTime = overviewData.endTime
             binding.graphsLayout.scaleButton.text = overviewMenus.scaleString(hours)
+
+            val graphParent = binding.graphsLayout.bgGraph.parent as? ViewGroup
+            if (pinnedGraphFromTime != null && graphParent != null) {
+                if (graphParent.findViewWithTag<View>("mdi_return_now_btn") == null) {
+                    val nowBtn = TextView(requireContext()).apply {
+                        tag = "mdi_return_now_btn"
+                        text = "Now ↻"
+                        textSize = 12.5f
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        setTextColor(Color.WHITE)
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            setColor(Color.argb(210, 2, 136, 209))
+                            setStroke(rh.dpToPx(1), Color.parseColor("#4FC3F7"))
+                            cornerRadius = rh.dpToPx(8).toFloat()
+                        }
+                        setPadding(rh.dpToPx(10), rh.dpToPx(4), rh.dpToPx(10), rh.dpToPx(4))
+                        setOnClickListener {
+                            pinnedGraphFromTime = null
+                            pinnedGraphEndTime = null
+                            graphParent.findViewWithTag<View>("mdi_return_now_btn")?.let { graphParent.removeView(it) }
+                            updateGraph()
+                        }
+                    }
+                    val lpNow = android.widget.FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        gravity = android.view.Gravity.END or android.view.Gravity.TOP
+                        topMargin = rh.dpToPx(8)
+                        marginEnd = rh.dpToPx(10)
+                    }
+                    graphParent.addView(nowBtn, lpNow)
+                    nowBtn.bringToFront()
+                }
+            } else {
+                graphParent?.findViewWithTag<View>("mdi_return_now_btn")?.let { graphParent.removeView(it) }
+            }
 
             val graphData = graphDataProvider.get().with(binding.graphsLayout.bgGraph, overviewData)
             graphData.formatAxis(overviewData.fromTime, displayEndTime)
