@@ -535,7 +535,7 @@ class InsulinDialog : DialogFragmentWithDate() {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = rh.dpToPx(4) }
+                ).apply { marginStart = rh.dpToPx(10) }
             }
             basalRowView.addView(basalPresetBox)
             rowsParent.addView(basalRowView, insertIdx + 1)
@@ -601,11 +601,11 @@ class InsulinDialog : DialogFragmentWithDate() {
                                         setStroke(rh.dpToPx(1), android.graphics.Color.parseColor("#29B6F6"))
                                         cornerRadius = rh.dpToPx(6).toFloat()
                                     }
-                                    setPadding(rh.dpToPx(6), rh.dpToPx(4), rh.dpToPx(6), rh.dpToPx(4))
+                                    setPadding(rh.dpToPx(10), rh.dpToPx(5), rh.dpToPx(10), rh.dpToPx(5))
                                     layoutParams = LinearLayout.LayoutParams(
                                         ViewGroup.LayoutParams.WRAP_CONTENT,
                                         ViewGroup.LayoutParams.WRAP_CONTENT
-                                    ).apply { marginEnd = rh.dpToPx(4) }
+                                    ).apply { marginEnd = rh.dpToPx(10) }
                                     setOnClickListener {
                                         isTresiba = preset.isTresibaType
                                         sp.edit().putBoolean(keyIsTresiba, isTresiba).apply()
